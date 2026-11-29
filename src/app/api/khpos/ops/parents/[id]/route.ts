@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { UUID_RE } from "@/lib/http";
 import { bearerTokenFromRequest, verifyKhposAccessToken } from "@/lib/khpos/auth";
-import { getParentCases, parentCaseAction } from "@/lib/khpos/ops/parents";
+import { getParentCases, parentCaseAction, getFamilyDirectory } from "@/lib/khpos/ops/parents";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ function failure(error: unknown) {
 export async function GET(request: Request, context: Context) {
   try {
     const { id, actor } = await access(request, context);
-    return NextResponse.json({ ok: true, parents: await getParentCases(id, actor) }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ ok: true, parents: await getParentCases(id, actor), directory: await getFamilyDirectory(id, actor) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request, context: Context) {
@@ -33,6 +33,6 @@ export async function POST(request: Request, context: Context) {
     const payload = body as Record<string, unknown>;
     if (typeof payload.mode !== "string" || !modes.has(payload.mode)) throw new Error("Unsupported parent case action.");
     const { mode, ...input } = payload;
-    return NextResponse.json({ ok: true, parents: await parentCaseAction(id, actor, mode, input) }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ ok: true, parents: await parentCaseAction(id, actor, mode, input), directory: await getFamilyDirectory(id, actor) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return failure(error); }
 }
