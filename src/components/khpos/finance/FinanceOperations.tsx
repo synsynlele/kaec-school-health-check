@@ -23,7 +23,7 @@ function dateField(p: OperationProps) {
 }
 
 function Lookup({ call, select, target, refresh }: {
-  call: FinanceCall; select: (id: string) => void; target: string; refresh: number;
+  call: FinanceCall; select: (id: string, row?: Row) => void; target: string; refresh: number;
 }) {
   const [query,setQuery] = useState("");
   const found = useFinanceData<Row[]>(call,"register","learners",{ search:query },refresh,Boolean(query));
@@ -31,7 +31,10 @@ function Lookup({ call, select, target, refresh }: {
     <Search label="Find learner by name or admission number" onSearch={setQuery} />
     <LoadingState {...found} />
     {found.data && <label className="grid gap-1 text-sm font-bold">Learner
-      <select className="min-h-11 rounded-xl border border-slate-300 bg-white p-2 text-base" value={target} onChange={event => select(event.target.value)}>
+      <select className="min-h-11 rounded-xl border border-slate-300 bg-white p-2 text-base" value={target} onChange={event => {
+        const id = event.target.value;
+        select(id, found.data?.find(row => row.id===id));
+      }}>
         <option value="">Choose…</option>
         {found.data.slice(0,50).map(row => <option key={str(row.id)} value={str(row.id)}>{str(row.name)} · {str(row.admission)}</option>)}
       </select>
@@ -164,11 +167,47 @@ function collectionLink(p: OperationProps, learner: string, invoice = "") {
     new URLSearchParams({ campus:p.campusId, period:p.period, learner, invoice });
 }
 
+function CustomBulkInvoices({ p, locked }: { p: OperationProps; locked: boolean }) {
+  const [selected,setSelected] = useState<Row>();
+  const [rows,setRows] = useState<Row[]>([]);
+
+  return <Expand title="Bulk invoices with different amounts">
+    <div className="space-y-4">
+      <Lookup call={p.call} target={str(selected?.id)} select={(_,row)=>setSelected(row)} refresh={p.refresh} />
+      {selected && <FinanceForm key={str(selected.id)} disabled={locked || rows.length>=50} submitLabel="Add learner to batch" onSubmit={row => {
+        setRows(current=>[...current.filter(item=>item.learner!==selected.id),
+          {learner:selected.id,name:selected.name,admission:selected.admission,amount:toKobo(row.amount),paymentLimit:Number(row.paymentLimit)}]);
+        setSelected(undefined);
+      }}>
+        {amountField}
+        <Field label="Maximum payments" name="paymentLimit" choices={paymentPlans} value="1" />
+      </FinanceForm>}
+      <Grid rows={rows} columns={[
+        ["Learner",row=>str(row.name)+" · "+str(row.admission)],
+        ["Invoice amount",row=>money(row,"amount")],
+        ["Maximum payments",row=>str(row.paymentLimit)],
+        ["Actions",row=><button type="button" className={secondary} disabled={locked}
+          onClick={()=>setRows(current=>current.filter(item=>item.learner!==row.learner))}>Remove</button>],
+      ]} empty="Add learners and set the invoice amount for each one." />
+      {rows.length>0 && <FinanceForm disabled={locked} submitLabel={"Issue "+rows.length+" invoices"} onSubmit={async data=>{
+        const result=await p.write("ledger","billLearnerBatch",{...data,period:p.period,
+          rows:rows.map(({learner,amount,paymentLimit})=>({learner,amount,paymentLimit}))},"Invoices issued.");
+        if (result) setRows([]);
+      }}>
+        <Field label="Charge name" name="label" maxLength={140} />
+        {dateField(p)}
+        <Field label="Due date" name="due" type="date" value={p.end} />
+      </FinanceForm>}
+    </div>
+  </Expand>;
+}
+
 export function FinanceBilling({ p, classes, initialLearner, reload }: {
   p: OperationProps; classes: Row[]; initialLearner: string; reload: () => void;
 }) {
   const [learner,setLearner] = useState(initialLearner);
   const [invoice,setInvoice] = useState<Row>();
+  const [correction,setCorrection] = useState<"editInvoice" | "deleteInvoice">();
   const [adjustment,setAdjustment] = useState("discount");
   const [search,setSearch] = useState("");
   const [offset,setOffset] = useState(0);
@@ -230,6 +269,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         {bulkError && <p role="alert" className="text-sm text-rose-800">{bulkError}</p>}
       </div>
     </Expand>
+    <CustomBulkInvoices key={p.period} p={p} locked={locked} />
     <details open={Boolean(initialLearner) || undefined} className="rounded-xl border border-slate-200 bg-slate-50">
       <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-bold">Individual charges, fee statements and opening balances</summary>
       <div className="border-t border-slate-200 p-4">
@@ -260,7 +300,23 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         <h3 className="font-bold">Invoice #{str(invoice.number)} · {str(invoice.learner_name)}</h3>
         <button className={secondary} onClick={() => setInvoice(undefined)}>Close</button>
       </div>
-      <Expand title="Apply credit or financial assistance">
+      {correction ? <FinanceForm key={str(invoice.id)+correction} disabled={locked}
+        title={correction==="editInvoice" ? "Edit fee invoice" : "Delete fee invoice"}
+        submitLabel={correction==="editInvoice" ? "Save invoice changes" : "Confirm invoice deletion"}
+        onSubmit={async row=>{
+          const result=await p.write("ledger",correction,{...row,period:p.period,invoice:invoice.id,
+            ...(correction==="editInvoice" ? {amount:toKobo(row.amount),paymentLimit:Number(row.paymentLimit)} : {})},
+            correction==="editInvoice" ? "Invoice updated." : "Invoice deleted.");
+          if(result){setInvoice(undefined);setCorrection(undefined);setOffset(0);}
+        }}>
+        {correction==="editInvoice" && <>
+          <Field label="Charge name" name="label" value={str(invoice.label)} maxLength={140} />
+          <Field label="Amount (₦)" name="amount" type="money" value={(Number(invoice.amount)/100).toFixed(2)} />
+          <Field label="Due date" name="due" type="date" value={str(invoice.due)} />
+          <Field label="Maximum payments" name="paymentLimit" choices={paymentPlans} value={str(invoice.payment_limit || 1)} />
+        </>}
+        <Field label="Reason for correction" name="note" maxLength={1000} />
+      </FinanceForm> : <Expand title="Apply credit or financial assistance">
         <div className="space-y-3">
           <label className="grid max-w-xs gap-1 text-sm font-semibold">Adjustment type
             <select className={secondary} value={adjustment} onChange={event => setAdjustment(event.target.value)}>
@@ -269,7 +325,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
           </label>
           <PostingForm key={str(invoice.id)+adjustment} p={p} kind={adjustment} invoice={invoice} />
         </div>
-      </Expand>
+      </Expand>}
     </div>}
     <LoadingState {...result} />
     {result.data && <><Grid rows={result.data.slice(0,50)} columns={[
@@ -277,7 +333,11 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
       ["Due",row=>str(row.due)],["Billed",row=>money(row,"amount")],["Outstanding",row=>money(row,"balance")],
       ["Actions",row=><div className="flex flex-wrap gap-2">
         <Link className={secondary} href={collectionLink(p,str(row.learner_id),str(row.id))}>Collect payment</Link>
-        <button className={secondary} disabled={locked} onClick={() => setInvoice(row)}>Adjust balance</button>
+        <button className={secondary} disabled={locked} onClick={() => {setCorrection(undefined);setInvoice(row);}}>Adjust balance</button>
+        {row.editable===true && !locked && <>
+          <button className={secondary} onClick={()=>{setCorrection("editInvoice");setInvoice(row);}}>Edit invoice</button>
+          <button className={secondary} onClick={()=>{setCorrection("deleteInvoice");setInvoice(row);}}>Delete invoice</button>
+        </>}
         <button className={secondary} onClick={() => printInvoice(row,p.school)}>Print invoice</button>
       </div>],
     ]} empty="No invoices yet. Set up a class fee or issue an individual invoice." />
