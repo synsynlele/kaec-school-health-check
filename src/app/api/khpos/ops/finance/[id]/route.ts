@@ -110,6 +110,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const { data: result, error } = await db.rpc("khpos_finance_" + surface + "_server", {
       p_actor: user.id, p_school: id, p_campus: campus, p_action: action, p_input: payload,
     });
+    if (!error && surface==="register" && action==="learners" && campus && Array.isArray(result)) {
+      const ids=result.map((row:{id:string})=>row.id);
+      const contacts=await db.rpc("khpos_family_contacts_server",{p_actor:user.id,p_school:id,p_campus:campus,p_learners:ids,p_purpose:"finance"});
+      if(contacts.error) return json({error:"Family contacts could not be loaded."},503);
+      return json({result:result.map((row:{id:string;guardian?:string;contact?:string})=>{
+        const family=contacts.data?.[row.id]??[];
+        const primary=family[0];
+        return {...row,guardian:primary?.name??row.guardian,contact:primary?.phone??primary?.email??row.contact,familyContacts:family};
+      })});
+    }
     if (!error) return json({ result });
     if (error.code === "42501") return json({ error: "Your school or campus appointment does not permit this finance action." }, 403);
     if (error.code === "22023") return json({ error: error.message }, 400);

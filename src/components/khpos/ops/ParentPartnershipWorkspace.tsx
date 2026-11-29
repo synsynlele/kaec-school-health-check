@@ -11,7 +11,7 @@ import Link from "next/link";
 import { RecordQueueTabs, useRecordQueue } from "./RecordQueue";
 import { RecordQueueSearchControls, useRecordSearch } from "./RecordQueueSearch";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import type { ParentCase, ParentWorkspace } from "@/lib/khpos/ops/parents";
+import type { ParentCase, ParentWorkspace, FamilyDirectory } from "@/lib/khpos/ops/parents";
 
 const categories = ["academic", "culture", "fees", "admission", "general"];
 const channels = ["in_person", "phone", "whatsapp", "email", "other"];
@@ -21,11 +21,12 @@ const openStatuses = ["acknowledged", "in_action", "escalated"];
 export function ParentPartnershipWorkspace({ organisationId }: { organisationId: string }) {
   const supabase = useMemo(() => createBrowserSupabaseClient(), []);
   const [data, setData] = useState<ParentWorkspace | null>(null);
+  const [directory, setDirectory] = useState<FamilyDirectory | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [fields, setFields] = useState<Record<string, string>>({});
-  const set = (key: string, value: string) => setFields((previous) => ({ ...previous, [key]: value }));
+  const set = (key: string, value: string) => setFields((previous) => ({ ...previous, [key]: value, ...(key === "campus" ? { learner: "", parentId: "", owner: "" } : key === "learner" ? { parentId: "" } : {}) }));
 
   useEffect(() => {
     if (!supabase) { setError("KHP-OS sign-in is temporarily unavailable."); return; }
@@ -36,7 +37,7 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
         const response = await fetch(`/api/khpos/ops/parents/${organisationId}`, { headers: { Authorization: `Bearer ${session.session.access_token}` }, cache: "no-store" });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Parent Partnership could not be loaded.");
-        if (active) setData(result.parents);
+        if (active) { setData(result.parents); setDirectory(result.directory); }
       } catch (cause) { if (active) setError(cause instanceof Error ? cause.message : "Parent Partnership could not be loaded."); }
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : "Unable to load school records. Check your connection and retry.");
@@ -55,7 +56,7 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Parent case action failed.");
-      setData(result.parents); setFields({}); setNotice("Parent partnership record saved.");
+      setData(result.parents); setDirectory(result.directory); setFields({}); setNotice("Parent partnership record saved.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Parent case action failed."); }
     finally { setBusy(false); }
   }
@@ -72,6 +73,8 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
     (item) => item.parentReference,
     (item) => item.dueDate,
   );
+  const parentOptions = (directory?.parents ?? []).filter(p => p.active && p.campusId === fields.campus && (!fields.learner || p.links.some(link => link.learnerId === fields.learner)));
+  const selectedParent = parentOptions.find(p => p.id === fields.parentId);
   const openCount = cases.filter((item) => item.status !== "closed").length;
   const overdueCount = cases.filter((item) => item.status !== "closed" && item.dueDate < new Date().toISOString().slice(0, 10)).length;
 
@@ -96,18 +99,20 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
     {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
     {!data && !error && <LoadingScreen />}
     {data && <><div className="flex flex-wrap gap-3 text-sm font-semibold"><span className="rounded-lg bg-slate-100 px-3 py-2">{openCount} open</span><span className={`rounded-lg px-3 py-2 ${overdueCount ? "bg-rose-50 text-rose-800" : "bg-slate-100"}`}>{overdueCount} overdue</span></div>
-      <details className="khpos-interface-card group p-4 sm:p-6"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-extrabold text-slate-950">Record a parent concern <span aria-hidden="true" className="text-brand-700 group-open:rotate-45">+</span></summary><p className="text-sm text-slate-600">Use an existing school reference for the parent. Do not enter phone numbers or private safeguarding details.</p><div className="grid gap-3 md:grid-cols-3">
+      <details className="khpos-interface-card group p-4 sm:p-6"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-extrabold text-slate-950">Record a parent concern <span aria-hidden="true" className="text-brand-700 group-open:rotate-45">+</span></summary><p className="text-sm text-slate-600">Choose a registered parent from the directory. For an unregistered caller, use a temporary reference without phone numbers or private safeguarding details.</p><div className="grid gap-3 md:grid-cols-3">
         {select("campus", "Campus", data.campuses.map((campus) => ({ value: campus.id, title: campus.name })))}
         {select("category", "Category", categories.map((value) => ({ value, title: label(value) })))}
         {select("channel", "How the concern arrived", channelOptions)}
-        {input("parentReference", "Parent / guardian school reference")}
         {fields.campus && !data.learners.some(learner => learner.campusId === fields.campus) && <p className="text-sm md:col-span-3">No learners are available for this campus. You can log a parent concern without a learner, or ask the learner support lead to <Link className="underline" href={`/khpos/${organisationId}/learner-progress#add-learner`}>add the learner</Link>.</p>}
         {fields.campus && !data.assignments.some(assignment => assignment.campusId === fields.campus || assignment.campusId === null) && <p className="text-sm md:col-span-3">Ask your school leader to assign a campus leader before recording a concern here.</p>}
         {select("learner", "Learner (optional)", data.learners.filter((learner) => learner.campusId === fields.campus).map((learner) => ({ value: learner.id, title: `${learner.name} · ${learner.classLabel}` })))}
+        {select("parentId", "Registered parent / guardian", [...parentOptions.map(p => ({ value: p.id, title: p.name })), { value: "unregistered", title: "Unregistered caller (temporary reference)" }])}
+        {fields.parentId === "unregistered" && input("parentReference", "Temporary parent reference")}
+        {fields.campus && !parentOptions.length && <p className="text-sm">No matching parent records. <Link href={`/khpos/${organisationId}/parents?view=directory`} className="underline">Open Parent Directory</Link>.</p>}
         {select("owner", "Campus leader responsible", data.assignments.filter((assignment) => assignment.campusId === fields.campus || assignment.campusId === null).map((assignment) => ({ value: assignment.id, title: `${assignment.title}${assignment.isMine ? " (me)" : ""}` })))}
         {input("due", "Response due", "date")}
         <div className="md:col-span-2">{notes("summary", "Concern summary")}</div>
-      </div>{button("Record concern", () => void act("record", { campusId: fields.campus, category: fields.category, channel: fields.channel, parentReference: fields.parentReference, learnerId: fields.learner || null, ownerAssignmentId: fields.owner, dueDate: fields.due, summary: fields.summary }), !fields.campus || !fields.category || !fields.channel || !fields.parentReference?.trim() || !fields.owner || !fields.due || !fields.summary?.trim())}</details>
+      </div>{button("Record concern", () => void act("record", { campusId: fields.campus, category: fields.category, channel: fields.channel, parentReference: selectedParent ? "registry:" + selectedParent.id : fields.parentReference, learnerId: fields.learner || null, ownerAssignmentId: fields.owner, dueDate: fields.due, summary: fields.summary }), !fields.campus || !fields.category || !fields.channel || !(selectedParent || (fields.parentId === "unregistered" && fields.parentReference?.trim())) || !fields.owner || !fields.due || !fields.summary?.trim())}</details>
       <RecordQueueTabs view={caseQueue.view} setView={caseQueue.setView} activeCount={caseQueue.activeCount} historyCount={caseQueue.historyCount} />
         <RecordQueueSearchControls query={caseSearch.query} setQuery={caseSearch.setQuery} sort={caseSearch.sort} setSort={caseSearch.setSort} shown={caseSearch.visibleItems.length} total={caseQueue.visibleItems.length} placeholder="Search parent reference, category or concern" />
       {caseSearch.visibleItems.length === 0 && <p className="rounded-xl border border-slate-200 p-4 text-slate-600">{caseSearch.query.trim() ? "No parent concerns match this search." : "No parent concerns recorded for your campuses yet."}</p>}

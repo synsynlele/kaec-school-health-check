@@ -7,7 +7,15 @@ export async function learnerRegister(actor: string, school: string, action: str
   if (!url || !key) throw new Error("Learner register is unavailable.");
   const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   if (action === "history") return db.rpc("khpos_learner_register_history_server", { actor, school, input });
-  return db.rpc("khpos_learner_register_server", { actor, school, action, input });
+  const result=await db.rpc("khpos_learner_register_server", { actor, school, action, input });
+  if(action!=="roster" || result.error || !result.data?.campuses) return result;
+  const campuses=await Promise.all((result.data.campuses as {id:string;guardian:boolean;office:boolean;learners:{id:string}[]}[]).map(async campus=>{
+    if(!campus.guardian&&!campus.office)return campus;
+    const contacts=await db.rpc("khpos_family_contacts_server",{p_actor:actor,p_school:school,p_campus:campus.id,p_learners:campus.learners.map(l=>l.id),p_purpose:"attendance"});
+    if(contacts.error)return campus;
+    return {...campus,learners:campus.learners.map(l=>({...l,familyContacts:contacts.data?.[l.id]??[]}))};
+  }));
+  return {...result,data:{...result.data,campuses}};
 }
 
 export async function learnerRegisterAlerts(school: string, actor: string, day: string): Promise<KhposAlert[]> {
