@@ -1,3 +1,4 @@
+import { feeSummaryReceipt, validateReceiptLogo } from "@/lib/khpos/ops/fee-summary-receipt";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { UUID_RE } from "@/lib/http";
@@ -11,7 +12,7 @@ const surfaces = {
   register: ["context", "catalog", "learners", "saveLearner", "previewLearners", "importLearners"],
   ledger: ["controls", "setThreshold", "periods", "accounts", "invoices", "entries", "schedules", "requests", "reconciliations", "audit",
     "invoice", "receipt", "statement", "previewOpening", "importOpening", "openPeriod", "addAccount", "closePeriod", "reopenPeriod", "saveSchedule",
-    "billLearnerBatch", "deleteSchedule", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
+    "feeSummaryReceipt", "saveReceiptLogo", "billLearnerBatch", "deleteSchedule", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
   report: ["attention", "overview", "annual", "aged", "budget", "source", "saveBudget", "prepareStatement", "obligations", "addObligation", "settleObligation"],
 } as const;
 
@@ -88,6 +89,23 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return json({ error: "Admission numbering is temporarily unavailable." }, 503);
       }
       payload = { ...register, admission };
+    }
+    if (surface==="ledger" && action==="saveReceiptLogo") {
+      const logo=register.logo;
+      if(typeof logo!=="string") return json({error:"Choose a PNG or JPEG school logo."},400);
+      try { await validateReceiptLogo(logo); }
+      catch { return json({error:"Choose a PNG or JPEG under 80 KB and up to 1024 pixels per side."},400); }
+      const {data,error}=await db.rpc("khpos_save_receipt_logo",{p_actor:user.id,p_school:id,p_logo:logo});
+      return error ? json({error:"A School Custodian can update the school receipt logo."},error.code==="42501"?403:400) : json({result:data});
+    }
+    if (surface==="ledger" && action==="feeSummaryReceipt") {
+      const learner=register.learner;
+      if (!campus || typeof learner!=="string" || !UUID_RE.test(learner)) return json({ error:"Choose a learner and campus." },400);
+      const {data,error}=await db.rpc("khpos_fee_summary_receipt",{p_actor:user.id,p_school:id,p_campus:campus,p_learner:learner});
+      if (error || !data) return json({error:"This receipt is unavailable for the selected learner."},error?.code==="42501"?403:error?.code==="22023"?400:503);
+      const {data:branding,error:brandingError}=await db.from("khpos_receipt_branding").select("logo_data").eq("school_id",id).maybeSingle();
+      if(brandingError) return json({error:"The receipt branding could not be loaded."},503);
+      return feeSummaryReceipt(data,branding?.logo_data);
     }
     const { data: result, error } = await db.rpc("khpos_finance_" + surface + "_server", {
       p_actor: user.id, p_school: id, p_campus: campus, p_action: action, p_input: payload,

@@ -1,11 +1,13 @@
 "use client";
 
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { currency, financeCategories, financeDate, financeKinds, toKobo } from "@/lib/khpos/ops/school-finance-shared";
 import { Expand, Field, FinanceForm, Grid, LoadingState, Pager, Search, card, money, options, secondary, str, useFinanceData,
   type FinanceCall, type Option, type Row, type Write } from "./FinanceControls";
-import { allPages, excel, printFinance } from "./FinanceExports";
+import { allPages, download, excel, printFinance } from "./FinanceExports";
 import { FinanceOpeningImport } from "./FinanceOpeningImport";
 import { FinanceAttachment } from "./FinanceAttachment";
 import { classChoices } from "./FinanceLearners";
@@ -118,6 +120,21 @@ export function LearnerStatement({ p, learner }: { p: OperationProps; learner: s
   const [working,setWorking] = useState(false);
   const statement = useFinanceData<{ credit: number; invoices: Row[]; transactions: Row[] }>(
     p.call,"ledger","statement",{ period:p.period,learner,offset },p.refresh);
+  async function downloadReceipt() {
+    setWorking(true);setError("");
+    try {
+      const session=(await createBrowserSupabaseClient()?.auth.getSession())?.data.session;
+      if (!session) throw new Error("Sign in to download the receipt.");
+      const response=await fetch("/api/khpos/ops/finance/"+p.schoolId,{
+        method:"POST", cache:"no-store", headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({surface:"ledger",action:"feeSummaryReceipt",campus:p.campusId,input:{learner}}),
+      });
+      if(!response.ok) throw new Error("The receipt could not be downloaded.");
+      download("learner-fee-summary.pdf",await response.blob());
+    } catch(cause) {setError(cause instanceof Error ? cause.message : "The receipt could not be downloaded.");}
+    finally {setWorking(false);}
+  }
+
   async function exportStatement() {
     setWorking(true);setError("");
     try {
@@ -148,6 +165,7 @@ export function LearnerStatement({ p, learner }: { p: OperationProps; learner: s
     {statement.data && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">Available credit {currency(statement.data.credit)}</p>
+        <button className={secondary} disabled={working} onClick={() => void downloadReceipt()}>Download fee summary receipt</button>
         <button className={secondary} disabled={working} onClick={() => void exportStatement()}>Print or save fee statement as PDF</button>
       </div>
       <Grid rows={statement.data.invoices.slice(0,50)} columns={[
@@ -314,6 +332,45 @@ function ClassInvoiceGroups({ rows, columns, empty }: {
   </div>;
 }
 
+function ReceiptBranding({p}: {p:OperationProps}) {
+  const [logo,setLogo]=useState<File>();
+  const [error,setError]=useState("");
+  const [saving,setSaving]=useState(false);
+
+  async function save() {
+    if(!logo) return;
+    setError("");
+    if(!["image/png","image/jpeg"].includes(logo.type) || logo.size>80*1024) {
+      setError("Choose a PNG or JPEG school logo under 80 KB.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const data=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onerror=()=>reject(new Error("Could not read the logo."));
+        reader.onload=()=>resolve(String(reader.result));
+        reader.readAsDataURL(logo);
+      });
+      await p.write("ledger","saveReceiptLogo",{logo:data},"School receipt logo saved.");
+    } catch(cause){setError(cause instanceof Error ? cause.message : "Could not save the logo.");}
+    finally {setSaving(false);}
+  }
+
+  return <Expand title="Receipt branding">
+    <div className="space-y-3">
+      <p className="text-sm">The school name is taken from KHP-OS. Upload a school logo for staff and parent receipts.</p>
+      <label className="grid gap-1 text-sm font-semibold">School logo (PNG or JPEG up to 80 KB)
+        <input type="file" accept="image/png,image/jpeg" disabled={saving || p.busy}
+          onChange={event=>setLogo(event.target.files?.[0])} />
+      </label>
+      {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+      <button type="button" className={secondary} disabled={!logo || saving || p.busy}
+        onClick={()=>void save()}>{saving?"Saving…":"Save school logo"}</button>
+    </div>
+  </Expand>;
+}
+
 export function FinanceBilling({ p, classes, initialLearner, reload }: {
   p: OperationProps; classes: Row[]; initialLearner: string; reload: () => void;
 }) {
@@ -361,6 +418,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
 
   return <section className={card}>
     <h2 className="text-xl font-bold">Fees and invoices</h2>
+    {p.canApprove && <ReceiptBranding key={p.schoolId} p={p} />}
     {p.closed && <p className="text-sm text-slate-700">This period is closed. View or export its records below.</p>}
     <Expand title="Saved class invoice options">
       <div className="space-y-4">
