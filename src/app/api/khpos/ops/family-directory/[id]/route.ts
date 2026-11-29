@@ -34,6 +34,12 @@ export async function POST(request: Request, context: Context) {
     const input: unknown = JSON.parse(raw);
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid parent record.");
     const body=input as Record<string,unknown>;
+    if(body.action==="messages"){
+      if(typeof body.campus!=="string"||!UUID_RE.test(body.campus)||!["list","publish","withdraw"].includes(String(body.mode))||!body.input||typeof body.input!=="object")throw new Error("Choose a valid campus communication action.");
+      const {data,error}=await rosterServiceClient().rpc("khpos_family_messages_server",{p_actor:actor,p_school:id,p_campus:body.campus,p_action:body.mode,p_input:body.input});
+      if(error)throw new Error(error.message);
+      return NextResponse.json({messages:data},{headers});
+    }
     if(body.action==="caseContacts"){
       if(typeof body.caseId!=="string"||!UUID_RE.test(body.caseId)||!["progress","safeguarding"].includes(String(body.purpose)))throw new Error("Choose a valid case.");
       const {data,error}=await rosterServiceClient().rpc("khpos_case_family_contacts_server",{p_actor:actor,p_school:id,p_case:body.caseId,p_purpose:body.purpose});
