@@ -418,6 +418,7 @@ export function FinanceTransactions({ p }: { p: OperationProps }) {
   const [search,setSearch] = useState("");
   const [offset,setOffset] = useState(0);
   const [original,setOriginal] = useState<Row>();
+  const [correctionKind,setCorrectionKind] = useState<"refund" | "reverse">("reverse");
   const [includeHistory,setIncludeHistory] = useState(false);
   const [exportError,setExportError] = useState("");
   const entries = useFinanceData<Row[]>(p.call,"ledger","entries",{ period:p.period,search,offset,includeHistory },p.refresh);
@@ -437,7 +438,7 @@ export function FinanceTransactions({ p }: { p: OperationProps }) {
     {original && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
       <div className="flex items-center justify-between gap-2"><h3 className="font-bold">Correct {str(original.reference)}</h3>
         <button className={secondary} onClick={() => setOriginal(undefined)}>Cancel</button></div>
-      <PostingForm key={str(original.id)} p={p} kind={original.kind==="payment" ? "refund" : "reverse"} original={original} />
+      <PostingForm key={str(original.id)+correctionKind} p={p} kind={correctionKind} original={original} />
     </div>}
     <div className="flex flex-wrap items-end justify-between gap-2">
       <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={includeHistory}
@@ -462,8 +463,12 @@ export function FinanceTransactions({ p }: { p: OperationProps }) {
       ["Evidence",r=><FinanceAttachment school={p.schoolId} campus={p.campusId} entry={str(r.id)} />],
       ["Actions",r=><div className="flex gap-2">
         {["payment","refund"].includes(str(r.kind)) && <button className={secondary} onClick={() => printReceipt(r,p.school)}>Print receipt</button>}
-        {["payment","income","expense","transfer","discount","scholarship","waiver","apply"].includes(str(r.kind)) && <button className={secondary} disabled={p.closed || p.busy}
-          onClick={() => setOriginal(r)}>Request {r.kind==="payment" ? "refund" : "reversal"}</button>}
+        {r.kind==="payment" && <button className={secondary} disabled={p.closed || p.busy}
+          onClick={()=>{setCorrectionKind("refund");setOriginal(r);}}>Request refund</button>}
+        {["payment","credit","income","expense","transfer","discount","scholarship","waiver","apply"].includes(str(r.kind)) &&
+          <button className={secondary} disabled={p.closed || p.busy} onClick={()=>{
+            setCorrectionKind("reverse");setOriginal(r);
+          }}>{r.kind==="credit" ? "Request credit removal" : r.kind==="payment" ? "Reverse incorrect payment" : "Request reversal"}</button>}
       </div>],
     ]} /><Pager offset={offset} setOffset={setOffset} more={entries.data.length>50} /></>}
   </section>;
