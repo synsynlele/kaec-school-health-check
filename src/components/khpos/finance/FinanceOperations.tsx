@@ -237,7 +237,7 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
             onChange={event=>{const option=event.target.value;setChecked(current=>({...current,[str(row.id)]:option}));}}>
             <option value="">Choose an invoice</option>
             {options.map(option=><option value={str(option.id)} key={str(option.id)}>
-              {[str(option.label),str(option.fee_category),money(option,"amount")].filter(Boolean).join(" · ")}
+              {[str(option.display_label || option.label),str(option.fee_category),money(option,"amount")].filter(Boolean).join(" · ")}
             </option>)}
           </select>],
         ]} />
@@ -312,11 +312,11 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
       <div className="space-y-4">
         <div ref={scheduleEditor} tabIndex={-1} className="scroll-mt-24 space-y-2">
           <FinanceForm key={str(editing?.id || p.period)}
-            title={editing ? "Edit "+str(editing.label) : "Create a class invoice option"}
+            title={editing ? "Edit "+str(editing.display_label || editing.label) : "Create a class invoice option"}
             disabled={locked || !classes.length}
             submitLabel={editing ? "Save changes" : "Save invoice option"} onSubmit={async row => {
               const identity=editing ? {
-                class:editing.class_id,label:editing.label,feeCategory:editing.fee_category,
+                class:editing.class_id,label:editing.label,feeCategory:editing.fee_category,displayLabel:row.label,
               } : row;
               const result=await p.write("ledger","saveSchedule",{ ...row,...identity,period:p.period,
                 amount:toKobo(row.amount),annual:editing ? editing.annual===true : row.annual==="true",
@@ -327,8 +327,9 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
               {[editing.class_label,editing.arm,editing.fee_category].map(str).filter(Boolean).join(" · ")}
             </p> : <>
               <Field label="Class and arm" name="class" choices={classChoices(classes)} />
-              <Field label="Fee name" name="label" placeholder="Tuition" maxLength={140} />
             </>}
+            <Field label="Invoice name" name="label" placeholder="Tuition" maxLength={140}
+              value={editing ? str(editing.display_label || editing.label) : undefined} />
             <Field label="Amount (₦)" name="amount" type="money" placeholder="0.00"
               value={editing ? (Number(editing.amount)/100).toFixed(2) : undefined} />
             <Field label="Due date" name="due" type="date" value={editing ? str(editing.due) : p.end} />
@@ -343,7 +344,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         </div>
         <LoadingState {...schedules} />
         {schedules.data && <><ClassInvoiceGroups rows={schedules.data.slice(0,50)} columns={[
-          ["Fee",row=>str(row.label)],
+          ["Invoice name",row=>str(row.display_label || row.label)],
           ["Category",row=>str(row.fee_category) || "All learners"],["Version",row=>str(row.version)],["Amount",row=>money(row,"amount")],
           ["Actions",row=><button type="button" className={secondary} disabled={locked} onClick={()=>setEditingSchedule(row)}>Edit</button>],
         ]} /><Pager offset={scheduleOffset} setOffset={setScheduleOffset} more={schedules.data.length>50} /></>}
