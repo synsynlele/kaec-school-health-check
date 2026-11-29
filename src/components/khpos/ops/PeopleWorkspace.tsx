@@ -1,4 +1,5 @@
 "use client";
+import { SchoolConnectionIds } from "../SchoolConnectionIds";
 import { StaffSync } from "./StaffSync";
 
 import { actionDestination } from "@/components/khpos/actionDestination";
@@ -549,6 +550,7 @@ export function PeopleWorkspace({
               </p>
             </div>
 
+            <SchoolConnectionIds key={organisationId} school={organisationId}/>
             <StaffSync school={organisationId} existing={workspace.items.filter(staff=>staff.status!=="ended").map(staff=>staff.accountEmail.toLowerCase())} onSelect={row=>{setDisplayName(row.name);setAccountEmail(row.email);}} />
             <div className="mt-6 grid gap-4 lg:grid-cols-2">
               <label className="text-sm font-bold">

@@ -1,4 +1,5 @@
 "use client";
+import { SchoolConnectionIds } from "./SchoolConnectionIds";
 
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -159,6 +160,7 @@ export function LearningIntelligenceWorkspace({ organisationId }: { organisation
           </p>
         </section>
 
+        {workspace.membership.canConnect && <SchoolConnectionIds key={workspace.organisation.id} school={workspace.organisation.id} />}
         {!connected ? (
           <section className="rounded-[30px] border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
             <Link2 className="size-7 text-brand-700" />
