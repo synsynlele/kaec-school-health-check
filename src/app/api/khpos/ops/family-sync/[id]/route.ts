@@ -52,7 +52,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   }
   if(!token) return json({error:"Sign in to manage families."},401);
   const actor=await verifyKhposAccessToken(token);
-  if(body?.action==="staffSettings"||body?.action==="staffPreview"){
+  if(body?.action==="staffSettings"||body?.action==="staffPreview"||body?.action==="staffLink"){
    const selection=z.object({enabled:z.boolean().optional(),after:z.uuid().nullish()}).parse(body);
    const {data:scope,error}=await db.rpc("khpos_staff_share_server",{p_actor:actor.id,p_school:school,p_enabled:body.action==="staffSettings"?selection.enabled??null:null});
    if(error)return json({error:error.message},403);
@@ -65,9 +65,11 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
    if(!response.ok)return json({error:"Ask KSI leadership to approve staff sharing."},403);
    const payload=await response.json();
    const rows=z.array(z.object({id:z.uuid(),name:z.string(),email:z.string()})).max(50).parse(payload.rows);
+   if(body.action==="staffLink"){const {data,error}=await db.rpc("khpos_staff_link_server",{p_actor:actor.id,p_school:school,p_workspace:scope.workspace,p_rows:rows});return error?json({error:error.message},403):json(data);}
    return json({rows,after:rows.length===50?rows[49].id:null});
   }
   const selection=z.discriminatedUnion("action",[
+   z.object({action:z.literal("schedule"),campus:z.uuid(),enabled:z.boolean().optional()}),
    z.object({action:z.literal("settings"),campus:z.uuid(),enabled:z.boolean().optional()}),
    z.object({action:z.literal("preview"),campus:z.uuid(),after:z.uuid().nullish()}),
    z.object({action:z.literal("import"),campus:z.uuid(),parent:z.uuid(),target:z.uuid().nullish()})
@@ -76,6 +78,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   if(scopeError) return json({error:scopeError.message},scopeError.code==="42501"?403:400);
   const workspace=z.uuid().parse(scope.workspace);
   if(selection.action==="settings") return json(scope);
+  if(selection.action==="schedule"){const {data,error}=await db.rpc("khpos_registry_schedule_server",{p_actor:actor.id,p_school:school,p_campus:selection.campus,p_enabled:selection.enabled??null});return error?json({error:error.message},403):json(data);}
   const rows=await fetchKsi(school,workspace,selection.action==="preview"?selection.after:null,selection.action==="import"?selection.parent:null);
   if(selection.action==="preview") return json({rows,after:rows.length===50?rows[49].id:null});
   if(rows.length!==1 || rows[0].id!==selection.parent) return json({error:"Source parent is unavailable."},404);
