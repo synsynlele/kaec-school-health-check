@@ -1,3 +1,4 @@
+import { rosterServiceClient } from "@/lib/khpos/roster-schedule";
 import { NextResponse } from "next/server";
 import { UUID_RE } from "@/lib/http";
 import { bearerTokenFromRequest, verifyKhposAccessToken } from "@/lib/khpos/auth";
@@ -32,6 +33,14 @@ export async function POST(request: Request, context: Context) {
     if (raw.length > 30000) throw new Error("Parent record is too large.");
     const input: unknown = JSON.parse(raw);
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid parent record.");
-    return NextResponse.json({ directory: await saveFamilyParent(id, actor, input as Record<string, unknown>) }, { headers });
+    const body=input as Record<string,unknown>;
+    if(body.action==="attendanceConsent"){
+      if(typeof body.parent!=="string"||!UUID_RE.test(body.parent)||typeof body.learner!=="string"||!UUID_RE.test(body.learner)||(body.enabled!==null&&typeof body.enabled!=="boolean"))throw new Error("Invalid attendance consent request.");
+      if(body.enabled===true&&(!process.env.RESEND_API_KEY||!process.env.EMAIL_FROM))throw new Error("Email delivery is not configured. Contact school support.");
+      const {data,error}=await rosterServiceClient().rpc("khpos_family_attendance_consent_server",{p_actor:actor,p_school:id,p_parent:body.parent,p_learner:body.learner,p_enabled:body.enabled});
+      if(error)throw new Error(error.message);
+      return NextResponse.json({enabled:data},{headers});
+    }
+    return NextResponse.json({ directory: await saveFamilyParent(id, actor, body) }, { headers });
   } catch (error) { return failure(error); }
 }
