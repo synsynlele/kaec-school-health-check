@@ -1,11 +1,13 @@
 "use client";
 
+import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { currency, financeCategories, financeDate, financeKinds, toKobo } from "@/lib/khpos/ops/school-finance-shared";
 import { Expand, Field, FinanceForm, Grid, LoadingState, Pager, Search, card, money, options, secondary, str, useFinanceData,
   type FinanceCall, type Option, type Row, type Write } from "./FinanceControls";
-import { allPages, excel, printFinance } from "./FinanceExports";
+import { allPages, download, excel, printFinance } from "./FinanceExports";
 import { FinanceOpeningImport } from "./FinanceOpeningImport";
 import { FinanceAttachment } from "./FinanceAttachment";
 import { classChoices } from "./FinanceLearners";
@@ -118,6 +120,21 @@ export function LearnerStatement({ p, learner }: { p: OperationProps; learner: s
   const [working,setWorking] = useState(false);
   const statement = useFinanceData<{ credit: number; invoices: Row[]; transactions: Row[] }>(
     p.call,"ledger","statement",{ period:p.period,learner,offset },p.refresh);
+  async function downloadReceipt() {
+    setWorking(true);setError("");
+    try {
+      const session=(await createBrowserSupabaseClient()?.auth.getSession())?.data.session;
+      if (!session) throw new Error("Sign in to download the receipt.");
+      const response=await fetch("/api/khpos/ops/finance/"+p.schoolId,{
+        method:"POST", cache:"no-store", headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},
+        body:JSON.stringify({surface:"ledger",action:"feeSummaryReceipt",campus:p.campusId,input:{learner}}),
+      });
+      if(!response.ok) throw new Error("The receipt could not be downloaded.");
+      download("learner-fee-summary.pdf",await response.blob());
+    } catch(cause) {setError(cause instanceof Error ? cause.message : "The receipt could not be downloaded.");}
+    finally {setWorking(false);}
+  }
+
   async function exportStatement() {
     setWorking(true);setError("");
     try {
@@ -148,6 +165,7 @@ export function LearnerStatement({ p, learner }: { p: OperationProps; learner: s
     {statement.data && <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-semibold">Available credit {currency(statement.data.credit)}</p>
+        <button className={secondary} disabled={working} onClick={() => void downloadReceipt()}>Download fee summary receipt</button>
         <button className={secondary} disabled={working} onClick={() => void exportStatement()}>Print or save fee statement as PDF</button>
       </div>
       <Grid rows={statement.data.invoices.slice(0,50)} columns={[

@@ -1,3 +1,4 @@
+import { feeSummaryReceipt } from "@/lib/khpos/ops/fee-summary-receipt";
 import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { UUID_RE } from "@/lib/http";
@@ -11,7 +12,7 @@ const surfaces = {
   register: ["context", "catalog", "learners", "saveLearner", "previewLearners", "importLearners"],
   ledger: ["controls", "setThreshold", "periods", "accounts", "invoices", "entries", "schedules", "requests", "reconciliations", "audit",
     "invoice", "receipt", "statement", "previewOpening", "importOpening", "openPeriod", "addAccount", "closePeriod", "reopenPeriod", "saveSchedule",
-    "billLearnerBatch", "deleteSchedule", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
+    "feeSummaryReceipt", "billLearnerBatch", "deleteSchedule", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
   report: ["attention", "overview", "annual", "aged", "budget", "source", "saveBudget", "prepareStatement", "obligations", "addObligation", "settleObligation"],
 } as const;
 
@@ -88,6 +89,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return json({ error: "Admission numbering is temporarily unavailable." }, 503);
       }
       payload = { ...register, admission };
+    }
+    if (surface==="ledger" && action==="feeSummaryReceipt") {
+      const learner=register.learner;
+      if (!campus || typeof learner!=="string" || !UUID_RE.test(learner)) return json({ error:"Choose a learner and campus." },400);
+      const {data,error}=await db.rpc("khpos_fee_summary_receipt",{p_actor:user.id,p_school:id,p_campus:campus,p_learner:learner});
+      if (error || !data) return json({error:"This receipt is unavailable for the selected learner."},error?.code==="42501"?403:error?.code==="22023"?400:503);
+      return feeSummaryReceipt(data);
     }
     const { data: result, error } = await db.rpc("khpos_finance_" + surface + "_server", {
       p_actor: user.id, p_school: id, p_campus: campus, p_action: action, p_input: payload,
