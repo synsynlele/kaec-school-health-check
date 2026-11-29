@@ -1,4 +1,5 @@
 "use client";
+import { SchoolConnectionIds } from "./SchoolConnectionIds";
 
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
