@@ -322,7 +322,22 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
   const [correction,setCorrection] = useState<"editInvoice" | "deleteInvoice">();
   const [adjustment,setAdjustment] = useState("discount");
   const actionPanel=useRef<HTMLDivElement>(null);
+  const [editOptions,setEditOptions]=useState<Row[]>();
+  const [optionsError,setOptionsError]=useState("");
   const invoiceId=invoice?.id;
+  const invoiceClass=invoice?.class_label;
+  const invoiceArm=str(invoice?.arm);
+  const {call,period}=p;
+  useEffect(()=>{
+    if(correction!=="editInvoice" || !invoiceId) return;
+    let current=true;
+    void allPages(offset=>call<Row[]>("ledger","schedules",{period,offset})).then(rows=>{
+      if(current) setEditOptions(rows.filter(row=>row.class_label===invoiceClass && str(row.arm)===invoiceArm));
+    }).catch(cause=>{
+      if(current) setOptionsError(cause instanceof Error ? cause.message : "Could not load invoice options.");
+    });
+    return ()=>{current=false;};
+  },[call,period,correction,invoiceId,invoiceClass,invoiceArm]);
   useEffect(()=>{
     if(!invoiceId) return;
     actionPanel.current?.scrollIntoView({block:"start"});
@@ -421,20 +436,20 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         <h3 className="font-bold">Invoice #{str(invoice.number)} · {str(invoice.learner_name)}</h3>
         <button className={secondary} onClick={() => setInvoice(undefined)}>Close</button>
       </div>
-      {correction ? <FinanceForm key={str(invoice.id)+correction} disabled={locked}
+      {correction ? <FinanceForm key={str(invoice.id)+correction} disabled={locked || (correction==="editInvoice" && !editOptions?.length)}
         title={correction==="editInvoice" ? "Edit fee invoice" : "Delete fee invoice"}
         submitLabel={correction==="editInvoice" ? "Save invoice changes" : "Confirm invoice deletion"}
         onSubmit={async row=>{
-          const result=await p.write("ledger",correction,{...row,period:p.period,invoice:invoice.id,
-            ...(correction==="editInvoice" ? {amount:toKobo(row.amount),paymentLimit:Number(row.paymentLimit)} : {})},
+          const result=await p.write("ledger",correction,{...row,period:p.period,invoice:invoice.id},
             correction==="editInvoice" ? "Invoice updated." : "Invoice deleted.");
           if(result){setInvoice(undefined);setCorrection(undefined);setOffset(0);}
         }}>
         {correction==="editInvoice" && <>
-          <Field label="Charge name" name="label" value={str(invoice.label)} maxLength={140} />
-          <Field label="Amount (₦)" name="amount" type="money" value={(Number(invoice.amount)/100).toFixed(2)} />
-          <Field label="Due date" name="due" type="date" value={str(invoice.due)} />
-          <Field label="Maximum payments" name="paymentLimit" choices={paymentPlans} value={str(invoice.payment_limit || 1)} />
+          <LoadingState loading={!editOptions && !optionsError} error={optionsError} />
+          {editOptions?.length===0 && <p className="text-sm">There are no saved invoice options for this class and term.</p>}
+          {!!editOptions?.length && <Field label="Saved invoice option" name="schedule" choices={editOptions.map(option=>[
+            str(option.id),[str(option.display_label || option.label),str(option.fee_category),money(option,"amount")].filter(Boolean).join(" · "),
+          ])} />}
         </>}
         <Field label="Reason for correction" name="note" maxLength={1000} />
       </FinanceForm> : <Expand title="Apply credit or financial assistance">
@@ -458,7 +473,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         <button className={secondary} disabled={locked} onClick={() => {setCorrection(undefined);setInvoice(row);}}>Adjust balance</button>
         {row.editable!==true && <span className="self-center text-sm text-slate-600">Requires a finance adjustment</span>}
         {row.editable===true && !locked && <>
-          <button className={secondary} onClick={()=>{setCorrection("editInvoice");setInvoice(row);}}>Edit invoice</button>
+          <button className={secondary} onClick={()=>{setEditOptions(undefined);setOptionsError("");setCorrection("editInvoice");setInvoice(row);}}>Edit invoice</button>
           <button className={secondary} onClick={()=>{setCorrection("deleteInvoice");setInvoice(row);}}>Delete invoice</button>
         </>}
         <button className={secondary} onClick={() => printInvoice(row,p.school)}>Print invoice</button>
