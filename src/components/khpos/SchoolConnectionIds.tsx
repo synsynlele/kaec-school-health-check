@@ -24,7 +24,7 @@ export function SchoolConnectionIds({school}:{school:string}){
   setPaired(connection.status==="active"&&connection.externalWorkspaceId?{id:connection.externalWorkspaceId,name:connection.externalWorkspaceName||"KSI school"}:null);
  }catch(cause){setError(cause instanceof Error?cause.message:"Connection lookup failed.");}finally{setBusy(false);}}
  return <details className="space-y-3 rounded-xl border border-zinc-200 bg-slate-50 p-3"><summary className="cursor-pointer font-semibold">School Connection IDs</summary>
- <p className="text-sm text-slate-600">Copy your shared KHP-OS school ID into KSI's family or staff synchronisation settings. The ID identifies the school but does not authorise sharing.</p>
+ <p className="text-sm text-slate-600">Copy your shared KHP-OS school ID into KSI&apos;s family or staff synchronisation settings. The ID identifies the school but does not authorise sharing.</p>
  <IdRow label="Shared school ID (KHP-OS)" value={school}/>
  <button type="button" className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm font-semibold" disabled={busy} onClick={()=>void load()}>{busy?"Retrieving…":paired===undefined?"Retrieve paired KSI school ID":"Refresh paired KSI school"}</button>
  {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
