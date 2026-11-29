@@ -25,6 +25,12 @@ export function FamilyDirectoryWorkspace({ organisationId }: { organisationId: s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [consents,setConsents]=useState<Record<string,boolean>>({});
+  async function attendanceConsent(parent:FamilyParent,learner:string,enabled:boolean|null){
+    if(enabled===true&&!window.confirm("Confirm that this is the authorised parent email and the parent has agreed to attendance notices for this learner."))return;
+    setBusy(true);setError("");
+    try{const token=(await supabase?.auth.getSession())?.data.session?.access_token;if(!token)throw new Error("Sign in again.");const response=await fetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({action:"attendanceConsent",parent:parent.id,learner,enabled})});const result=await response.json();if(!response.ok)throw new Error(result.error);setConsents(old=>({...old,[parent.id+":"+learner]:result.enabled}));}catch(cause){setError(cause instanceof Error?cause.message:"Could not update attendance notices.");}finally{setBusy(false);}
+  }
   const url = "/api/khpos/ops/family-directory/" + organisationId;
   useEffect(() => {
     let current = true;
@@ -125,7 +131,7 @@ export function FamilyDirectoryWorkspace({ organisationId }: { organisationId: s
           <div className="mt-3 space-y-2 text-sm">
             <p>{campuses.find(c => c.id === parent.campusId)?.name}</p>
             {parent.canManage && <><p className="break-all">{parent.email || "No email"} · {parent.phone || "No phone"}</p>{parent.alternatePhone && <p>Alternative: {parent.alternatePhone}</p>}</>}
-            {parent.links.map(link => <p key={link.learnerId}>{learners.find(l => l.id === link.learnerId)?.name ?? "Inactive learner"} · {link.relationship}{link.primaryContact ? " · Primary" : ""}{link.emergencyContact ? " · Emergency" : ""}</p>)}
+            {parent.links.map(link => <div key={link.learnerId} className="border-t pt-2"><p>{learners.find(l => l.id === link.learnerId)?.name ?? "Inactive learner"} · {link.relationship}{link.primaryContact ? " · Primary" : ""}{link.emergencyContact ? " · Emergency" : ""}</p>{parent.canManage&&parent.active&&parent.email&&learners.some(l=>l.id===link.learnerId)&&<div className="flex flex-wrap gap-2 text-xs"><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void attendanceConsent(parent,link.learnerId,null)}>Check absence email</button><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void attendanceConsent(parent,link.learnerId,true)}>Confirm & enable</button><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void attendanceConsent(parent,link.learnerId,false)}>Disable</button>{consents[parent.id+":"+link.learnerId]!==undefined&&<span className="self-center">{consents[parent.id+":"+link.learnerId]?"Enabled":"Disabled"}</span>}</div>}</div>)}
             {parent.canManage && <button type="button" disabled={busy} className="min-h-11 font-semibold text-brand-700 underline" onClick={() => edit(parent)}>Edit parent</button>}
           </div>
         </details>)}
