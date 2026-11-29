@@ -171,6 +171,7 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
   const [classId,setClassId] = useState("");
   const [offset,setOffset] = useState(0);
   const [checked,setChecked] = useState<Record<string,string>>({});
+  const [sharedOption,setSharedOption] = useState("");
   const [error,setError] = useState("");
   const [options,setOptions] = useState<Row[]>([]);
   const [loading,setLoading] = useState(false);
@@ -180,9 +181,15 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
   },p.refresh,Boolean(selectedClass));
   const selected=Object.entries(checked);
   const missing=selected.some(([,schedule])=>!schedule);
+  const visible=learners.data?.slice(0,50) ?? [];
+  const remainingOnPage=visible.filter(row=>!Object.hasOwn(checked,str(row.id))).length;
+  const allOnPage=visible.length>0 && remainingOnPage===0;
+  const optionsList=options.map(option=><option value={str(option.id)} key={str(option.id)}>
+    {[str(option.display_label || option.label),str(option.fee_category),money(option,"amount")].filter(Boolean).join(" · ")}
+  </option>);
 
   function selectClass(id:string) {
-    setClassId(id);setChecked({});setOptions([]);setOffset(0);setError("");setLoading(Boolean(id));
+    setClassId(id);setChecked({});setSharedOption("");setOptions([]);setOffset(0);setError("");setLoading(Boolean(id));
   }
 
   const { call, period, refresh } = p;
@@ -195,6 +202,7 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
       setOptions(options);
       setError("");
       const valid=new Set(options.map(row=>str(row.id)));
+      setSharedOption(previous=>valid.has(previous) ? previous : "");
       setChecked(previous=>Object.fromEntries(Object.entries(previous).map(([learner,schedule])=>[
         learner,valid.has(schedule) ? schedule : "",
       ])));
@@ -218,7 +226,40 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
       <LoadingState {...learners} />
       {selectedClass && !loading && !error && !options.length && <p className="text-sm">Save a fee schedule for this class to add an invoice option.</p>}
       {learners.data && options.length>0 && <>
-        <Grid rows={learners.data.slice(0,50)} columns={[
+        {visible.length>0 && <div className="flex flex-wrap items-end gap-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={allOnPage} disabled={locked || (!allOnPage && selected.length+remainingOnPage>50)}
+              onChange={event=>{
+                const include=event.target.checked;
+                setChecked(current=>{
+                  const next={...current};
+                  for(const row of visible) {
+                    const id=str(row.id);
+                    if(!include) delete next[id];
+                    else if(!Object.hasOwn(next,id)) next[id]="";
+                  }
+                  return next;
+                });
+              }} />
+            Select all on this page
+          </label>
+          {selected.length>0 && <>
+            <label className="grid gap-1 text-sm font-semibold">Invoice option for selected learners
+              <select className={secondary} value={sharedOption} disabled={locked}
+                onChange={event=>setSharedOption(event.target.value)}>
+                <option value="">Choose an invoice</option>
+                {optionsList}
+              </select>
+            </label>
+            <button type="button" className={secondary} disabled={locked || !sharedOption}
+              onClick={()=>setChecked(current=>Object.fromEntries(Object.keys(current).map(id=>[id,sharedOption])))}>
+              Apply to {selected.length} selected
+            </button>
+            <button type="button" className={secondary} disabled={locked} onClick={()=>setChecked({})}>Clear selection</button>
+          </>}
+        </div>}
+        {!allOnPage && selected.length+remainingOnPage>50 && <p className="text-sm">You can select up to 50 learners per batch.</p>}
+        <Grid rows={visible} columns={[
           ["Learner",row=> <label className="flex items-center gap-2">
             <input type="checkbox" checked={Object.hasOwn(checked,str(row.id))}
               disabled={locked || (selected.length>=50 && !Object.hasOwn(checked,str(row.id)))}
@@ -236,9 +277,7 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
             value={checked[str(row.id)] ?? ""} disabled={locked || !Object.hasOwn(checked,str(row.id))}
             onChange={event=>{const option=event.target.value;setChecked(current=>({...current,[str(row.id)]:option}));}}>
             <option value="">Choose an invoice</option>
-            {options.map(option=><option value={str(option.id)} key={str(option.id)}>
-              {[str(option.display_label || option.label),str(option.fee_category),money(option,"amount")].filter(Boolean).join(" · ")}
-            </option>)}
+            {optionsList}
           </select>],
         ]} />
         <Pager offset={offset} setOffset={setOffset} more={learners.data.length>50} />
