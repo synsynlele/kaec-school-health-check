@@ -11,7 +11,7 @@ const surfaces = {
   register: ["context", "catalog", "learners", "saveLearner", "previewLearners", "importLearners"],
   ledger: ["controls", "setThreshold", "periods", "accounts", "invoices", "entries", "schedules", "requests", "reconciliations", "audit",
     "invoice", "receipt", "statement", "previewOpening", "importOpening", "openPeriod", "addAccount", "closePeriod", "reopenPeriod", "saveSchedule",
-    "billSchedule", "billLearner", "post", "approveRequest", "returnRequest", "reconcile"],
+    "billSchedule", "billLearner", "billLearnerBatch", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
   report: ["attention", "overview", "annual", "aged", "budget", "source", "saveBudget", "prepareStatement", "obligations", "addObligation", "settleObligation"],
 } as const;
 
