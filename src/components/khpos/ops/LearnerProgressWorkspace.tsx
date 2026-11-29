@@ -1,4 +1,5 @@
 "use client";
+import { CaseFamilyContacts } from "./CaseFamilyContacts";
 
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -769,6 +770,7 @@ export function LearnerProgressWorkspace({
                     <SupportCaseCard
                       key={supportCase.id}
                       supportCase={supportCase}
+                      school={organisationId}
                       workspace={workspace}
                       notes={notes}
                       references={references}
@@ -1401,6 +1403,7 @@ function RiskSignalCard({
 
 function SupportCaseCard({
   supportCase,
+  school,
   workspace,
   notes,
   references,
@@ -1413,6 +1416,7 @@ function SupportCaseCard({
   submit,
 }: {
   supportCase: KhposOpsLearnerSupportCase;
+  school: string;
   workspace: KhposOpsLearnerProgressWorkspace;
   notes: Record<string, string>;
   references: Record<string, string>;
@@ -1857,6 +1861,7 @@ function SupportCaseCard({
             <summary className="cursor-pointer text-sm font-black">
               Parent partnership
             </summary>
+            <CaseFamilyContacts school={school} caseId={supportCase.id} purpose="progress" />
             <div className="mt-3 space-y-2">
               <input
                 type="date"
