@@ -5,6 +5,8 @@ type Row={id:string;name:string;email:string};
 export function StaffSync({school,onSelect,existing}:{school:string;onSelect:(row:Row)=>void;existing:string[]}){
  const [rows,setRows]=useState<Row[]>([]);
  const [after,setAfter]=useState<string|null>(null);
+ const [pageStart,setPageStart]=useState<string|null>(null);
+ const [notice,setNotice]=useState("");
  const [enabled,setEnabled]=useState<boolean|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
@@ -16,7 +18,7 @@ export function StaffSync({school,onSelect,existing}:{school:string;onSelect:(ro
  if(!session)throw new Error("Sign in again.");
  const response=await fetch("/api/khpos/ops/family-sync/"+school,{method:"POST",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({action,...input})});
  const result=await response.json();if(!response.ok)throw new Error(result.error||"Staff sync failed.");
- if(action==="staffSettings")setEnabled(result.enabled);else{setRows(result.rows);setAfter(result.after);}
+ if(action==="staffSettings")setEnabled(result.enabled);else if(action==="staffLink")setNotice(result.linked+" verified profiles linked; "+result.review+" need local registration or review.");else{setRows(result.rows);setAfter(result.after);setPageStart(typeof input.after==="string"?input.after:null);setNotice("");}
  }catch(cause){setError(cause instanceof Error?cause.message:"Staff sync failed.");}finally{setBusy(false);}
  }
  return <details className="my-4 space-y-3 rounded-xl border border-zinc-200 bg-white p-4">
@@ -27,6 +29,8 @@ export function StaffSync({school,onSelect,existing}:{school:string;onSelect:(ro
  {enabled!==null&&<p className="text-sm">Sharing: {enabled?"Enabled":"Disabled"}</p>}
  {error&&<p role="alert" className="break-words text-sm text-red-800">{error}</p>}
  {rows.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div className="min-w-0"><p className="font-semibold">{row.name}</p><p className="break-all text-sm">{row.email}</p></div>{existing.includes(row.email.toLowerCase())?<span className="text-sm font-semibold">Already registered</span>:<button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold" onClick={()=>onSelect(row)}>Use staff profile</button>}</div>)}
+ {rows.length>0&&<button type="button" className="min-h-11 rounded-lg border px-3" disabled={busy} onClick={()=>void run("staffLink",{after:pageStart})}>Link existing verified profiles on this page</button>}
+ {notice&&<p role="status" className="text-sm">{notice}</p>}
  {after&&<button type="button" className="min-h-11 rounded-lg border px-3" disabled={busy} onClick={()=>void run("staffPreview",{after})}>Next page</button>}
  </details>;
 }
