@@ -316,7 +316,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
             disabled={locked || !classes.length}
             submitLabel={editing ? "Save changes" : "Save invoice option"} onSubmit={async row => {
               const identity=editing ? {
-                class:editing.class_id,label:editing.label,feeCategory:editing.fee_category,displayLabel:row.label,
+                class:editing.class_id,label:editing.label,feeCategory:editing.fee_category,displayLabel:row.label,editingSchedule:editing.id,
               } : row;
               const result=await p.write("ledger","saveSchedule",{ ...row,...identity,period:p.period,
                 amount:toKobo(row.amount),annual:editing ? editing.annual===true : row.annual==="true",
@@ -346,7 +346,17 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         {schedules.data && <><ClassInvoiceGroups rows={schedules.data.slice(0,50)} columns={[
           ["Invoice name",row=>str(row.display_label || row.label)],
           ["Category",row=>str(row.fee_category) || "All learners"],["Version",row=>str(row.version)],["Amount",row=>money(row,"amount")],
-          ["Actions",row=><button type="button" className={secondary} disabled={locked} onClick={()=>setEditingSchedule(row)}>Edit</button>],
+          ["Actions",row=><div className="flex flex-wrap gap-2">
+            <button type="button" className={secondary} disabled={locked} onClick={()=>setEditingSchedule(row)}>Edit</button>
+            <button type="button" className={secondary} disabled={locked} onClick={async ()=>{
+              if (!window.confirm("Delete this saved invoice option from the class dropdown? Issued invoices will keep their original terms.")) return;
+              const result=await p.write("ledger","deleteSchedule",{period:p.period,schedule:row.id},"Invoice option deleted.");
+              if(result) {
+                if(editing?.id===row.id) setEditingSchedule(undefined);
+                setScheduleOffset(0);
+              }
+            }}>Delete</button>
+          </div>],
         ]} /><Pager offset={scheduleOffset} setOffset={setScheduleOffset} more={schedules.data.length>50} /></>}
       </div>
     </Expand>
