@@ -255,6 +255,26 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
   </Expand>;
 }
 
+function ClassInvoiceGroups({ rows, columns, empty }: {
+  rows: Row[]; columns: Parameters<typeof Grid>[0]["columns"]; empty?: string;
+}) {
+  const groups=new Map<string,Row[]>();
+  for (const row of rows) {
+    const name=[row.class_label,row.arm].map(str).filter(Boolean).join(" · ") || "Class unassigned";
+    const group=groups.get(name);
+    if (group) group.push(row);
+    else groups.set(name,[row]);
+  }
+  if (!groups.size) return <Grid rows={[]} columns={columns} empty={empty} />;
+  return <div className="space-y-2">
+    {[...groups].sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([name,records])=>
+      <Expand key={name} title={name+" ("+records.length+")"}>
+        <Grid rows={records} columns={columns} />
+      </Expand>
+    )}
+  </div>;
+}
+
 export function FinanceBilling({ p, classes, initialLearner, reload }: {
   p: OperationProps; classes: Row[]; initialLearner: string; reload: () => void;
 }) {
@@ -272,7 +292,7 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
   const [search,setSearch] = useState("");
   const [offset,setOffset] = useState(0);
   const [scheduleOffset,setScheduleOffset] = useState(0);
-  const result = useFinanceData<Row[]>(p.call,"ledger","invoices",{ period:p.period,search,offset },p.refresh);
+  const result = useFinanceData<Row[]>(p.call,"ledger","invoices",{ period:p.period,search,offset,groupByClass:true },p.refresh);
   const schedules = useFinanceData<Row[]>(p.call,"ledger","schedules",{ period:p.period,offset:scheduleOffset },p.refresh);
   const locked = p.busy || p.closed;
 
@@ -293,8 +313,8 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
           <Field label="Maximum payments on one invoice" name="paymentLimit" choices={paymentPlans} value="1" />
         </FinanceForm>
         <LoadingState {...schedules} />
-        {schedules.data && <><Grid rows={schedules.data.slice(0,50)} columns={[
-          ["Fee",row=>str(row.label)],["Class",row=>[row.class_label,row.arm].map(str).filter(Boolean).join(" · ")],
+        {schedules.data && <><ClassInvoiceGroups rows={schedules.data.slice(0,50)} columns={[
+          ["Fee",row=>str(row.label)],
           ["Category",row=>str(row.fee_category) || "All learners"],["Version",row=>str(row.version)],["Amount",row=>money(row,"amount")],
         ]} /><Pager offset={scheduleOffset} setOffset={setScheduleOffset} more={schedules.data.length>50} /></>}
       </div>
@@ -348,8 +368,9 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
         </div>
       </Expand>}
     </div>}
+    <h3 className="text-lg font-semibold">Issued learner invoices</h3>
     <LoadingState {...result} />
-    {result.data && <><Grid rows={result.data.slice(0,50)} columns={[
+    {result.data && <><ClassInvoiceGroups rows={result.data.slice(0,50)} columns={[
       ["Invoice",row=><strong>#{str(row.number)}</strong>],["Learner",row=>str(row.learner_name)],["Charge",row=>str(row.label)],
       ["Due",row=>str(row.due)],["Billed",row=>money(row,"amount")],["Outstanding",row=>money(row,"balance")],
       ["Actions",row=><div className="flex flex-wrap gap-2">
