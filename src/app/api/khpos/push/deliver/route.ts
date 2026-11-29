@@ -1,3 +1,4 @@
+import { deliverFamilyAbsenceEmails } from "@/lib/khpos/family-absence-email";
 import { NextResponse } from "next/server";
 import {
   deliverKhposPushReminders,
@@ -21,9 +22,9 @@ export async function GET(request: Request) {
     if (category !== null && category !== "learner_attendance" && category !== "teacher_attendance") {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
-    const result = await deliverKhposPushReminders(category ?? undefined);
+    const [result,family] = await Promise.all([deliverKhposPushReminders(category ?? undefined),category==="learner_attendance"?deliverFamilyAbsenceEmails():Promise.resolve(null)]);
     return NextResponse.json(
-      { ok: true, ...result },
+      { ok: true, ...result, family },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
