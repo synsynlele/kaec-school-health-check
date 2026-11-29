@@ -292,6 +292,15 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
   const [search,setSearch] = useState("");
   const [offset,setOffset] = useState(0);
   const [scheduleOffset,setScheduleOffset] = useState(0);
+  const [editingSchedule,setEditingSchedule] = useState<Row>();
+  const scheduleEditor=useRef<HTMLDivElement>(null);
+  const editing=editingSchedule?.period_id===p.period ? editingSchedule : undefined;
+  const editingId=editing?.id;
+  useEffect(()=>{
+    if(!editingId) return;
+    scheduleEditor.current?.scrollIntoView({block:"start"});
+    scheduleEditor.current?.focus({preventScroll:true});
+  },[editingId]);
   const result = useFinanceData<Row[]>(p.call,"ledger","invoices",{ period:p.period,search,offset,groupByClass:true },p.refresh);
   const schedules = useFinanceData<Row[]>(p.call,"ledger","schedules",{ period:p.period,offset:scheduleOffset },p.refresh);
   const locked = p.busy || p.closed;
@@ -301,21 +310,42 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
     {p.closed && <p className="text-sm text-slate-700">This period is closed. View or export its records below.</p>}
     <Expand title="Saved class invoice options">
       <div className="space-y-4">
-        <FinanceForm title="Create or revise a class fee" disabled={locked || !classes.length} submitLabel="Save fee schedule" onSubmit={async row => {
-          await p.write("ledger","saveSchedule",{ ...row,period:p.period,amount:toKobo(row.amount),annual:row.annual==="true",paymentLimit:Number(row.paymentLimit) });
-        }}>
-          <Field label="Class and arm" name="class" choices={classChoices(classes)} />
-          <Field label="Fee name" name="label" placeholder="Tuition" maxLength={140} />
-          {amountField}
-          <Field label="Due date" name="due" type="date" value={p.end} />
-          <Field label="Fee category" name="feeCategory" required={false} placeholder="Use the learner’s fee category" />
-          <label className="flex items-center gap-2 text-sm"><input name="annual" type="checkbox" value="true" /> Bill once per academic session</label>
-          <Field label="Maximum payments on one invoice" name="paymentLimit" choices={paymentPlans} value="1" />
-        </FinanceForm>
+        <div ref={scheduleEditor} tabIndex={-1} className="scroll-mt-24 space-y-2">
+          <FinanceForm key={str(editing?.id || p.period)}
+            title={editing ? "Edit "+str(editing.label) : "Create a class invoice option"}
+            disabled={locked || !classes.length}
+            submitLabel={editing ? "Save changes" : "Save invoice option"} onSubmit={async row => {
+              const identity=editing ? {
+                class:editing.class_id,label:editing.label,feeCategory:editing.fee_category,
+              } : row;
+              const result=await p.write("ledger","saveSchedule",{ ...row,...identity,period:p.period,
+                amount:toKobo(row.amount),annual:editing ? editing.annual===true : row.annual==="true",
+                paymentLimit:Number(row.paymentLimit) },editing ? "Invoice option updated." : "Invoice option saved.");
+              if(result && editing) setEditingSchedule(undefined);
+            }}>
+            {editing ? <p className="text-sm text-slate-700">
+              {[editing.class_label,editing.arm,editing.fee_category].map(str).filter(Boolean).join(" · ")}
+            </p> : <>
+              <Field label="Class and arm" name="class" choices={classChoices(classes)} />
+              <Field label="Fee name" name="label" placeholder="Tuition" maxLength={140} />
+            </>}
+            <Field label="Amount (₦)" name="amount" type="money" placeholder="0.00"
+              value={editing ? (Number(editing.amount)/100).toFixed(2) : undefined} />
+            <Field label="Due date" name="due" type="date" value={editing ? str(editing.due) : p.end} />
+            {!editing && <>
+              <Field label="Fee category" name="feeCategory" required={false} placeholder="Use the learner’s fee category" />
+              <label className="flex items-center gap-2 text-sm"><input name="annual" type="checkbox" value="true" /> Bill once per academic session</label>
+            </>}
+            <Field label="Maximum payments on one invoice" name="paymentLimit" choices={paymentPlans}
+              value={Array.isArray(editing?.instalments) ? String(Math.max(1,Math.min(4,editing.instalments.length))) : "1"} />
+          </FinanceForm>
+          {editing && <button type="button" className={secondary} onClick={()=>setEditingSchedule(undefined)}>Cancel edit</button>}
+        </div>
         <LoadingState {...schedules} />
         {schedules.data && <><ClassInvoiceGroups rows={schedules.data.slice(0,50)} columns={[
           ["Fee",row=>str(row.label)],
           ["Category",row=>str(row.fee_category) || "All learners"],["Version",row=>str(row.version)],["Amount",row=>money(row,"amount")],
+          ["Actions",row=><button type="button" className={secondary} disabled={locked} onClick={()=>setEditingSchedule(row)}>Edit</button>],
         ]} /><Pager offset={scheduleOffset} setOffset={setScheduleOffset} more={schedules.data.length>50} /></>}
       </div>
     </Expand>
