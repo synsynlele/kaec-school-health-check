@@ -15,6 +15,7 @@ type Learner = {
   class: string;
   section: string | null;
   canMarkMorning: boolean;
+  familyContacts?: {id:string;name:string;phone:string|null;email:string|null;relationship:string;primaryContact:boolean;emergencyContact:boolean}[];
   marks: Partial<Record<Phase, { mark: string; id: number; at: string; note: string | null }>>;
 };
 type Roster = {
@@ -251,6 +252,9 @@ export function LearnerRegister({ organisationId, initialCampus, initialFilter }
               <p className="text-sm text-slate-600">{group(learner)} · {morning ? labels[morning.mark] : "Morning unmarked"}
                 {released ? ` · ${labels[released.mark]}` : closing ? ` · ${closing.mark === "present" ? "Present at closing, release pending" : labels[closing.mark]}` : ""}
               </p>
+              {(morning?.mark==="absent"||closing?.mark==="unaccounted") && (campus.guardian||campus.office) && <details className="mt-2 text-sm"><summary className="cursor-pointer font-semibold">Parent contacts</summary>
+                {learner.familyContacts?.length ? learner.familyContacts.map(p=><div key={p.id} className="mt-1 break-words"><span>{p.name} · {p.relationship}{p.primaryContact?" · Primary":""}</span>{p.phone && <a className="ml-2 underline" href={"tel:"+p.phone}>Call {p.phone}</a>}{p.email && <a className="ml-2 underline break-all" href={"mailto:"+p.email}>Email</a>}</div>) : <p>No active family contacts. <Link className="underline" href={"/khpos/"+organisationId+"/parents?view=directory"}>Open directory</Link></p>}
+              </details>}
               {released && <p className="text-sm text-slate-600">{new Date(released.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })} · {released.note}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
