@@ -11,7 +11,7 @@ const surfaces = {
   register: ["context", "catalog", "learners", "saveLearner", "previewLearners", "importLearners"],
   ledger: ["controls", "setThreshold", "periods", "accounts", "invoices", "entries", "schedules", "requests", "reconciliations", "audit",
     "invoice", "receipt", "statement", "previewOpening", "importOpening", "openPeriod", "addAccount", "closePeriod", "reopenPeriod", "saveSchedule",
-    "billSchedule", "billLearner", "billLearnerBatch", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
+    "billLearnerBatch", "editInvoice", "deleteInvoice", "post", "approveRequest", "returnRequest", "reconcile"],
   report: ["attention", "overview", "annual", "aged", "budget", "source", "saveBudget", "prepareStatement", "obligations", "addObligation", "settleObligation"],
 } as const;
 
@@ -46,6 +46,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!url || !key) return json({ error: "School Finance is temporarily unavailable." }, 503);
     const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
     const register = input as Record<string, unknown>;
+    if (surface === "ledger" && action === "billLearnerBatch") {
+      const rows = register.rows;
+      if (!Array.isArray(rows) || rows.length < 1 || rows.length > 50 || rows.some(row =>
+        !row || typeof row.learner !== "string" || !UUID_RE.test(row.learner) ||
+        typeof row.schedule !== "string" || !UUID_RE.test(row.schedule))) {
+        return json({ error: "Select a saved class invoice option for every learner." }, 400);
+      }
+    }
     let payload = input;
     if (surface === "register" && action === "saveLearner" && !register.id &&
         (register.admission == null || (typeof register.admission === "string" && !register.admission.trim()))) {

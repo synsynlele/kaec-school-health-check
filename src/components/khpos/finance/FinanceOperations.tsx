@@ -181,26 +181,35 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
   const selected=Object.entries(checked);
   const missing=selected.some(([,schedule])=>!schedule);
 
-  async function selectClass(id:string) {
-    setClassId(id);setChecked({});setOptions([]);setOffset(0);setError("");
-    if(!id) return;
-    setLoading(true);
-    try {
-      const schedules=await allPages(offset=>p.call<Row[]>("ledger","schedules",{period:p.period,offset}));
-      const latest=new Map<string,Row>();
-      for(const schedule of schedules.filter(row=>row.class_id===id)) {
-        const key=JSON.stringify([schedule.label,schedule.fee_category]);
-        if(!latest.has(key) || Number(latest.get(key)?.version)<Number(schedule.version)) latest.set(key,schedule);
-      }
-      setOptions([...latest.values()]);
-    } catch(cause) {setError(cause instanceof Error ? cause.message : "Could not load saved invoice options.");}
-    finally {setLoading(false);}
+  function selectClass(id:string) {
+    setClassId(id);setChecked({});setOptions([]);setOffset(0);setError("");setLoading(Boolean(id));
   }
+
+  const { call, period, refresh } = p;
+  useEffect(()=>{
+    if(!classId) return;
+    let current=true;
+    void allPages(offset=>call<Row[]>("ledger","schedules",{period,offset})).then(schedules=>{
+      if(!current) return;
+      const options=schedules.filter(row=>row.class_id===classId);
+      setOptions(options);
+      setError("");
+      const valid=new Set(options.map(row=>str(row.id)));
+      setChecked(previous=>Object.fromEntries(Object.entries(previous).map(([learner,schedule])=>[
+        learner,valid.has(schedule) ? schedule : "",
+      ])));
+    }).catch(cause=>{
+      if(current) setError(cause instanceof Error ? cause.message : "Could not load saved invoice options.");
+    }).finally(()=>{
+      if(current) setLoading(false);
+    });
+    return ()=>{current=false;};
+  },[call,classId,period,refresh]);
 
   return <Expand title="Choose invoice options by learner">
     <div className="space-y-4">
       <label className="grid gap-1 text-sm font-semibold">Class and arm
-        <select className={secondary} value={classId} disabled={locked || loading} onChange={event=>void selectClass(event.target.value)}>
+        <select className={secondary} value={classId} disabled={locked || loading} onChange={event=>selectClass(event.target.value)}>
           <option value="">Choose a class</option>
           {classChoices(classes).map(([id,name])=><option value={id} key={id}>{name}</option>)}
         </select>
@@ -234,7 +243,7 @@ function ScheduledBulkInvoices({ p, classes, locked }: { p: OperationProps; clas
         ]} />
         <Pager offset={offset} setOffset={setOffset} more={learners.data.length>50} />
       </>}
-      {selected.length>0 && <FinanceForm disabled={locked || missing} submitLabel={"Issue "+selected.length+" invoices"} onSubmit={async data=>{
+      {selected.length>0 && <FinanceForm disabled={locked || missing || loading || Boolean(error)} submitLabel={"Issue "+selected.length+" invoices"} onSubmit={async data=>{
         const result=await p.write("ledger","billLearnerBatch",{...data,period:p.period,
           rows:selected.map(([learner,schedule])=>({learner,schedule}))},"Invoices issued.");
         if(result) setChecked({});
@@ -263,39 +272,14 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
   const [search,setSearch] = useState("");
   const [offset,setOffset] = useState(0);
   const [scheduleOffset,setScheduleOffset] = useState(0);
-  const [running,setRunning] = useState(false);
-  const [progress,setProgress] = useState("");
-  const bulkStatus=useRef<HTMLDivElement>(null);
-
-  const [billingDate,setBillingDate] = useState(defaultDate(p.start,p.end));
-  const [bulkError,setBulkError] = useState("");
   const result = useFinanceData<Row[]>(p.call,"ledger","invoices",{ period:p.period,search,offset },p.refresh);
   const schedules = useFinanceData<Row[]>(p.call,"ledger","schedules",{ period:p.period,offset:scheduleOffset },p.refresh);
-  const locked = p.busy || running || p.closed;
-
-  async function bulk(schedule: string, specificLearner?: string) {
-    setRunning(true);setProgress("Issuing invoices…");setBulkError("");
-    bulkStatus.current?.scrollIntoView({block:"nearest"});
-    bulkStatus.current?.focus({preventScroll:true});
-    let cursor: string | null = null;
-    let created = 0;
-    try {
-      do {
-        const page: Row = await p.call("ledger","billSchedule",{ key:crypto.randomUUID(),period:p.period,schedule,cursor,date:billingDate,learner:specificLearner });
-        created += Number(page.created);
-        cursor = typeof page.cursor==="string" && !specificLearner ? page.cursor : null;
-        setProgress(created + " invoices created.");
-      } while (cursor);
-      // Refresh the returned lists without changing accounting state.
-      reload();
-    } catch (cause) { setBulkError(cause instanceof Error ? cause.message : "Billing stopped. Run it again to continue safely."); }
-    finally { setRunning(false); }
-  }
+  const locked = p.busy || p.closed;
 
   return <section className={card}>
     <h2 className="text-xl font-bold">Fees and invoices</h2>
     {p.closed && <p className="text-sm text-slate-700">This period is closed. View or export its records below.</p>}
-    <Expand title="Fee schedules and bulk billing">
+    <Expand title="Saved class invoice options">
       <div className="space-y-4">
         <FinanceForm title="Create or revise a class fee" disabled={locked || !classes.length} submitLabel="Save fee schedule" onSubmit={async row => {
           await p.write("ledger","saveSchedule",{ ...row,period:p.period,amount:toKobo(row.amount),annual:row.annual==="true",paymentLimit:Number(row.paymentLimit) });
@@ -308,40 +292,21 @@ export function FinanceBilling({ p, classes, initialLearner, reload }: {
           <label className="flex items-center gap-2 text-sm"><input name="annual" type="checkbox" value="true" /> Bill once per academic session</label>
           <Field label="Maximum payments on one invoice" name="paymentLimit" choices={paymentPlans} value="1" />
         </FinanceForm>
-        <label className="grid max-w-xs gap-1 text-sm font-semibold">Bulk invoice issue date
-          <input type="date" className={secondary} value={billingDate} onChange={event => setBillingDate(event.target.value)} />
-        </label>
         <LoadingState {...schedules} />
         {schedules.data && <><Grid rows={schedules.data.slice(0,50)} columns={[
           ["Fee",row=>str(row.label)],["Class",row=>[row.class_label,row.arm].map(str).filter(Boolean).join(" · ")],
           ["Category",row=>str(row.fee_category) || "All learners"],["Version",row=>str(row.version)],["Amount",row=>money(row,"amount")],
-          ["Bill",row=><button className={secondary} disabled={locked || !billingDate} onClick={() => {
-            if (window.confirm("Issue this charge for eligible learners in this class and period?")) void bulk(str(row.id));
-          }}>Bill eligible learners</button>],
         ]} /><Pager offset={scheduleOffset} setOffset={setScheduleOffset} more={schedules.data.length>50} /></>}
-        <div ref={bulkStatus} tabIndex={-1} className="scroll-mt-24">
-          {progress && <p role="status" className="text-sm">{progress}</p>}
-          {bulkError && <p role="alert" className="text-sm text-rose-800">{bulkError}</p>}
-        </div>
       </div>
     </Expand>
     <ScheduledBulkInvoices key={p.period} p={p} classes={classes} locked={locked} />
     <details open={Boolean(initialLearner) || undefined} className="rounded-xl border border-slate-200 bg-slate-50">
-      <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-bold">Individual charges, fee statements and opening balances</summary>
+      <summary className="min-h-11 cursor-pointer px-4 py-3 text-sm font-bold">Fee statements and opening balances</summary>
       <div className="border-t border-slate-200 p-4">
       <div className="space-y-3">
         <Lookup call={p.call} target={learner} select={setLearner} refresh={p.refresh} />
         {learner && <>
           <LearnerStatement key={learner} p={p} learner={learner} />
-          <Expand title="Issue an individual invoice">
-            <FinanceForm key={learner} disabled={locked} submitLabel="Issue invoice" onSubmit={async row => {
-              await p.write("ledger","billLearner",{ ...row,period:p.period,learner,amount:toKobo(row.amount),paymentLimit:Number(row.paymentLimit) },"Invoice issued.");
-            }}>
-              <Field label="Charge" name="label" />{amountField}
-              {dateField(p)}<Field label="Due date" name="due" type="date" value={p.end} />
-              <Field label="Maximum payments on one invoice" name="paymentLimit" choices={paymentPlans} value="1" />
-            </FinanceForm>
-          </Expand>
           <Link className={secondary} href={collectionLink(p,learner)}>Open fee collection</Link>
           <Expand title="Request a historical opening fee balance"><PostingForm key={learner} p={p} kind="openingDebt" learner={learner} /></Expand>
           <Expand title="Request a historical opening credit"><PostingForm key={learner} p={p} kind="credit" learner={learner} /></Expand>
