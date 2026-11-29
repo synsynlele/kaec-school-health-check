@@ -1,4 +1,5 @@
 "use client";
+import { FamilyCommunications } from "./FamilyCommunications";
 import { FamilySync } from "./FamilySync";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -89,6 +90,7 @@ export function FamilyDirectoryWorkspace({ organisationId }: { organisationId: s
     {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
     {directory && <>
       {manageable.length > 0 && <FamilySync school={organisationId} campuses={campuses} parents={directory.parents} onChanged={()=>void (async()=>{try{const token=(await supabase?.auth.getSession())?.data.session?.access_token;if(!token)return;const response=await fetch(url,{headers:{Authorization:"Bearer "+token},cache:"no-store"});const result=await response.json();if(!response.ok)throw new Error(result.error);setDirectory(result.directory);}catch(cause){setError(cause instanceof Error?cause.message:"Could not refresh parents.");}})()}/> }
+      {manageable.length > 0 && <details><summary className="cursor-pointer font-bold">Communications and meetings</summary><FamilyCommunications school={organisationId} directory={directory}/></details>}
       {manageable.length > 0 && <button type="button" onClick={() => edit()} disabled={busy} className={button}>Register parent</button>}
       {formOpen && <form onSubmit={save} className="khpos-interface-card grid min-w-0 gap-3 p-4 sm:p-6">
         <h2 className="text-lg font-bold">{form.id ? "Edit parent" : "Register parent"}</h2>
