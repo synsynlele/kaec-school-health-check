@@ -1,4 +1,5 @@
 "use client";
+import { StaffSync } from "./StaffSync";
 
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -548,6 +549,7 @@ export function PeopleWorkspace({
               </p>
             </div>
 
+            <StaffSync school={organisationId} existing={workspace.staff.map(staff=>staff.accountEmail.toLowerCase())} onSelect={row=>{setDisplayName(row.name);setAccountEmail(row.email);}} />
             <div className="mt-6 grid gap-4 lg:grid-cols-2">
               <label className="text-sm font-bold">
                 Staff name
