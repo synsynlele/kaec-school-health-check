@@ -6,7 +6,7 @@ import { ActionFeedback } from "./ActionFeedback";
 type DayRecord = { mark: string | null; closing: string | null; release: string | null };
 type History = {
   total: number;
-  rows: { id: string; name: string; attended: number; late: number; absent: number;
+  rows: { id: string; name: string; attended: number; late: number; absent: number; excused: number;
     left_early: number; unaccounted: number; days: Record<string, DayRecord> }[];
 };
 
@@ -27,7 +27,7 @@ function monday(day: string) {
 
 function dayStatus(record?: DayRecord) {
   if (!record) return "—";
-  const attendance = record.mark === "late" ? "Late" : record.mark === "present" ? "Present" : record.mark === "absent" ? "Absent" : "";
+  const attendance = record.mark === "late" ? "Late" : record.mark === "present" ? "Present" : record.mark === "absent" ? "Absent" : record.mark === "excused" ? "Excused absence" : "";
   const movement = record.release === "left_early" ? "Left early" : record.release === "released" ? "Released"
     : record.closing === "unaccounted" ? "Unaccounted for" : record.closing === "present" ? "Present at closing" : "";
   return [attendance, movement].filter(Boolean).join(" · ") || "—";
@@ -45,9 +45,9 @@ export function LearnerAttendanceHistory({ call, campus, classLabel, section, to
   const [size, setSize] = useState(20);
   const [page, setPage] = useState(1);
   const [loaded, setLoaded] = useState<{ key: string; data?: History; error?: string }>();
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
+  const days = Array.from({ length: 5 }, (_, i) => addDays(week, i));
   const from = mode === "week" ? week : range.from;
-  const to = mode === "week" ? (days[6] < today ? days[6] : today) : range.to;
+  const to = mode === "week" ? (days[4] < today ? days[4] : today) : range.to;
   const valid = Boolean(from && to && from <= to && to <= today && to <= addDays(from, 92));
   const key = JSON.stringify({ campus, class: classLabel, section, from, to, search, sort, size, page });
   const current = loaded?.key === key ? loaded : undefined;
@@ -105,7 +105,7 @@ export function LearnerAttendanceHistory({ call, campus, classLabel, section, to
         </select>
       </label>
     </div>
-    <p className="text-xs text-slate-600">Days attended include late arrivals. A dash means no mark was recorded for that day.</p>
+    <p className="text-xs text-slate-600">Days attended include late arrivals. Weekends and published closures are excluded. A dash means no mark was recorded or the day is exempt.</p>
     {!valid && <p role="alert">Choose a date range of up to 93 days ending today or earlier.</p>}
     {current?.error && <p role="alert">{current.error}</p>}
     <ActionFeedback busy={loading} notice={loading ? "Loading attendance history…" : ""} error="" onDismiss={() => {}} />
@@ -120,14 +120,14 @@ export function LearnerAttendanceHistory({ call, campus, classLabel, section, to
                   {dayLabel.format(new Date(day + "T00:00:00Z"))}
                 </button>
               </th>)}
-              {["Attended", "Late", "Absent", "Left early", "Unaccounted"].map(label => <th scope="col" className="p-3" key={label}>{label}</th>)}
+              {["Attended", "Late", "Absent", "Excused", "Left early", "Unaccounted"].map(label => <th scope="col" className="p-3" key={label}>{label}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y">
             {result.rows.map(learner => <tr key={learner.id}>
               <th scope="row" className="sticky left-0 bg-white p-3">{learner.name}</th>
               {mode === "week" && days.map(day => <td className="p-3" key={day}>{dayStatus(learner.days[day])}</td>)}
-              {[learner.attended,learner.late,learner.absent,learner.left_early,learner.unaccounted].map((value, index) =>
+              {[learner.attended,learner.late,learner.absent,learner.excused??0,learner.left_early,learner.unaccounted].map((value, index) =>
                 <td className="p-3 tabular-nums" key={index}>{value}</td>)}
             </tr>)}
           </tbody>

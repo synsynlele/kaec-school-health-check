@@ -25,7 +25,7 @@ type Roster = {
 };
 
 const labels: Record<string, string> = {
-  present: "Present", late: "Late", absent: "Absent", unaccounted: "Unaccounted for",
+  present: "Present", late: "Late", absent: "Absent", excused: "Excused absence", unaccounted: "Unaccounted for",
   released: "Released from school", left_early: "Left early",
 };
 const button = "rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:opacity-50";
@@ -258,12 +258,12 @@ export function LearnerRegister({ organisationId, initialCampus, initialFilter }
               {released && <p className="text-sm text-slate-600">{new Date(released.at).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })} · {released.note}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
-              {phase === "morning" && learner.canMarkMorning && ["present", "late", "absent"].map(status => <button key={status} className={button}
+              {phase === "morning" && learner.canMarkMorning && ["present", "late", "absent", "excused"].map(status => <button key={status} className={button}
                 disabled={busy || readOnly || Boolean(release)} aria-pressed={morning?.mark === status}
                 onClick={() => void mark(learner, "morning", status)}>{labels[status]}</button>)}
               {phase === "closing" && !readOnly && !released && <>
                 <button className={button} disabled={busy || Boolean(release)} onClick={() => void mark(learner, "closing", "present")}>Present at closing</button>
-                <button className={button} disabled={busy || Boolean(release) || (closing?.mark !== "present" && (!morning || morning.mark === "absent"))} onClick={() => void mark(learner, "closing", "unaccounted")}>Unaccounted for</button>
+                <button className={button} disabled={busy || Boolean(release) || (closing?.mark !== "present" && (!morning || ["absent","excused"].includes(morning.mark)))} onClick={() => void mark(learner, "closing", "unaccounted")}>Unaccounted for</button>
                 <button className={button} disabled={busy || Boolean(release) || closing?.mark !== "present"} onClick={() => setRelease({ learner, mark: "released" })}>Confirm release</button>
               </>}
               {!released && !readOnly && (campus.office || campus.guardian) && <button className={button} disabled={busy || Boolean(release)}
