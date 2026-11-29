@@ -1,3 +1,32 @@
+create table public.khpos_receipt_branding (
+  school_id uuid primary key references public.organisations(id) on delete cascade,
+  logo_data text not null check (length(logo_data)<=110000 and logo_data ~ '^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$'),
+  updated_by uuid not null references auth.users(id),
+  updated_at timestamptz not null default now()
+);
+alter table public.khpos_receipt_branding enable row level security;
+revoke all on public.khpos_receipt_branding from public,anon,authenticated,service_role;
+grant select on public.khpos_receipt_branding to service_role;
+
+create function public.khpos_save_receipt_logo(p_actor uuid,p_school uuid,p_logo text)
+returns jsonb language plpgsql security definer set search_path='' as $$
+begin
+  perform khpos_private.finance_scope(p_actor,p_school,null,true);
+  if p_logo is null then
+    delete from public.khpos_receipt_branding b where b.school_id=p_school;
+  else
+    if length(p_logo)>110000 or p_logo !~ '^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$' then
+      raise exception 'Choose a PNG or JPEG school logo.' using errcode='22023';
+    end if;
+    insert into public.khpos_receipt_branding(school_id,logo_data,updated_by) values(p_school,p_logo,p_actor)
+    on conflict(school_id) do update set logo_data=excluded.logo_data,updated_by=excluded.updated_by,updated_at=now();
+  end if;
+  return jsonb_build_object('saved',p_logo is not null);
+end
+$$;
+revoke all on function public.khpos_save_receipt_logo(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.khpos_save_receipt_logo(uuid,uuid,text) to service_role;
+
 create function khpos_private.learner_fee_summary(p_school uuid,p_learner uuid,p_campus uuid)
 returns jsonb language sql stable set search_path='' as $$
   with cutoff as (select (now() at time zone 'Africa/Lagos')::date as today),
@@ -25,7 +54,7 @@ returns jsonb language sql stable set search_path='' as $$
     where e.school_id=p_school and e.learner_id=p_learner and (p_campus is null or e.campus_id=p_campus)
       and e.posted<=cutoff.today
   )
-  select jsonb_build_object('school',o.name,'name',a.display_name,
+  select jsonb_build_object('school',o.name,'schoolId',o.id,'name',a.display_name,
     'admission',coalesce(f.admission_number,a.external_learner_reference),'through',cutoff.today,
     'total',b.billed-allocations.relief,'paid',allocations.paid,
     'outstanding',greatest(b.billed-allocations.applied,0),'otherPaid',outside.paid)
