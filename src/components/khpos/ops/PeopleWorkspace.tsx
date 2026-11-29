@@ -1,4 +1,5 @@
 "use client";
+import { SchoolConnectionIds } from "../SchoolConnectionIds";
 import { StaffSync } from "./StaffSync";
 
 import { actionDestination } from "@/components/khpos/actionDestination";
