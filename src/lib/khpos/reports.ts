@@ -36,12 +36,14 @@ export type ReportType = {
     accepted: number;
     withdrawn: number;
   } | null;
-  assignments: { id: string; title: string }[];
+  assignments: { id: string; title: string; deliveryScopes?: {unitId:string|null;name:string|null;sectionRouted:boolean}[] }[];
 };
 export type SchoolReport = {
   id: string;
   type_id: string;
   occurrence_key: string;
+  section_routed?: boolean;
+  unit_id?: string | null;
   owner_assignment_id: string;
   title: string;
   instructions: string;
@@ -74,7 +76,7 @@ export type ReportsWorkspace = {
   types: ReportType[];
   scopes: { campusId: string | null; unitId: string | null; label: string }[];
   roles: { id: string; title: string }[];
-  recipients: {id:string;roleId:string;campusId:string|null;unitId:string|null;label:string}[];
+  recipients: {id:string;roleId:string;campusId:string|null;unitId:string|null;label:string;sectionScopes?:{campusId:string;unitId:string}[]}[];
   tasks?: ReportTask[];
   history: {
     id: string;

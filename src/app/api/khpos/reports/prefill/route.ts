@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     if(!report) return NextResponse.json({error:"This report is not an editable assignment belonging to you."},{status:403,headers});
     // Fresh logged class data is available only from the signed-in user's
     // authorised visible periods; never query other staff's report answers.
+    if(report.section_routed) return NextResponse.json({ok:true,prefill:{narrative:"",recordCount:0,startDate:report.period_start,endDate:report.period_end,sourceHref:`/khpos/${school}/teaching-presence?tab=lessons`,suggested:[],caveat:"This is a section-specific report. Review the source class-session records for this section and enter your answers manually; mixed-section evidence is not automatically inserted."}},{headers});
     const sessions=await getOwnClassRecordsForReport(school,actor.id,report.period_start,report.period_end);
     const prefill=buildEvidencePrefill(report,sessions,school);
     if(sessions.tooMany) {
