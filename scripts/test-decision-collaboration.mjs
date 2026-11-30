@@ -7,7 +7,7 @@ const school=id(1),other=id(2),campus=id(3),wrongCampus=id(4),unit=id(5);
 const teacher=id(10),inspector=id(11),guardian=id(12),custodian=id(13),outsider=id(14),peer=id(15),wrongScope=id(16);
 const tRole=id(20),iRole=id(21),gRole=id(22),cRole=id(23),oRole=id(24),pRole=id(25);
 const tAs=id(30),iAs=id(31),gAs=id(32),cAs=id(33),oAs=id(34),pAs=id(35),wAs=id(36);
-const decision=id(40),copyDecision=id(41),restricted=id(42),unused=id(50),used=id(51),existingReport=id(52);
+const decision=id(40),copyDecision=id(41),restricted=id(42),teacherDecision=id(43),unused=id(50),used=id(51),existingReport=id(52);
 await db.exec(`
  create schema auth; create schema khpos_private;
  create role anon; create role authenticated; create role service_role;
@@ -15,6 +15,7 @@ await db.exec(`
  create table public.organisations(id uuid primary key);
  create table public.organisation_memberships(organisation_id uuid,user_id uuid,status text);
  create table public.khpos_ops_roles(id uuid primary key,organisation_id uuid,code text,title text,status text,role_level integer,reports_to_role_id uuid);
+ create table public.khpos_ops_units(id uuid primary key,organisation_id uuid,campus_id uuid,unit_type text,status text);
  create table public.khpos_ops_role_assignments(id uuid primary key,user_id uuid,role_id uuid,status text,campus_id uuid,unit_id uuid);
  create table public.khpos_report_types(id uuid primary key,school_id uuid,campus_id uuid,unit_id uuid,status text,version integer,updated_at timestamptz);
  create table public.khpos_reports(id uuid primary key,type_id uuid references public.khpos_report_types(id));
@@ -37,6 +38,10 @@ await db.exec(`
 `);
 const migration=fs.readFileSync("supabase/migrations/20261130170000_report_delete_decision_collaboration.sql","utf8");
 await db.exec(migration);
+const sectionMigration=fs.readFileSync("supabase/migrations/20261130190000_sectional_leadership_routing.sql","utf8");
+const sectionScope=sectionMigration.match(/create or replace function khpos_private\.sectional_authority_covers[\s\S]*?\$\$;/)[0];
+await db.exec(sectionScope);
+await db.exec(fs.readFileSync("supabase/migrations/20261130193000_teacher_decision_collaboration.sql","utf8"));
 const q=async(sql,args=[])=> (await db.query(sql,args)).rows;
 const one=async(sql,args=[])=> (await q(sql,args))[0];
 await q("insert into public.organisations values($1),($2)",[school,other]);
@@ -46,7 +51,7 @@ for(const [user,org] of [[teacher,school],[inspector,school],[guardian,school],[
 }
 for(const [role,org,code,level,parent] of [[cRole,school,"SCHOOL_CUSTODIAN",1,null],[gRole,school,"SCHOOL_GUARDIAN",2,cRole],[iRole,school,"ACADEMIC_INSPECTOR",3,gRole],[tRole,school,"TEACHER",5,iRole],[pRole,school,"SKILL_INSPECTOR",3,gRole],[oRole,other,"SCHOOL_GUARDIAN",2,null]]) await q("insert into public.khpos_ops_roles values($1,$2,$3,$3,'active',$4,$5)",[role,org,code,level,parent]);
 for(const [assignment,user,role,c,u] of [[tAs,teacher,tRole,campus,unit],[iAs,inspector,iRole,campus,unit],[gAs,guardian,gRole,campus,null],[cAs,custodian,cRole,null,null],[oAs,outsider,oRole,null,null],[pAs,peer,pRole,campus,null],[wAs,wrongScope,gRole,wrongCampus,null]]) await q("insert into public.khpos_ops_role_assignments values($1,$2,$3,'active',$4,$5)",[assignment,user,role,c,u]);
-for(const [d,sensitivity] of [[decision,"standard"],[copyDecision,"standard"],[restricted,"restricted"]]) await q("insert into public.khpos_ops_decisions(id,organisation_id,campus_id,unit_id,sensitivity,title,context,recommendation,status,requested_by,requester_assignment_id,authority_role_id) values($1,$2,$3,$4,$5,'Test approval','Original context','Original recommendation','submitted',$6,$7,$8)",[d,school,campus,unit,sensitivity,teacher,tAs,iRole]);
+for(const [d,sensitivity] of [[decision,"standard"],[copyDecision,"standard"],[teacherDecision,"standard"],[restricted,"restricted"]]) await q("insert into public.khpos_ops_decisions(id,organisation_id,campus_id,unit_id,sensitivity,title,context,recommendation,status,requested_by,requester_assignment_id,authority_role_id) values($1,$2,$3,$4,$5,'Test approval','Original context','Original recommendation','submitted',$6,$7,$8)",[d,school,campus,unit,sensitivity,teacher,tAs,iRole]);
 const collaboration=async(actor,org=school)=>(await one("select public.khpos_decision_collaboration_server($1,$2) value",[actor,org])).value;
 const share=async(actor,d,action,input,org=school)=>(await one("select public.khpos_decision_share_action_server($1,$2,$3,$4,$5::jsonb) value",[actor,org,d,action,JSON.stringify(input)])).value;
 const action=(actor,d,kind,recipient)=>share(actor,d,kind,{recipientAssignmentId:recipient,note:"Please review this decision"});
@@ -54,7 +59,14 @@ assert.equal((await collaboration(inspector)).options[decision].find(o=>o.assign
 assert.equal((await collaboration(inspector)).options[decision].find(o=>o.assignmentId===pAs).canConsult,false);
 assert.ok(!(await collaboration(inspector)).options[decision].some(o=>o.assignmentId===wAs||o.assignmentId===oAs));
 assert.equal((await collaboration(inspector)).options[restricted],undefined);
-await assert.rejects(()=>action(teacher,decision,"copy",gAs),/cannot share/);
+const teacherOptions=(await collaboration(teacher)).options;
+assert.equal(teacherOptions[teacherDecision].find(o=>o.assignmentId===gAs).canConsult,true);
+assert.equal(teacherOptions[teacherDecision].find(o=>o.assignmentId===iAs).canConsult,false);
+assert.ok(!teacherOptions[teacherDecision].some(o=>o.assignmentId===wAs||o.assignmentId===oAs));
+assert.equal(teacherOptions[restricted],undefined);
+await assert.rejects(()=>action(teacher,teacherDecision,"copy",wAs),/covering this decision/);
+await assert.rejects(()=>action(teacher,teacherDecision,"consult",iAs),/higher role/);
+await assert.rejects(()=>action(peer,teacherDecision,"copy",gAs),/cannot share/);
 await assert.rejects(()=>action(inspector,restricted,"copy",gAs),/not found/);
 await assert.rejects(()=>action(inspector,decision,"consult",pAs),/higher role/);
 await assert.rejects(()=>action(inspector,decision,"consult",wAs),/covering this decision/);
@@ -82,6 +94,19 @@ await share(peer,copyDecision,"acknowledge",{shareId:copy});
 assert.equal((await collaboration(peer)).shares[0].status,"acknowledged");
 await q("update public.khpos_ops_role_assignments set status='inactive' where id=$1",[pAs]);
 assert.equal((await collaboration(peer)).shares.length,0);
+const teacherCopy=await action(teacher,teacherDecision,"copy",cAs);
+assert.ok((await collaboration(custodian)).shares.some(s=>s.id===teacherCopy&&s.isRecipient));
+const teacherConsult=await action(teacher,teacherDecision,"consult",gAs);
+await assert.rejects(()=>q("update public.khpos_ops_decisions set status='approved' where id=$1",[teacherDecision]),/Senior guidance is pending/);
+await share(guardian,teacherDecision,"respond",{shareId:teacherConsult,note:"Proceed",guidance:"endorse"});
+assert.equal((await collaboration(teacher)).shares.find(s=>s.id===teacherConsult).guidance,"endorse");
+assert.equal((await collaboration(inspector)).shares.find(s=>s.id===teacherConsult).needsSenderReview,true);
+await assert.rejects(()=>share(teacher,teacherDecision,"seen",{shareId:teacherConsult}),/not available/);
+await q("update public.khpos_ops_decisions set status='approved' where id=$1",[teacherDecision]);
+assert.equal((await collaboration(teacher)).options[teacherDecision].find(o=>o.assignmentId===gAs).canConsult,false);
+await q("update public.khpos_ops_role_assignments set status='inactive' where id=$1",[tAs]);
+assert.equal((await collaboration(teacher)).options[teacherDecision],undefined);
+await assert.rejects(()=>action(teacher,teacherDecision,"copy",gAs),/cannot share/);
 for(const type of [unused,used]) {
  await q("insert into public.khpos_report_types(id,school_id,campus_id,unit_id,status,version) values($1,$2,$3,$4,'active',1)",[type,school,campus,unit]);
  await q("insert into public.khpos_report_events(school_id,type_id,action,snapshot) values($1,$2,'type_save',$3::jsonb)",[school,type,JSON.stringify({id:type})]);
