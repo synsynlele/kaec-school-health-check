@@ -43,6 +43,7 @@ export function issueAttentionAction(
 export interface DecisionAttentionState {
   status: string;
   isAuthority: boolean;
+  awaitingSeniorGuidance?: boolean;
   isRequester: boolean;
   isImplementationOwner: boolean;
   actionRequired: boolean;
@@ -57,6 +58,7 @@ export function decisionAttentionActions(decision: DecisionAttentionState): {
     approval:
       decision.isAuthority &&
       !decision.isRequester &&
+      !decision.awaitingSeniorGuidance &&
       (decision.status === "submitted" || decision.status === "under_review"),
     implementation:
       decision.isImplementationOwner &&

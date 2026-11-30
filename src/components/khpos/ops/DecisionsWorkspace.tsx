@@ -151,7 +151,7 @@ export function DecisionsWorkspace({
   const summaryItems = summaryGroups.map((_, index) => (workspace?.items ?? []).filter(item => {
     const open = ["submitted", "under_review", "returned"].includes(item.status);
     const overdue = Boolean(item.decisionDueAt && workspace && Date.parse(item.decisionDueAt) < Date.parse(workspace.generatedAt));
-    return [open, item.isAuthority && ["submitted", "under_review"].includes(item.status), open && overdue, item.status === "implemented"][index];
+    return [open, decisionAttentionActions(item).approval, open && overdue, item.status === "implemented"][index];
   }));
   const queueItems = summaryFilter === null ? decisionQueue.visibleItems : summaryItems[summaryFilter];
   const decisionSearch = useRecordSearch(

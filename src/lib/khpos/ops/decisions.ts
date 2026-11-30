@@ -111,6 +111,7 @@ export interface KhposOpsDecision {
   } | null;
   isRequester: boolean;
   isAuthority: boolean;
+  awaitingSeniorGuidance?: boolean;
   isImplementationOwner: boolean;
   history: KhposOpsDecisionHistoryEvent[];
 }
@@ -233,6 +234,8 @@ export async function getKhposOpsDecisions(
   // Old deployments remain readable before the new database migration is applied.
   if (collaborationResult.error && collaborationResult.error.code !== "PGRST202") throw new KhposOpsDecisionError(collaborationResult.error.message,500);
   if (!collaborationResult.error) workspace.collaboration = collaborationResult.data as DecisionCollaboration;
+  const pendingConsultations=new Set(workspace.collaboration?.shares.filter(s=>s.kind==='consult'&&s.status==='pending').map(s=>s.decisionId)??[]);
+  workspace.summary.waitingForMe=Math.max(0,workspace.summary.waitingForMe-workspace.items.filter(i=>i.isAuthority&&['submitted','under_review'].includes(i.status)&&pendingConsultations.has(i.id)).length);
   if (!workspace.items.length) return workspace;
 
   const { data: outcomes, error: outcomeError } = await admin()
@@ -267,6 +270,7 @@ export async function getKhposOpsDecisions(
     ...workspace,
     items: workspace.items.map((item) => ({
       ...item,
+      awaitingSeniorGuidance:pendingConsultations.has(item.id),
       outcomeStatus: byId.get(item.id)?.outcomeStatus ?? null,
       outcomeNote: byId.get(item.id)?.outcomeNote ?? null,
       outcomeVerifiedAt: byId.get(item.id)?.outcomeVerifiedAt ?? null,
