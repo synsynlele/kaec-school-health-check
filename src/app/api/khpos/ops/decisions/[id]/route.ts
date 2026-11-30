@@ -82,6 +82,7 @@ export async function POST(
     collaborationInput?: Record<string,unknown>;
     decisionMode?: "request" | "record";
     requesterAssignmentId?: string;
+    sectionId?: string | null;
     authorityRoleId?: string;
     title?: string;
     context?: string;
@@ -167,6 +168,7 @@ export async function POST(
         );
       }
 
+      if(payload.sectionId && !UUID_RE.test(payload.sectionId))return NextResponse.json({ok:false,error:"Select a valid section."},{status:400});
       if (payload.sourceIssueId && !UUID_RE.test(payload.sourceIssueId)) {
         return NextResponse.json(
           { ok: false, error: "Source issue is invalid." },
@@ -177,6 +179,7 @@ export async function POST(
       const decisions = await createKhposOpsDecision(id, user.id, {
         mode: payload.decisionMode,
         requesterAssignmentId: payload.requesterAssignmentId,
+        sectionId:payload.sectionId??null,
         authorityRoleId: payload.authorityRoleId,
         title: payload.title.trim(),
         context: payload.context.trim(),
