@@ -102,6 +102,7 @@ export function DecisionsWorkspace({
 
   const [decisionMode, setDecisionMode] = useState<DecisionMode>("request");
   const [requesterAssignmentId, setRequesterAssignmentId] = useState("");
+  const [decisionSectionId,setDecisionSectionId]=useState("");
   const [authorityRoleId, setAuthorityRoleId] = useState("");
   const [title, setTitle] = useState("");
   const [context, setContext] = useState("");
@@ -286,7 +287,11 @@ export function DecisionsWorkspace({
     );
   }, [requesterAssignmentId, workspace]);
 
+  const isSectionalRequest=decisionMode==="request"&&authorityOptions.some(option=>option.roleId===authorityRoleId&&option.roleCode==="SECTIONAL_PROMOTER");
+  const availableDecisionSections=workspace?.sectionOptions?.[requesterAssignmentId]??[];
+  const selectedDecisionSection=availableDecisionSections.length===1?availableDecisionSections[0].id:availableDecisionSections.some(s=>s.id===decisionSectionId)?decisionSectionId:"";
   function chooseAssignment(id: string) {
+    setDecisionSectionId("");
     setRequesterAssignmentId(id);
     if (!workspace) return;
 
@@ -305,6 +310,7 @@ export function DecisionsWorkspace({
   }
 
   function changeMode(mode: DecisionMode) {
+    setDecisionSectionId("");
     setDecisionMode(mode);
     if (!workspace) return;
 
@@ -390,6 +396,7 @@ export function DecisionsWorkspace({
   }
 
   async function createDecision() {
+    if(isSectionalRequest && workspace?.sectionOptions && !selectedDecisionSection){setError("Choose the specific section for this approval. For combined requests select the Academic Inspector.");return;}
     if (
       !requesterAssignmentId ||
       !authorityRoleId ||
@@ -426,6 +433,7 @@ export function DecisionsWorkspace({
         mode: "create",
         decisionMode,
         requesterAssignmentId,
+        sectionId:isSectionalRequest?selectedDecisionSection||null:null,
         authorityRoleId,
         title: title.trim(),
         context: context.trim(),
@@ -791,6 +799,7 @@ export function DecisionsWorkspace({
                 </div>
               )}
 
+              {isSectionalRequest&&workspace?.sectionOptions&&<label className="text-sm font-bold">Responsible section<select required value={selectedDecisionSection} onChange={e=>setDecisionSectionId(e.target.value)} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2"><option value="">Choose the relevant section</option>{availableDecisionSections.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>{!availableDecisionSections.length&&<span className="block mt-2 text-xs text-amber-800">No teaching section is mapped to this position. Ask your school leader to configure it or select the Academic Inspector for a combined request.</span>}</label>}
               <label className="text-sm font-bold">
                 Decision title
                 <input

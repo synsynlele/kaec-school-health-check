@@ -121,6 +121,7 @@ export interface DecisionShare { id:string; decisionId:string; title:string; con
 export interface DecisionCollaboration {options:Record<string,DecisionShareOption[]>;shares:DecisionShare[]}
 export interface KhposOpsDecisionsWorkspace {
   collaboration?: DecisionCollaboration;
+  sectionOptions?: Record<string,{id:string;name:string}[]>;
   organisation: { id: string; name: string };
   membershipRole: string;
   generatedAt: string;
@@ -139,6 +140,7 @@ export interface KhposOpsDecisionsWorkspace {
 export interface KhposOpsCreateDecisionInput {
   mode: "request" | "record";
   requesterAssignmentId: string;
+  sectionId?: string | null;
   authorityRoleId: string;
   title: string;
   context: string;
@@ -230,7 +232,9 @@ export async function getKhposOpsDecisions(
   }
 
   const workspace = data as unknown as KhposOpsDecisionsWorkspace;
-  const collaborationResult = await admin().rpc("khpos_decision_collaboration_server", {p_actor:userId,p_school:organisationId});
+  const [collaborationResult,sectionOptions] = await Promise.all([admin().rpc("khpos_decision_collaboration_server", {p_actor:userId,p_school:organisationId}),admin().rpc("khpos_actor_section_options_server",{p_actor:userId,p_school:organisationId})]);
+  if(sectionOptions.error && sectionOptions.error.code!=="PGRST202") throw new KhposOpsDecisionError(sectionOptions.error.message,500);
+  if(!sectionOptions.error)workspace.sectionOptions=sectionOptions.data as NonNullable<KhposOpsDecisionsWorkspace["sectionOptions"]>;
   // Old deployments remain readable before the new database migration is applied.
   if (collaborationResult.error && collaborationResult.error.code !== "PGRST202") throw new KhposOpsDecisionError(collaborationResult.error.message,500);
   if (!collaborationResult.error) workspace.collaboration = collaborationResult.data as DecisionCollaboration;

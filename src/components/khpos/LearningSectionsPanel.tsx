@@ -23,6 +23,8 @@ export function LearningSectionsPanel({
 }: {
   organisationId: string;
 }) {
+  const [selectedPromoter,setSelectedPromoter]=useState<Record<string,string>>({});
+  const [assignmentReason,setAssignmentReason]=useState<Record<string,string>>({});
   const [data, setData] = useState<LearningSections | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -73,7 +75,7 @@ export function LearningSectionsPanel({
       setEditor(false);
       window.dispatchEvent(new CustomEvent(LEARNING_SECTIONS_CHANGED, {detail:{organisationId}}));
       setNotice(
-        "Section saved. Existing staff and records keep their assignments; refresh other open pages to see the updated section list.",
+        input.action==="assign_promoter"?"Sectional Promoter scope corrected. Existing history is retained. Refresh other open pages.":"Section saved. Existing staff and records keep their assignments; refresh other open pages to see the updated section list.",
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Section could not save.");
@@ -96,9 +98,7 @@ export function LearningSectionsPanel({
         )}
       </div>
       <p className="text-sm leading-6 text-slate-600">
-        Configure the sections your campus actually runs: preschool, lower
-        primary, upper primary, secondary or your own names. Each section uses
-        the existing staff, teaching, learner progress and reporting workflows.
+        Configure the sections your campus actually runs: Preschool, Primary, JSS, SS or your own names. Each Sectional Promoter must be assigned to a specific campus and section. Teachers can work across multiple sections.
         Adding a section does not create or activate a campus.
       </p>
       {error && (
@@ -128,6 +128,7 @@ export function LearningSectionsPanel({
           onCancel={() => setEditor(false)}
         />
       )}
+      {data?.promoters?.some(p=>!p.sectionId)&&<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-950">Unassigned Sectional Promoters: {data.promoters.filter(p=>!p.sectionId).map(p=>p.name).join(", ")}. Assign an existing promoter below to the appropriate vacant section; no new appointment is needed.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         {data?.items.map((s) => (
           <article
@@ -143,6 +144,12 @@ export function LearningSectionsPanel({
               {LEARNING_STAGES.find((v) => v.code === s.stage)?.label ??
                 "School-defined"}
             </p>
+            {data.promoters && s.canManage && <div className="mt-3 space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
+              <p className="font-bold">Sectional Promoter</p>
+              {data.promoters.filter(p=>p.sectionId===s.id).map(p=><p key={p.assignmentId}>{p.name} · {s.name}</p>)}
+              {!data.promoters.some(p=>p.sectionId===s.id)&&<><p className="font-semibold text-amber-800">No active promoter assigned</p>{s.status==="active"&&data.promoters.some(p=>!p.sectionId&&p.campusId===s.campusId)&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void save({action:"assign_promoter",sectionId:s.id,assignmentId:selectedPromoter[s.id],note:assignmentReason[s.id]});}}><label className="block text-xs font-bold">Assign existing promoter<select required className={field} value={selectedPromoter[s.id]??""} onChange={e=>setSelectedPromoter(v=>({...v,[s.id]:e.target.value}))}><option value="">Choose promoter</option>{data.promoters.filter(p=>!p.sectionId&&p.campusId===s.campusId).map(p=><option key={p.assignmentId} value={p.assignmentId}>{p.name}</option>)}</select></label><label className="block text-xs font-bold">Reason<textarea required minLength={5} maxLength={2000} className={field} value={assignmentReason[s.id]??""} onChange={e=>setAssignmentReason(v=>({...v,[s.id]:e.target.value}))}/></label><button type="submit" disabled={busy||!selectedPromoter[s.id]||(assignmentReason[s.id]?.trim().length??0)<5} className={button+" bg-brand-700 text-white"}>Assign to {s.name}</button></form>}</>}
+              {data.promoters.filter(p=>p.sectionId===s.id).length>1&&<p className="font-bold text-amber-800">Multiple active appointments. Review the leadership handover to identify the responsible promoter.</p>}
+            </div>}
             {s.canManage && (
               <button className={button + " mt-3"} onClick={() => setEditor(s)}>
                 Edit / disable / restore

@@ -53,6 +53,9 @@ jobs:
       - name: Report deletion and decision collaboration database tests
         run: node scripts/test-decision-collaboration.mjs
 
+      - name: Sectional leadership and multi-section routing database tests
+        run: node scripts/test-sectional-leadership-routing.mjs
+
       - name: Supabase transient JWT recovery checks
         run: node scripts/test-transient-auth.mjs
 

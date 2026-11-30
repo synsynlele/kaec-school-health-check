@@ -562,10 +562,12 @@ export function ReportsWorkspace({
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = new FormData(e.currentTarget);
+                  const [assignmentId,sectionId] = String(f.get("assignment")??"").split("|");
                   void act({
                     mode: "create",
                     typeId: t.id,
-                    assignmentId: f.get("assignment"),
+                    assignmentId,
+                    sectionId:sectionId||null,
                     periodStart: f.get("start"),
                     periodEnd: f.get("end"),
                   });
@@ -577,12 +579,9 @@ export function ReportsWorkspace({
                 </p>
                 <label className="block text-sm font-bold">
                   Submitting as
-                  <select name="assignment" className={field}>
-                    {t.assignments.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.title}
-                      </option>
-                    ))}
+                  <select name="assignment" required className={field}>
+                    <option value="">Choose position and section</option>
+                    {t.assignments.flatMap(a => (a.deliveryScopes ?? [{unitId:null,name:null,sectionRouted:false}]).map(s => <option key={a.id+"|"+(s.unitId??"")} value={a.id+"|"+(s.sectionRouted?s.unitId??"":"")}>{a.title}{s.name?" · "+s.name:""}</option>))}
                   </select>
                 </label>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -1172,7 +1171,7 @@ function TypeEditor({
       )
     : 0;
   const [scope, setScope] = useState(Math.max(0, scopeIndex));
-  const eligibleRecipients=(workspace.recipients??[]).filter(a=>a.roleId===ownerRole && (!workspace.scopes[scope]?.campusId || a.campusId===workspace.scopes[scope].campusId) && (!workspace.scopes[scope]?.unitId || a.unitId===workspace.scopes[scope].unitId));
+  const eligibleRecipients=(workspace.recipients??[]).filter(a=>a.roleId===ownerRole && ((!workspace.scopes[scope]?.campusId || a.campusId===workspace.scopes[scope].campusId) && (!workspace.scopes[scope]?.unitId || a.unitId===workspace.scopes[scope].unitId) || a.sectionScopes?.some(s=>(!workspace.scopes[scope]?.campusId||s.campusId===workspace.scopes[scope].campusId)&&(!workspace.scopes[scope]?.unitId||s.unitId===workspace.scopes[scope].unitId))));
   const activeAudienceIds=audienceIds.filter(id=>eligibleRecipients.some(a=>a.id===id));
   function update(index: number, value: Partial<ReportField>) {
     setFields((old) =>

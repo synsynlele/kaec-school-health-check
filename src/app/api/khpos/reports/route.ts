@@ -72,6 +72,7 @@ async function handle(request: Request, write: boolean) {
         "id",
         "typeId",
         "assignmentId",
+        "sectionId",
         "ownerRoleId",
         "reviewerRoleId",
         "campusId",
