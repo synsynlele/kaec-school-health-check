@@ -44,6 +44,7 @@ assert.equal(issueAttentionAction({ ...basic, status: "resolved", isOwner: false
 
 const pending = { status: "submitted", isAuthority: true, isRequester: false, isImplementationOwner: false, actionRequired: false };
 assert.equal(decisionAttentionActions(pending).approval, true);
+assert.equal(decisionAttentionActions({...pending,awaitingSeniorGuidance:true}).approval,false);
 assert.equal(decisionAttentionActions({ ...pending, isRequester: true }).approval, false, "no self-approval notification");
 assert.equal(decisionAttentionActions({ ...pending, status: "approved" }).approval, false);
 assert.equal(decisionAttentionActions({ ...pending, status: "returned" }).approval, false);
