@@ -79,6 +79,7 @@ export function ReportsWorkspace({
   const [detail, setDetail] = useState<Workspace | null>(null),
     [selected, setSelected] = useState<string | null>(null),
     [editor, setEditor] = useState<ReportType | null | false>(false);
+  const [replacingSchedule, setReplacingSchedule] = useState(false);
   const deepLinkHandled = useRef(false);
   const listRequest = useRef(0);
   const endpoint = `/api/khpos/reports?school=${organisationId}`;
@@ -211,7 +212,7 @@ export function ReportsWorkspace({
         !["type_save", "type_status"].includes(String(input.mode))
       )
         setDetail((await request(undefined, `&report=${selected}`)).workspace);
-      if (input.mode === "type_save") setEditor(false);
+      if (input.mode === "type_save") { setEditor(false); setReplacingSchedule(false); }
       setNotice(
         input.mode === "save"
           ? "Draft saved."
@@ -339,6 +340,7 @@ export function ReportsWorkspace({
               setData(null);setStatus("");setOffset(0);
               setTab(key);
               setEditor(false);
+              setReplacingSchedule(false);
               setSelected(null);
               setDetail(null);
             }}
@@ -627,7 +629,7 @@ export function ReportsWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold">Report types & schedules</h2>
             {!!data?.scopes.length && (
-              <button className={primary} onClick={() => setEditor(null)}>
+              <button className={primary} onClick={() => { setReplacingSchedule(false); setEditor(null); }}>
                 Create report type
               </button>
             )}
@@ -640,12 +642,13 @@ export function ReportsWorkspace({
           </p>
           {editor !== false && data && (
             <TypeEditor
-              key={editor?.id || "new"}
+              key={`${editor?.id || "new"}:${replacingSchedule}`}
               type={editor}
+              replacingSchedule={replacingSchedule}
               workspace={data}
               busy={busy}
               onSave={act}
-              onCancel={() => setEditor(false)}
+              onCancel={() => { setReplacingSchedule(false); setEditor(false); }}
             />
           )}
           {data?.types.map((t) => (
@@ -654,7 +657,8 @@ export function ReportsWorkspace({
               type={t}
               roles={data.roles}
               busy={busy}
-              onEdit={() => setEditor(t)}
+              onEdit={() => { setReplacingSchedule(false); setEditor(t); }}
+              onReplace={() => { setReplacingSchedule(true); setEditor(t); }}
               onAction={act}
             />
           ))}
@@ -1025,12 +1029,14 @@ function TypeCard({
   roles,
   busy,
   onEdit,
+  onReplace,
   onAction,
 }: {
   type: ReportType;
   roles: Workspace["roles"];
   busy: boolean;
   onEdit: () => void;
+  onReplace: () => void;
   onAction: (input: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [change, setChange] = useState(false),
@@ -1068,6 +1074,8 @@ function TypeCard({
           <button className={button} disabled={busy} onClick={onEdit}>
             Edit form, audience & deadlines
           </button>
+          <button className={button} type="button" disabled={busy || t.status === "active"} onClick={onReplace} title={t.status === "active" ? "Pause the existing schedule first" : "Create a revised schedule with editable dropdowns"}>Revise scope, roles & frequency</button>
+          {t.status === "active" && <p className="w-full text-xs text-slate-600">Pause the schedule before revising its scope, frequency or roles. Previous reports will remain intact.</p>}
           <button
             className={button}
             disabled={busy}
@@ -1127,17 +1135,20 @@ function TypeCard({
 
 function TypeEditor({
   type: t,
+  replacingSchedule = false,
   workspace,
   busy,
   onSave,
   onCancel,
 }: {
   type: ReportType | null;
+  replacingSchedule?: boolean;
   workspace: Workspace;
   busy: boolean;
   onSave: (input: Record<string, unknown>) => Promise<boolean>;
   onCancel: () => void;
 }) {
+  const lockedSchedule = Boolean(t && !replacingSchedule);
   const [fields, setFields] = useState<ReportField[]>(
       t?.fields ?? standardFields.map((f) => ({ ...f })),
     ),
@@ -1167,16 +1178,21 @@ function TypeEditor({
         const f = new FormData(e.currentTarget),
           s = workspace.scopes[scope];
         if (!s) return;
+        if (replacingSchedule) {
+          const previous = workspace.types.find(item => item.id === t?.id);
+          if (!previous?.canManage || previous.status === "active") return;
+          if (!window.confirm("Create the revised active schedule? The old schedule stays paused or archived and its existing reports remain unchanged.")) return;
+        }
         void onSave({
           mode: "type_save",
-          id: t?.id,
-          version: t?.version,
+          id: replacingSchedule ? undefined : t?.id,
+          version: replacingSchedule ? undefined : t?.version,
           title: f.get("title"),
           instructions: f.get("instructions"),
           campusId: s.campusId,
           unitId: s.unitId,
-          ownerRoleId: t?.owner_role_id ?? f.get("owner"),
-          reviewerRoleId: t?.reviewer_role_id ?? f.get("reviewer"),
+          ownerRoleId: lockedSchedule ? t?.owner_role_id : f.get("owner"),
+          reviewerRoleId: lockedSchedule ? t?.reviewer_role_id : f.get("reviewer"),
           audienceMode,
           audienceAssignmentIds: activeAudienceIds,
           cadence,
@@ -1191,8 +1207,9 @@ function TypeEditor({
       }}
     >
       <h3 className="text-xl font-bold">
-        {t ? "Edit report type" : "Create report type"}
+        {replacingSchedule ? "Revise report schedule" : t ? "Edit report type" : "Create report type"}
       </h3>
+      {replacingSchedule && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">Change any dropdown below. Saving creates a new schedule; the original remains paused or archived with its historical reports. Choose a new start date that avoids overlapping reporting periods.</p>}
       <p className="text-sm text-slate-600">
         Choose a scope, submitter role and reviewer role. Assign the report to everyone in that role or explicitly select the staff positions that need it. For a class-teacher report, select only the appointed class teachers. Reviewers must have an active assignment
         covering the submitter’s campus and section; nobody can review their own
@@ -1224,7 +1241,7 @@ function TypeEditor({
         <label className="block text-sm font-bold">
           School / campus / section
           <select
-            disabled={!!t}
+            disabled={lockedSchedule}
             className={field}
             value={scope}
             onChange={(e) => {setScope(Number(e.target.value));setAudienceIds([]);}}
@@ -1239,7 +1256,7 @@ function TypeEditor({
         <label className="block text-sm font-bold">
           Frequency
           <select
-            disabled={!!t}
+            disabled={lockedSchedule}
             className={field}
             value={cadence}
             onChange={(e) => setCadence(e.target.value)}
@@ -1259,7 +1276,7 @@ function TypeEditor({
             value={ownerRole}
             onChange={e=>{setOwnerRole(e.target.value);setAudienceIds([]);}}
             className={field}
-            disabled={!!t}
+            disabled={lockedSchedule}
           >
             <option value="" disabled>
               Select role
@@ -1278,7 +1295,7 @@ function TypeEditor({
             required
             defaultValue={t?.reviewer_role_id ?? ""}
             className={field}
-            disabled={!!t}
+            disabled={lockedSchedule}
           >
             <option value="" disabled>
               Select role
@@ -1305,8 +1322,9 @@ function TypeEditor({
             name="start"
             type="date"
             required
-            readOnly={!!t}
-            defaultValue={t?.start_date ?? today()}
+            readOnly={lockedSchedule}
+            min={replacingSchedule ? today() : undefined}
+            defaultValue={replacingSchedule ? today() : t?.start_date ?? today()}
             className={field}
           />
         </label>
@@ -1315,7 +1333,7 @@ function TypeEditor({
           <input
             name="end"
             type="date"
-            defaultValue={t?.end_date ?? ""}
+            defaultValue={replacingSchedule ? "" : t?.end_date ?? ""}
             className={field}
           />
         </label>
@@ -1327,7 +1345,7 @@ function TypeEditor({
               type="number"
               min={1}
               max={365}
-              readOnly={!!t}
+              readOnly={lockedSchedule}
               required
               defaultValue={t?.interval_days ?? 14}
               className={field}
@@ -1504,7 +1522,7 @@ function TypeEditor({
       )}
       <div className="flex flex-wrap gap-3">
         <button className={primary} disabled={busy || !workspace.scopes.length || (audienceMode === "selected" && activeAudienceIds.length === 0)}>
-          Save report type
+          {replacingSchedule ? "Create revised schedule" : "Save report type"}
         </button>
         <button className={button} type="button" onClick={onCancel}>
           Cancel
