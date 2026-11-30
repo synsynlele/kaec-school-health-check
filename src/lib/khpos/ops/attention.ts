@@ -209,6 +209,13 @@ export async function getKhposAttention(
     });
   }
 
+  for (const share of decisions.collaboration?.shares ?? []) {
+    if (!(share.isRecipient && share.status === "pending") && !share.needsSenderReview) continue;
+    const guidance=share.needsSenderReview;
+    if (share.kind==="consult") waitingApproval += 1;
+    items.push({id:`decision-share:${share.id}:${guidance?"response":"incoming"}`,kind:"decision",severity:share.kind==="consult"?"high":"medium",title:guidance?"Senior guidance received":share.kind==="consult"?"Senior guidance requested":"Decision copied to you",detail:share.title,href:`/khpos/${organisationId}/decisions#decision-share-${share.id}`,dueAt:share.respondedAt??share.createdAt,actionLabel:guidance?"Read guidance":share.kind==="consult"?"Give guidance":"Read copy"});
+  }
+
   for (const handoff of handoffs) {
     waitingApproval += 1;
     items.push({

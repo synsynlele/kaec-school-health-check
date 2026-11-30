@@ -209,12 +209,14 @@ export function ReportsWorkspace({
         setTab("reports");
       } else if (
         selected &&
-        !["type_save", "type_status"].includes(String(input.mode))
+        !["type_save", "type_status", "type_delete"].includes(String(input.mode))
       )
         setDetail((await request(undefined, `&report=${selected}`)).workspace);
-      if (input.mode === "type_save") { setEditor(false); setReplacingSchedule(false); }
+      if (input.mode === "type_save" || input.mode === "type_delete") { setEditor(false); setReplacingSchedule(false); }
       setNotice(
-        input.mode === "save"
+        input.mode === "type_delete"
+          ? "Schedule removed. Existing report history has been retained."
+          : input.mode === "save"
           ? "Draft saved."
           : input.mode === "submit"
             ? "Report submitted to its designated reviewer."
@@ -651,7 +653,7 @@ export function ReportsWorkspace({
               onCancel={() => { setReplacingSchedule(false); setEditor(false); }}
             />
           )}
-          {data?.types.map((t) => (
+          {data?.types.filter(t => !t.deleted_at).map((t) => (
             <TypeCard
               key={`${t.id}:${t.version}`}
               type={t}
@@ -662,7 +664,7 @@ export function ReportsWorkspace({
               onAction={act}
             />
           ))}
-          {data?.types.length === 0 && (
+          {data && !data.types.some(t => !t.deleted_at) && (
             <p className="rounded-xl bg-slate-50 p-4 text-sm">
               No reporting types yet. Start with the reports your school
               actually needs; avoid asking staff to repeat information already
@@ -1042,6 +1044,8 @@ function TypeCard({
   const [change, setChange] = useState(false),
     [status, setStatus] = useState(t.status),
     [note, setNote] = useState("");
+  const [deleting,setDeleting] = useState(false);
+  const [deleteReason,setDeleteReason] = useState("");
   return (
     <article className="space-y-3 rounded-2xl border bg-white p-4">
       <h3 className="font-bold">
@@ -1083,8 +1087,14 @@ function TypeCard({
           >
             Pause / archive / resume
           </button>
+          <button type="button" disabled={busy} className={button+" border-rose-300 text-rose-800"} onClick={() => {setDeleting(!deleting);setChange(false);}}>Delete report type & schedule</button>
         </div>
       )}
+      {deleting && <form className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-3" onSubmit={async e=>{e.preventDefault();if(!window.confirm("Remove this schedule? Existing reports will remain in history.")) return; if(await onAction({mode:"type_delete",id:t.id,version:t.version,note:deleteReason.trim()}))setDeleting(false);}}>
+        <p className="text-sm font-bold text-rose-900">Delete this schedule?</p><p className="text-sm">Unused schedules are permanently removed. If reports already exist, the schedule stops generating new reports and is removed from the schedule list, but existing reports remain available.</p>
+        <label className="block text-sm font-bold">Reason<textarea className={field} value={deleteReason} onChange={e=>setDeleteReason(e.target.value)} minLength={5} maxLength={3000} required /></label>
+        <div className="flex flex-wrap gap-2"><button type="submit" disabled={busy||deleteReason.trim().length<5} className={button+" bg-rose-700 text-white"}>Confirm delete</button><button type="button" className={button} onClick={()=>setDeleting(false)}>Cancel</button></div>
+      </form>}
       {change && (
         <form
           className="space-y-3 rounded-xl bg-slate-50 p-3"

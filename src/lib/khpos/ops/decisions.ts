@@ -115,7 +115,11 @@ export interface KhposOpsDecision {
   history: KhposOpsDecisionHistoryEvent[];
 }
 
+export interface DecisionShareOption { assignmentId: string; label: string; canConsult: boolean }
+export interface DecisionShare { id:string; decisionId:string; title:string; context:string; recommendation:string|null; decisionStatus:KhposOpsDecisionStatus; kind:"consult"|"copy"; status:"pending"|"responded"|"acknowledged"|"cancelled"; note:string; response:string|null; senderName:string; recipientName:string; createdAt:string; respondedAt:string|null; isRecipient:boolean; canManage:boolean; needsSenderReview:boolean }
+export interface DecisionCollaboration {options:Record<string,DecisionShareOption[]>;shares:DecisionShare[]}
 export interface KhposOpsDecisionsWorkspace {
+  collaboration?: DecisionCollaboration;
   organisation: { id: string; name: string };
   membershipRole: string;
   generatedAt: string;
@@ -225,6 +229,10 @@ export async function getKhposOpsDecisions(
   }
 
   const workspace = data as unknown as KhposOpsDecisionsWorkspace;
+  const collaborationResult = await admin().rpc("khpos_decision_collaboration_server", {p_actor:userId,p_school:organisationId});
+  // Old deployments remain readable before the new database migration is applied.
+  if (collaborationResult.error && collaborationResult.error.code !== "PGRST202") throw new KhposOpsDecisionError(collaborationResult.error.message,500);
+  if (!collaborationResult.error) workspace.collaboration = collaborationResult.data as DecisionCollaboration;
   if (!workspace.items.length) return workspace;
 
   const { data: outcomes, error: outcomeError } = await admin()
@@ -318,4 +326,10 @@ export async function actOnKhposOpsDecision(
   }
 
   return getKhposOpsDecisions(organisationId, userId);
+}
+
+export async function actOnDecisionShare(organisationId:string,userId:string,decisionId:string,action:string,input:Record<string,unknown>) {
+  const {error}=await admin().rpc("khpos_decision_share_action_server",{p_actor:userId,p_school:organisationId,p_decision:decisionId,p_action:action,p_input:input});
+  if(error)throw new KhposOpsDecisionError(error.message,statusFor(error.message));
+  return getKhposOpsDecisions(organisationId,userId);
 }

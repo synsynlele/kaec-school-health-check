@@ -7,6 +7,7 @@ import {
 } from "@/lib/khpos/auth";
 import {
   actOnKhposOpsDecision,
+  actOnDecisionShare,
   createKhposOpsDecision,
   getKhposOpsDecisions,
   KhposOpsDecisionError,
@@ -76,7 +77,9 @@ export async function POST(
   }
 
   let payload: {
-    mode?: "create" | "action";
+    mode?: "create" | "action" | "collaboration";
+    collaborationAction?: string;
+    collaborationInput?: Record<string,unknown>;
     decisionMode?: "request" | "record";
     requesterAssignmentId?: string;
     authorityRoleId?: string;
@@ -110,6 +113,15 @@ export async function POST(
   try {
     const user = await authenticatedUser(request);
 
+    if (payload.mode === "collaboration") {
+      const action=payload.collaborationAction;
+      const input=payload.collaborationInput;
+      if(!payload.decisionId || !UUID_RE.test(payload.decisionId) || !action || !["consult","copy","respond","acknowledge","cancel","seen"].includes(action) || !input || typeof input!=="object" || Array.isArray(input))return NextResponse.json({ok:false,error:"Invalid collaboration request."},{status:400});
+      const key=action==="consult"||action==="copy"?"recipientAssignmentId":"shareId";
+      if(typeof input[key]!=="string"||!UUID_RE.test(input[key] as string)||(input.note!=null&&(typeof input.note!=="string"||input.note.length>3000)))return NextResponse.json({ok:false,error:"Choose a valid leader or collaboration record."},{status:400});
+      const decisions=await actOnDecisionShare(id,user.id,payload.decisionId,action,input);
+      return NextResponse.json({ok:true,decisions});
+    }
     if (payload.mode === "create") {
       if (
         !payload.decisionMode ||
