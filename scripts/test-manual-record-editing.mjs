@@ -60,3 +60,27 @@ assert.match(assurance, /item\.status === "draft" && item\.preparedBy === myUser
 assert.match(assuranceApi, /mode === "update_package"/);
 assert.match(assuranceApi, /mode === "update_closeout"/);
 console.log("Manual editing: school isolation, guarded edits, audit trail, direct actions and published revision safeguards passed.");
+
+const operational = read("src/components/khpos/ops/OperationalRecordsWorkspace.tsx");
+const recordService = read("src/lib/khpos/ops/records.ts");
+const work = read("src/components/khpos/ops/MyWorkWorkspace.tsx");
+const reports = read("src/components/khpos/ReportsWorkspace.tsx");
+assert.match(operational, /useState<20 \| 50 \| 100>\(20\)/);
+assert.match(operational, /\[20, 50, 100\]/);
+for (const list of ["records","checklists","evidence"]) {
+  assert.ok(operational.includes(list + ".slice(start, end).map"), list + " must be paginated");
+}
+assert.match(operational, /setQuery\(event.target.value\); setPage\(1\)/);
+assert.match(operational, /setTab\(value\); setPage\(1\)/);
+assert.match(operational, /setPageSize\(Number\(event.target.value\)/);
+assert.match(recordService, /ownAssignments.has\(work.owner_assignment_id\)/);
+assert.match(recordService, /record.status === "returned" && canCorrectWork/);
+assert.match(operational, /Edit returned form in task/);
+assert.match(operational, /Edit checklist responses/);
+assert.match(work, /check.responseType === "choice"/);
+assert.match(work, /note: check.note \?\? undefined/);
+assert.match(reports, /disabled=\{lockedSchedule\}/);
+assert.match(reports, /id: replacingSchedule \? undefined : t\?\.id/);
+assert.match(reports, /previous.status === "active"/);
+assert.match(reports, /Create revised schedule/);
+console.log("Operational records: page sizes, all three tabs, correction links and history-safe report schedule revision contracts passed.");

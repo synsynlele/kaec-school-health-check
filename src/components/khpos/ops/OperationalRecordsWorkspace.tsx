@@ -4,6 +4,7 @@ import { focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { plainLabel } from "@/lib/khpos/plain-language";
+import { khposRecordHref } from "@/lib/khpos/ops/record-links";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -48,7 +49,7 @@ function statusClasses(status: string) {
   return "bg-brand-50 text-brand-800";
 }
 
-function RecordCard({ item }: { item: OperationalSubmittedRecord }) {
+function RecordCard({ item, organisationId }: { item: OperationalSubmittedRecord; organisationId: string }) {
   return (
     <details className="group rounded-3xl border border-slate-200 bg-white shadow-sm open:shadow-md">
       <summary className="cursor-pointer list-none p-5 sm:p-6">
@@ -97,6 +98,7 @@ function RecordCard({ item }: { item: OperationalSubmittedRecord }) {
             </div>
           ))}
         </div>
+        {item.canCorrect && <Link href={khposRecordHref(organisationId, "work", item.workItemId)} className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-brand-300 px-4 py-2 text-sm font-bold text-brand-800">Edit returned form in task</Link>}
         {item.reviewNote && (
           <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             Reviewer note: {item.reviewNote}
@@ -107,7 +109,7 @@ function RecordCard({ item }: { item: OperationalSubmittedRecord }) {
   );
 }
 
-function ChecklistCard({ item }: { item: OperationalChecklistRun }) {
+function ChecklistCard({ item, organisationId }: { item: OperationalChecklistRun; organisationId: string }) {
   return (
     <details className="group rounded-3xl border border-slate-200 bg-white shadow-sm open:shadow-md">
       <summary className="cursor-pointer list-none p-5 sm:p-6">
@@ -142,6 +144,7 @@ function ChecklistCard({ item }: { item: OperationalChecklistRun }) {
         </div>
       </summary>
       <div className="border-t border-slate-100 px-5 pb-6 pt-5 sm:px-6">
+        {item.canCorrect && <Link href={khposRecordHref(organisationId, "work", item.workItemId)} className="mb-4 inline-flex min-h-11 items-center rounded-xl border border-brand-300 px-4 py-2 text-sm font-bold text-brand-800">Edit checklist responses</Link>}
         <div className="space-y-2">
           {item.items.map((entry) => (
             <div
@@ -183,7 +186,7 @@ function ChecklistCard({ item }: { item: OperationalChecklistRun }) {
   );
 }
 
-function EvidenceCard({ item }: { item: OperationalEvidenceRecord }) {
+function EvidenceCard({ item, organisationId }: { item: OperationalEvidenceRecord; organisationId: string }) {
   return (
     <article className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -227,6 +230,7 @@ function EvidenceCard({ item }: { item: OperationalEvidenceRecord }) {
           Open evidence reference
         </a>
       )}
+      {item.canCorrect && <Link href={khposRecordHref(organisationId, "work", item.workItemId)} className="mt-4 inline-flex min-h-11 items-center rounded-xl border border-brand-300 px-4 py-2 text-sm font-bold text-brand-800">Add correction to evidence</Link>}
       {item.storageReference && (
         <p className="mt-4 break-all rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
           {item.storageReference}
@@ -246,6 +250,8 @@ export function OperationalRecordsWorkspace({
     useState<KhposOperationalRecordsWorkspace | null>(null);
   const [tab, setTab] = useState<Tab>("records");
   const [query, setQuery] = useState("");
+  const [pageSize, setPageSize] = useState<20 | 50 | 100>(20);
+  const [page, setPage] = useState(1);
   const [sortOrder, setSortOrder] = useState<"default" | "name_asc" | "name_desc" | "date_asc" | "date_desc">("default");
   const [error, setError] = useState(
     supabase ? "" : "KHP-OS sign-in is not configured.",
@@ -355,6 +361,21 @@ export function OperationalRecordsWorkspace({
     }
   }
 
+  const total = tab === "records" ? records.length : tab === "checklists" ? checklists.length : evidence.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * pageSize;
+  const end = Math.min(start + pageSize, total);
+  const pagination = (position: "top" | "bottom") => (
+    <div className="khpos-interface-card flex flex-wrap items-center justify-between gap-3 p-3" aria-label={`${position === "top" ? "Top" : "Bottom"} record pagination`}>
+      <p className="text-sm text-slate-600" role="status">Showing {total ? start + 1 : 0}–{end} of {total} records · Page {currentPage} of {pageCount}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={currentPage <= 1} onClick={() => { setPage(currentPage - 1); focusActionDestination(document.getElementById("operational-records-content")); }} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold disabled:opacity-40">Previous</button>
+        <button type="button" disabled={currentPage >= pageCount} onClick={() => { setPage(currentPage + 1); focusActionDestination(document.getElementById("operational-records-content")); }} className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold disabled:opacity-40">Next</button>
+      </div>
+    </div>
+  );
+
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
       <section className="khpos-hero bg-gradient-to-br from-slate-950 via-brand-950 to-brand-900 text-white">
@@ -378,7 +399,7 @@ export function OperationalRecordsWorkspace({
             Forms & checklists
           </h1>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-brand-100 sm:text-base">
-            Find the forms, logs, completed checklists and evidence saved with your school tasks. To fill in a requested form, open its task in Today.
+            Find forms, logs, completed checklists and evidence saved with school tasks. Editable records link to their original task. Verified records remain part of school history.
           </p>
 
           <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -417,7 +438,7 @@ export function OperationalRecordsWorkspace({
               <button
                 key={value}
                 type="button"
-                onClick={() => { setTab(value); focusActionDestination(document.getElementById("operational-records-content")); }}
+                onClick={() => { setTab(value); setPage(1); focusActionDestination(document.getElementById("operational-records-content")); }}
                 aria-pressed={tab === value}
                 className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition ${
                   tab === value ? "border-brand-700 bg-brand-700 text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50"
@@ -433,14 +454,14 @@ export function OperationalRecordsWorkspace({
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setPage(1); }}
               placeholder="Search process, record, role or campus"
               className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm outline-none focus:border-brand-400"
             />
           </label>
           <label className="text-xs font-semibold text-slate-700">
             Sort records
-            <select aria-label="Sort records" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-950">
+            <select aria-label="Sort records" value={sortOrder} onChange={(event) => { setSortOrder(event.target.value as typeof sortOrder); setPage(1); }} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-950">
               <option value="default">Default order</option>
               <option value="name_asc">Title A–Z</option>
               <option value="name_desc">Title Z–A</option>
@@ -448,13 +469,20 @@ export function OperationalRecordsWorkspace({
               <option value="date_desc">Latest date first</option>
             </select>
           </label>
+          <label className="text-xs font-semibold text-slate-700">
+            Display per page
+            <select aria-label="Display per page" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 20 | 50 | 100); setPage(1); }} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-950">
+              {[20, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
         </section>
 
+        {pagination("top")}
         <div id="operational-records-content" tabIndex={-1} />
         {tab === "records" && (
           <section className="space-y-4">
             {records.length ? (
-              records.map((item) => <RecordCard key={item.id} item={item} />)
+              records.slice(start, end).map((item) => <RecordCard key={item.id} item={item} organisationId={organisationId} />)
             ) : (
               <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
                 No report or log matches this view.
@@ -466,8 +494,8 @@ export function OperationalRecordsWorkspace({
         {tab === "checklists" && (
           <section className="space-y-4">
             {checklists.length ? (
-              checklists.map((item) => (
-                <ChecklistCard key={item.workItemId} item={item} />
+              checklists.slice(start, end).map((item) => (
+                <ChecklistCard key={item.workItemId} item={item} organisationId={organisationId} />
               ))
             ) : (
               <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
@@ -480,7 +508,7 @@ export function OperationalRecordsWorkspace({
         {tab === "evidence" && (
           <section className="grid gap-4 lg:grid-cols-2">
             {evidence.length ? (
-              evidence.map((item) => <EvidenceCard key={item.id} item={item} />)
+              evidence.slice(start, end).map((item) => <EvidenceCard key={item.id} item={item} organisationId={organisationId} />)
             ) : (
               <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600 lg:col-span-2">
                 No supporting evidence matches this view.
@@ -489,6 +517,7 @@ export function OperationalRecordsWorkspace({
           </section>
         )}
 
+        {pagination("bottom")}
         <section className="rounded-3xl border border-brand-200 bg-brand-50 p-5 text-sm leading-6 text-brand-950">
           <p className="font-black">One-source rule</p>
           <p className="mt-1">

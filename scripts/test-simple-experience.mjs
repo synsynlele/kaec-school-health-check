@@ -27,7 +27,7 @@ vm.runInNewContext(compile('src/components/khpos/SchoolWorkspaceNav.tsx')+'\nexp
 function nodes(n){return !n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(nodes)];}
 const n=exports.navigation;
 assert.equal(n.workspaceLinks.length,43);
-const primary=[...n.dailyLinks,...n.navigationGroups.flatMap(g=>g.links)];assert.equal(primary.length,23);assert.equal(new Set(primary.map(x=>x.suffix)).size,23);
+const primary=[...n.dailyLinks,...n.navigationGroups.flatMap(g=>g.links)];assert.equal(primary.length,24);assert.equal(new Set(primary.map(x=>x.suffix)).size,24);assert(primary.some(x=>x.suffix==="/staff-accountability"));
 assert(!n.workspaceLinks.some(x=>x.suffix===""),'School Overview must not appear in More');
 assert(n.matchesSearch('/work','Today','school overview'),'Search for old School Overview leads to Today');
 for(const link of n.workspaceLinks){const entrance=n.primarySuffix(link.suffix);assert(primary.some(x=>x.suffix===entrance),`Lost ${link.suffix}`);}
@@ -117,7 +117,7 @@ const consolidated = {
 for (const [route,views] of Object.entries(consolidated)) {
  const content=fs.readFileSync('src/app/khpos/[organisationId]'+route+'/page.tsx','utf8');
  assert(content.includes('SchoolSectionTabs'), route+' must expose a single, tabbed work area');
- for(const view of views) assert(content.includes('selected === "'+view+'"'), route+' must render '+view+' only when selected');
+ for(const view of views) { const mapped = content.includes("{updates[selected]}") && new RegExp(`(?:^|\\n)\\s*${view}:\\s*<`).test(content) && content.includes(`requested === "${view}"`); assert(content.includes('selected === "'+view+'"') || mapped, route+' must render '+view+' only when selected'); }
 }
 for(const [route,canonical,view] of [
  ['meetings','announcements','meetings'],['ideas','announcements','ideas'],

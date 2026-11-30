@@ -19,6 +19,7 @@ export interface OperationalSubmittedRecord {
   toolType: string;
   payload: Record<string, unknown>;
   status: OperationalRecordStatus;
+  canCorrect: boolean;
   submittedAt: string;
   reviewNote: string | null;
   roleTitle: string;
@@ -34,6 +35,7 @@ export interface OperationalChecklistRun {
   checklistCode: string;
   checklistName: string;
   workStatus: string;
+  canCorrect: boolean;
   completedAt: string | null;
   roleTitle: string;
   campusName: string | null;
@@ -59,6 +61,7 @@ export interface OperationalEvidenceRecord {
   externalUrl: string | null;
   storageReference: string | null;
   verificationStatus: string;
+  canCorrect: boolean;
   submittedAt: string;
   roleTitle: string;
   campusName: string | null;
@@ -353,6 +356,11 @@ export async function getKhposOperationalRecords(
   if (rolesError) throw new KhposOperationalRecordsError(rolesError.message, 500);
 
   const workById = new Map(workRows.map((item) => [item.id, item]));
+  const ownAssignments = new Set((actorAssignments ?? []).filter(item => actorRoleIds.includes(item.role_id) && (actorRoles ?? []).some(role => role.id === item.role_id)).map(item => item.id));
+  function canCorrectWork(workId: string, requireInProgress = false) {
+    const work = workById.get(workId);
+    return Boolean(work && ownAssignments.has(work.owner_assignment_id) && (requireInProgress ? work.status === "in_progress" : ["pending", "in_progress", "blocked"].includes(work.status)));
+  }
   const processById = new Map(
     (processResult.data ?? []).map((item) => [item.id, item]),
   );
@@ -427,6 +435,7 @@ export async function getKhposOperationalRecords(
         toolType: record.tool_type_snapshot,
         payload: isObject(record.payload) ? record.payload : {},
         status: record.status,
+        canCorrect: record.status === "returned" && canCorrectWork(record.work_item_id, true),
         submittedAt: record.submitted_at,
         reviewNote: record.review_note,
         roleTitle: context.roleTitle,
@@ -458,6 +467,7 @@ export async function getKhposOperationalRecords(
         checklistCode: template.code,
         checklistName: template.name,
         workStatus: work.status,
+        canCorrect: canCorrectWork(work.id),
         completedAt: work.completed_at,
         roleTitle: context.roleTitle,
         campusName: context.campusName,
@@ -491,6 +501,7 @@ export async function getKhposOperationalRecords(
         externalUrl: item.external_url,
         storageReference: item.storage_reference,
         verificationStatus: item.verification_status,
+        canCorrect: canCorrectWork(item.work_item_id),
         submittedAt: item.submitted_at,
         roleTitle: context.roleTitle,
         campusName: context.campusName,

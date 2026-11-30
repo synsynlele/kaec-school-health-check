@@ -945,12 +945,13 @@ export function MyWorkWorkspace({
                                     <div className="mt-3 flex gap-2">
                                       <button
                                         type="button"
-                                        disabled={isBusy}
+                                        disabled={isBusy || item.status === "awaiting_verification"}
                                         onClick={() =>
                                           void act(item, {
                                             action: "checklist",
                                             templateItemId: check.id,
                                             response: true,
+                                            note: check.note ?? undefined,
                                           })
                                         }
                                         className={`rounded-full px-4 py-2 text-xs font-black ${
@@ -963,12 +964,13 @@ export function MyWorkWorkspace({
                                       </button>
                                       <button
                                         type="button"
-                                        disabled={isBusy}
+                                        disabled={isBusy || item.status === "awaiting_verification"}
                                         onClick={() =>
                                           void act(item, {
                                             action: "checklist",
                                             templateItemId: check.id,
                                             response: false,
+                                            note: check.note ?? undefined,
                                           })
                                         }
                                         className={`rounded-full px-4 py-2 text-xs font-black ${
@@ -980,22 +982,30 @@ export function MyWorkWorkspace({
                                         No
                                       </button>
                                     </div>
+                                  ) : check.responseType === "choice" ? (
+                                    <label className="mt-3 grid min-w-0 gap-1 text-sm font-semibold"><span>Choose response</span>
+                                      <select value={check.response == null ? "" : JSON.stringify(check.response)} disabled={isBusy || item.status === "awaiting_verification"} onChange={event => {
+                                        const option = check.options.find(value => JSON.stringify(value) === event.target.value);
+                                        if (option === undefined) return;
+                                        void act(item, { action: "checklist", templateItemId: check.id, response: option, note: check.note ?? undefined });
+                                      }} className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
+                                        <option value="" disabled>Choose an answer</option>
+                                        {check.options.map((option, index) => <option key={index} value={JSON.stringify(option)}>{String(option)}</option>)}
+                                      </select>
+                                    </label>
                                   ) : (
                                     <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Enter response</span><input
-                                      defaultValue={
-                                        typeof check.response === "string"
-                                          ? check.response
-                                          : ""
-                                      }
-                                      disabled={isBusy}
+                                      key={String(check.response ?? "")}
+                                      type={check.responseType === "number" ? "number" : "text"}
+                                      defaultValue={typeof check.response === "string" || typeof check.response === "number" ? String(check.response) : ""}
+                                      disabled={isBusy || item.status === "awaiting_verification"}
                                       onBlur={(event) => {
                                         const value = event.currentTarget.value.trim();
                                         if (!value) return;
-                                        void act(item, {
-                                          action: "checklist",
-                                          templateItemId: check.id,
-                                          response: value,
-                                        });
+                                        const response = check.responseType === "number" ? Number(value) : value;
+                                        if (typeof response === "number" && !Number.isFinite(response)) return;
+                                        if (response === check.response) return;
+                                        void act(item, { action: "checklist", templateItemId: check.id, response, note: check.note ?? undefined });
                                       }}
                                       className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
                                       placeholder="Enter response"
