@@ -387,3 +387,93 @@ begin
 end $function$;
 revoke all on function public.khpos_report_action_server(uuid,uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.khpos_report_action_server(uuid,uuid,text,jsonb) to service_role;
+
+-- New or changed active promoter appointments must identify a real section.
+-- Existing malformed appointments can be corrected without removing their history.
+create or replace function khpos_private.guard_sectional_promoter_scope()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare school uuid;
+begin
+ if new.status<>'active' then return new; end if;
+ if tg_op='UPDATE' and new.role_id is not distinct from old.role_id and new.campus_id is not distinct from old.campus_id and new.unit_id is not distinct from old.unit_id and new.status is not distinct from old.status then return new; end if;
+ select r.organisation_id into school from public.khpos_ops_roles r where r.id=new.role_id and r.code='SECTIONAL_PROMOTER';
+ if school is not null and not exists(select 1 from public.khpos_ops_units u where u.id=new.unit_id and u.organisation_id=school and u.campus_id=new.campus_id and u.unit_type='academic_section' and u.status='active') then
+  raise exception 'A Sectional Promoter must be assigned to a specific active section in their campus.';
+ end if;
+ return new;
+end $$;
+revoke all on function khpos_private.guard_sectional_promoter_scope() from public,anon,authenticated;
+create trigger khpos_guard_sectional_promoter_scope before insert or update of role_id,campus_id,unit_id,status on public.khpos_ops_role_assignments for each row execute function khpos_private.guard_sectional_promoter_scope();
+
+-- Preserve the existing non-sectional approval rules, but remove wildcard
+-- sectional authority and apply the same scope check to read and action paths.
+create or replace function khpos_private.decision_authority_covers(p_school uuid,p_assignment uuid,p_campus uuid,p_unit uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.khpos_ops_role_assignments a join public.khpos_ops_roles r on r.id=a.role_id
+ where a.id=p_assignment and r.organisation_id=p_school and a.status='active' and r.status='active'
+ and case when r.code in ('SECTIONAL_PROMOTER','ACADEMIC_INSPECTOR') then khpos_private.sectional_authority_covers(p_school,a.id,p_campus,p_unit)
+ else (a.campus_id is null or p_campus is null or a.campus_id=p_campus) and (a.unit_id is null or p_unit is null or a.unit_id=p_unit) end);
+$$;
+revoke all on function khpos_private.decision_authority_covers(uuid,uuid,uuid,uuid) from public,anon,authenticated;
+
+create or replace function public.khpos_actor_section_options_server(p_actor uuid,p_school uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ if not khpos_private.ops_hpd_has_membership(p_actor,p_school) then raise exception 'Active school membership is required.'; end if;
+ return coalesce((select jsonb_object_agg(a.id,coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'name',u.name||' · '||c.name) order by u.name,c.name) from (
+ select s.campus_id,s.unit_id from khpos_private.teacher_section_units(p_school,a.id,null,null) s
+ union select au.campus_id,au.id from public.khpos_ops_units au where au.id=a.unit_id and au.campus_id=a.campus_id and au.organisation_id=p_school and au.unit_type='academic_section' and au.status='active'
+ ) ss join public.khpos_ops_units u on u.id=ss.unit_id join public.khpos_ops_campuses c on c.id=ss.campus_id),'[]'::jsonb)) from public.khpos_ops_role_assignments a join public.khpos_ops_roles r on r.id=a.role_id and r.organisation_id=p_school where a.user_id=p_actor and khpos_private.report_assignment_active(a.id,p_school)),'{}'::jsonb);
+end $$;
+revoke all on function public.khpos_actor_section_options_server(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.khpos_actor_section_options_server(uuid,uuid) to service_role;
+
+do $migration$
+declare source text; updated text;
+begin
+ source:=pg_get_functiondef('public.khpos_ops_get_decisions_server(uuid,uuid)'::regprocedure);
+ updated:=replace(source,'aa.role_id=d.authority_role_id)','aa.role_id=d.authority_role_id and khpos_private.decision_authority_covers(p_organisation_id,aa.id,d.campus_id,d.unit_id))');
+ updated:=replace(updated,'actor_a.role_id=d.authority_role_id)','actor_a.role_id=d.authority_role_id and khpos_private.decision_authority_covers(p_organisation_id,actor_a.id,d.campus_id,d.unit_id))');
+ updated:=replace(updated,'aa.role_id=relevant.authority_role_id)','aa.role_id=relevant.authority_role_id and khpos_private.decision_authority_covers(p_organisation_id,aa.id,relevant.campus_id,relevant.unit_id))');
+ if updated=source or position('where aa.role_id=d.authority_role_id)' in updated)>0 or position('where actor_a.role_id=d.authority_role_id)' in updated)>0 or position('where aa.role_id=relevant.authority_role_id)' in updated)>0 then raise exception 'Decision read scope patch did not match.'; end if;
+ execute updated;
+ source:=pg_get_functiondef('public.khpos_ops_decision_action_server(uuid,uuid,uuid,text,jsonb)'::regprocedure);
+ updated:=replace(source,$old$and (a.campus_id is null or v_decision.campus_id is null or a.campus_id=v_decision.campus_id)
+    and (a.unit_id is null or v_decision.unit_id is null or a.unit_id=v_decision.unit_id)$old$,$new$and khpos_private.decision_authority_covers(p_organisation_id,a.id,v_decision.campus_id,v_decision.unit_id)$new$);
+ if updated=source then raise exception 'Decision action scope patch did not match.'; end if;
+ execute updated;
+ source:=pg_get_functiondef('public.khpos_ops_create_decision_server(uuid,uuid,jsonb)'::regprocedure);
+ updated:=replace(source,$old$  select a.id into v_authority_assignment
+  from public.khpos_ops_role_assignments a$old$,$new$  -- A section is mandatory when a decision is addressed to a sectional promoter.
+  if exists(select 1 from public.khpos_ops_roles r where r.id=v_authority_role and r.organisation_id=p_organisation_id and r.code='SECTIONAL_PROMOTER') then
+    if v_mode='request' then
+      select case when count(*)=1 then (array_agg(s.unit_id))[1] end into v_unit
+      from (
+        select ts.campus_id,ts.unit_id from khpos_private.teacher_section_units(p_organisation_id,v_requester_assignment,null,null) ts
+        union select u.campus_id,u.id from public.khpos_ops_role_assignments a join public.khpos_ops_units u on u.id=a.unit_id and u.campus_id=a.campus_id and u.organisation_id=p_organisation_id and u.unit_type='academic_section' and u.status='active' where a.id=v_requester_assignment
+      ) s where nullif(p_input->>'sectionId','') is null or s.unit_id=(p_input->>'sectionId')::uuid;
+      if v_unit is null then raise exception 'Choose a specific assigned teaching section for this approval, or ask the Academic Inspector to handle a combined request.'; end if;
+      select campus_id into v_campus from public.khpos_ops_units where id=v_unit and organisation_id=p_organisation_id;
+    elsif not khpos_private.sectional_authority_covers(p_organisation_id,v_requester_assignment,v_campus,v_unit) then
+      raise exception 'Assign this Sectional Promoter to a section before recording decisions.';
+    end if;
+  end if;
+  select a.id into v_authority_assignment
+  from public.khpos_ops_role_assignments a$new$);
+ if updated=source then raise exception 'Decision creation section selection patch did not match.'; end if;
+ source:=updated;
+ updated:=replace(source,$old$and (a.campus_id is null or v_campus is null or a.campus_id=v_campus)
+    and (a.unit_id is null or v_unit is null or a.unit_id=v_unit)$old$,$new$and khpos_private.decision_authority_covers(p_organisation_id,a.id,v_campus,v_unit)$new$);
+ if updated=source then raise exception 'Decision creation authority scope patch did not match.'; end if;
+ source:=updated;
+ updated:=replace(source,$old$  limit 1;
+
+  insert into public.khpos_ops_decisions($old$,$new$  limit 1;
+  if exists(select 1 from public.khpos_ops_roles r where r.id=v_authority_role and r.code='SECTIONAL_PROMOTER') and v_authority_assignment is null then
+    raise exception 'No active Sectional Promoter covers this section. Ask school leadership to assign one.';
+  end if;
+
+  insert into public.khpos_ops_decisions($new$);
+ if updated=source then raise exception 'Decision recipient availability patch did not match.'; end if;
+ execute updated;
+end $migration$;
