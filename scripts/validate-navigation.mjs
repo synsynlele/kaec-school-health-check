@@ -186,7 +186,7 @@ if (staffArea?.routes.includes("/availability")) {
 if (navigation.navigationGroups.length !== 6) {
   throw new Error("More must present six task-based school areas.");
 }
-if (destinations.length !== 23 || !destinations.includes("/learners")) throw new Error("Expected 23 distinct main entrances, including learner registration.");
+if (destinations.length !== 24 || !destinations.includes("/learners") || !destinations.includes("/staff-accountability")) throw new Error("Expected 24 distinct main entrances, including learner registration and staff queries.");
 if (navigation.workspaceLinks.some(link => link.suffix === "")) throw new Error("Remove the School Overview entry from More.");
 if (!navigation.matchesSearch("/work", "Today", "school overview")) throw new Error("Users searching for the former overview must find Today.");
 const secondaryRoutes = navigation.schoolAreas.flatMap(area=>area.routes);

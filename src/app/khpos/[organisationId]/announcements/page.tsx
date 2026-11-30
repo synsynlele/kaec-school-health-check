@@ -4,6 +4,7 @@ import { UUID_RE } from "@/lib/http";
 import { SchoolSectionTabs } from "@/components/khpos/SchoolSectionTabs";
 import { AnnouncementsWorkspace } from "@/components/khpos/AnnouncementsWorkspace";
 import { MeetingsWorkspace } from "@/components/khpos/ops/MeetingsWorkspace";
+import { StaffAccountabilityWorkspace } from "@/components/khpos/ops/StaffAccountabilityWorkspace";
 import { IdeasBoard } from "@/components/khpos/ops/IdeasBoard";
 
 export const metadata: Metadata = {
@@ -21,19 +22,31 @@ export default async function Page({
   if (!UUID_RE.test(organisationId)) notFound();
   const query = await searchParams;
   const requested = typeof query.view === "string" ? query.view : "";
-  const selected = ["meetings", "ideas"].includes(requested) ? requested : "";
+  const selected = requested === "staff-queries" || requested === "meetings" || requested === "ideas" ? requested : "";
   const meetingId = typeof query.meeting === "string" ? query.meeting : "";
   const initialMeeting = UUID_RE.test(meetingId) ? meetingId : "";
+  const updates = {
+    "": <AnnouncementsWorkspace key={organisationId} organisationId={organisationId} />,
+    "staff-queries": <StaffAccountabilityWorkspace organisationId={organisationId} />,
+    meetings: <MeetingsWorkspace organisationId={organisationId} initialMeeting={initialMeeting} />,
+    ideas: <IdeasBoard scope={organisationId} />,
+  };
+
   return (
     <>
       <div id="khpos-section-content" tabIndex={-1}>
-        {selected === "meetings" ? (<MeetingsWorkspace organisationId={organisationId} initialMeeting={initialMeeting} />) : (selected === "ideas" ? (<IdeasBoard scope={organisationId} />) : (<AnnouncementsWorkspace key={organisationId} organisationId={organisationId} />))}
+        {updates[selected]}
       </div>
       <SchoolSectionTabs
         base={"/khpos/" + organisationId + "/announcements"}
         title="Meetings & updates"
         selected={selected}
-        tabs={[{"view":"","label":"Announcements"},{"view":"meetings","label":"Private meetings"},{"view":"ideas","label":"Discussions"}]}
+        tabs={[
+          { view: "", label: "Announcements" },
+          { view: "staff-queries", label: "Staff queries" },
+          { view: "meetings", label: "Private meetings" },
+          { view: "ideas", label: "Discussions" },
+        ]}
       />
     </>
   );
