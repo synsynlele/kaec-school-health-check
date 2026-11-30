@@ -27,6 +27,7 @@ export type ReportType = {
   fields: ReportField[];
   version: number;
   status: "active" | "paused" | "archived";
+  deleted_at?: string | null;
   canManage: boolean;
   stats: {
     open: number;
@@ -130,6 +131,13 @@ export async function reportAction(
   mode: string,
   input: Record<string, unknown>,
 ): Promise<string> {
+  if (mode === "type_delete") {
+    const { data, error } = await service().rpc("khpos_report_delete_type_server", {
+      p_actor: actor, p_school: school, p_type: input.id, p_version: input.version, p_note: input.note,
+    });
+    if (error) throw new Error(error.message);
+    return data as string;
+  }
   const { data, error } = await service().rpc("khpos_report_action_server", {
     p_actor: actor,
     p_school: school,

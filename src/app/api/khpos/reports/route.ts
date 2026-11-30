@@ -58,6 +58,7 @@ async function handle(request: Request, write: boolean) {
         ![
           "type_save",
           "type_status",
+          "type_delete",
           "create",
           "save",
           "submit",
@@ -84,6 +85,7 @@ async function handle(request: Request, write: boolean) {
         )
           return reply({ error: "Invalid report or role reference." }, 400);
       }
+      if (input.mode === "type_delete" && (typeof input.id !== "string" || !UUID_RE.test(input.id) || !Number.isInteger(input.version) || typeof input.note !== "string" || input.note.trim().length < 5 || input.note.length > 3000)) return reply({error:"Choose a schedule and explain the deletion."},400);
       id = await reportAction(user.id, school, input.mode, input);
     }
     const report = url.searchParams.get("report");

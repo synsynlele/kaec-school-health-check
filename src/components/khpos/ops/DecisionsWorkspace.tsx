@@ -1,5 +1,6 @@
 "use client";
 
+import { DecisionCollaborationInbox, DecisionShareControls } from "./DecisionCollaboration";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -150,7 +151,7 @@ export function DecisionsWorkspace({
   const summaryItems = summaryGroups.map((_, index) => (workspace?.items ?? []).filter(item => {
     const open = ["submitted", "under_review", "returned"].includes(item.status);
     const overdue = Boolean(item.decisionDueAt && workspace && Date.parse(item.decisionDueAt) < Date.parse(workspace.generatedAt));
-    return [open, item.isAuthority && ["submitted", "under_review"].includes(item.status), open && overdue, item.status === "implemented"][index];
+    return [open, decisionAttentionActions(item).approval, open && overdue, item.status === "implemented"][index];
   }));
   const queueItems = summaryFilter === null ? decisionQueue.visibleItems : summaryItems[summaryFilter];
   const decisionSearch = useRecordSearch(
@@ -993,6 +994,7 @@ export function DecisionsWorkspace({
           </section>
         )}
 
+        {workspace.collaboration && <DecisionCollaborationInbox shares={workspace.collaboration.shares} busyId={busyId} onAction={(decisionId,action,input,shareId)=>submit({mode:"collaboration",decisionId,collaborationAction:action,collaborationInput:input},shareId)} />}
         <div id="decision-records" className="scroll-mt-24" />
         {summaryFilter !== null && <p className="text-sm font-bold">Showing {summaryGroups[summaryFilter]} · <button type="button" className="underline" onClick={() => setSummaryFilter(null)}>Clear filter</button></p>}
         <RecordQueueTabs view={decisionQueue.view} setView={view => { setSummaryFilter(null); decisionQueue.setView(view); }} activeCount={decisionQueue.activeCount} historyCount={decisionQueue.historyCount} waitingCount={decisionQueue.waitingCount} />
@@ -1014,6 +1016,8 @@ export function DecisionsWorkspace({
               const note = notes[decision.id] ?? "";
               const busy = busyId === decision.id;
               const actionRequired = approveAction[decision.id] ?? false;
+              const shares=workspace.collaboration?.shares.filter(share=>share.decisionId===decision.id)??[];
+              const awaitingGuidance=shares.some(share=>share.kind==="consult"&&share.status==="pending");
 
               return (
                 <article
@@ -1152,6 +1156,7 @@ export function DecisionsWorkspace({
                     </div>
                   )}
 
+                  {workspace.collaboration && <DecisionShareControls options={workspace.collaboration.options[decision.id]??[]} shares={shares} busy={busy} onSend={(action,input)=>submit({mode:"collaboration",decisionId:decision.id,collaborationAction:action,collaborationInput:input},decision.id)} />}
                   {decision.isAuthority &&
                     (decision.status === "submitted" ||
                       decision.status === "under_review") && (
@@ -1344,7 +1349,7 @@ export function DecisionsWorkspace({
                         <>
                           <button
                             type="button"
-                            disabled={busy || !note.trim()}
+                            disabled={busy || !note.trim() || awaitingGuidance}
                             onClick={() => void act(decision, "approve")}
                             className="inline-flex items-center gap-2 rounded-full bg-mint-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
                           >
