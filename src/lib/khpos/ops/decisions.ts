@@ -116,7 +116,7 @@ export interface KhposOpsDecision {
 }
 
 export interface DecisionShareOption { assignmentId: string; label: string; canConsult: boolean }
-export interface DecisionShare { id:string; decisionId:string; title:string; context:string; recommendation:string|null; decisionStatus:KhposOpsDecisionStatus; kind:"consult"|"copy"; status:"pending"|"responded"|"acknowledged"|"cancelled"; note:string; response:string|null; senderName:string; recipientName:string; createdAt:string; respondedAt:string|null; isRecipient:boolean; canManage:boolean; needsSenderReview:boolean }
+export interface DecisionShare { id:string; decisionId:string; title:string; context:string; recommendation:string|null; decisionStatus:KhposOpsDecisionStatus; kind:"consult"|"copy"; status:"pending"|"responded"|"acknowledged"|"cancelled"; note:string; response:string|null; guidance:"endorse"|"return"|"reject"|"clarify"|null; senderName:string; recipientName:string; createdAt:string; respondedAt:string|null; isRecipient:boolean; canManage:boolean; needsSenderReview:boolean }
 export interface DecisionCollaboration {options:Record<string,DecisionShareOption[]>;shares:DecisionShare[]}
 export interface KhposOpsDecisionsWorkspace {
   collaboration?: DecisionCollaboration;

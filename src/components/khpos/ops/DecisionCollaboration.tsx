@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type {DecisionShare,DecisionShareOption} from "@/lib/khpos/ops/decisions";
 
 const field="mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-sm";
+const guidanceLabels={endorse:"Endorse approval",return:"Recommend return for correction",reject:"Recommend rejection",clarify:"Request clarification"} as const;
 const button="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold disabled:opacity-40";
 
 export function DecisionShareControls({options,shares,busy,onSend}:{options:DecisionShareOption[];shares:DecisionShare[];busy:boolean;onSend:(action:string,input:Record<string,unknown>)=>Promise<boolean>}) {
@@ -15,9 +16,9 @@ export function DecisionShareControls({options,shares,busy,onSend}:{options:Deci
  return <section className="mt-5 space-y-3 rounded-2xl border border-brand-200 bg-brand-50 p-4">
    <h3 className="text-sm font-black text-brand-950">Leadership consultation & copies</h3>
    {waiting&&<p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-950" role="status">Awaiting senior guidance. Final approval is locked until the recommendation arrives or the consultation is cancelled with a reason.</p>}
-   {shares.length>0&&<div className="space-y-2">{shares.map(share=><a key={share.id} href={"#decision-share-"+share.id} className="block rounded-xl border border-brand-100 bg-white p-3 text-sm"><strong>{share.kind==="consult"?"Guidance":"Copy"} · {share.recipientName}</strong><span className="block text-xs capitalize text-slate-600">{share.status}</span>{share.response&&share.status==="responded"&&<span className="mt-1 block whitespace-pre-wrap break-words">{share.response}</span>}</a>)}</div>}
+   {shares.length>0&&<div className="space-y-2">{shares.map(share=><a key={share.id} href={"#decision-share-"+share.id} className="block rounded-xl border border-brand-100 bg-white p-3 text-sm"><strong>{share.kind==="consult"?"Guidance":"Copy"} · {share.recipientName}</strong><span className="block text-xs capitalize text-slate-600">{share.status}</span>{share.response&&share.status==="responded"&&<span className="mt-1 block whitespace-pre-wrap break-words">{share.guidance&&<strong>{guidanceLabels[share.guidance]}: </strong>}{share.response}</span>}</a>)}</div>}
    <div className="flex flex-wrap gap-2">
-    {options.some(option=>option.canConsult)&&<button type="button" className={button} disabled={busy} onClick={()=>{setOpen(open==="consult"?null:"consult");setRecipient("");setNote("");}}>Send for senior guidance</button>}
+    {options.some(option=>option.canConsult)&&<button type="button" className={button} disabled={busy} onClick={()=>{setOpen(open==="consult"?null:"consult");setRecipient("");setNote("");}}>Forward for senior review</button>}
     {options.length>0&&<button type="button" className={button} disabled={busy} onClick={()=>{setOpen(open==="copy"?null:"copy");setRecipient("");setNote("");}}>Copy a leader</button>}
    </div>
    {open&&<form className="space-y-3" onSubmit={async e=>{e.preventDefault();if(!choices.some(o=>o.assignmentId===recipient)||!note.trim())return;if(await onSend(open,{recipientAssignmentId:recipient,note:note.trim()})){setOpen(null);setRecipient("");setNote("");}}}>
@@ -32,6 +33,7 @@ export function DecisionShareControls({options,shares,busy,onSend}:{options:Deci
 export function DecisionCollaborationInbox({shares,busyId,onAction}:{shares:DecisionShare[];busyId:string|null;onAction:(decisionId:string,action:string,input:Record<string,unknown>,shareId:string)=>Promise<boolean>}) {
  const [history,setHistory]=useState(false);
  const [notes,setNotes]=useState<Record<string,string>>({});
+ const [guidance,setGuidance]=useState<Record<string,string>>({});
  const [focused,setFocused]=useState("");
  useEffect(()=>{
   const reveal=()=>{const hash=window.location.hash.slice(1);if(/^decision-share-[0-9a-f-]{36}$/i.test(hash)){setFocused(hash.slice("decision-share-".length));}};
@@ -46,7 +48,7 @@ export function DecisionCollaborationInbox({shares,busyId,onAction}:{shares:Deci
    {visible.map(share=>{
     const note=notes[share.id]??"";
     const busy=busyId===share.id;
-    const act=async(action:string)=>{if(await onAction(share.decisionId,action,{shareId:share.id,note:note.trim()},share.id))setNotes(n=>({...n,[share.id]:""}));};
+    const act=async(action:string)=>{if(await onAction(share.decisionId,action,{shareId:share.id,note:note.trim(),guidance:guidance[share.id]},share.id))setNotes(n=>({...n,[share.id]:""}));};
     return <details key={share.id} id={"decision-share-"+share.id} open={share.id===focused||undefined} className="scroll-mt-28 rounded-xl border border-slate-200 bg-slate-50 p-3">
      <summary className="cursor-pointer font-bold text-sm">{share.kind==="consult"?"Senior guidance":"Copied for awareness"} · {share.title} · {share.status}</summary>
      <div className="mt-3 space-y-3 text-sm">
@@ -54,11 +56,12 @@ export function DecisionCollaborationInbox({shares,busyId,onAction}:{shares:Deci
        <p className="whitespace-pre-wrap break-words">{share.context}</p>
        {share.recommendation&&<p className="whitespace-pre-wrap break-words"><strong>Original recommendation:</strong> {share.recommendation}</p>}
        <p className="whitespace-pre-wrap break-words"><strong>Forwarding note:</strong> {share.note}</p>
-       {share.response&&<p className="whitespace-pre-wrap break-words rounded-lg bg-white p-3"><strong>{share.status==="cancelled"?"Cancellation reason":"Senior guidance"}:</strong> {share.response}</p>}
+       {share.response&&<p className="whitespace-pre-wrap break-words rounded-lg bg-white p-3"><strong>{share.status==="cancelled"?"Cancellation reason":share.guidance?guidanceLabels[share.guidance]:"Senior guidance"}:</strong> {share.response}</p>}
        <p className="text-xs text-slate-600">Original request: {share.decisionStatus}. Only its designated authority may make the final decision.</p>
-       {share.status==="pending"&&((share.isRecipient&&share.kind==="consult")||share.canManage)&&<label className="block text-sm font-bold">{share.isRecipient?"Your recommendation":"Reason to cancel (if necessary)"}<textarea className={field} rows={3} maxLength={3000} value={note} onChange={e=>setNotes(n=>({...n,[share.id]:e.target.value}))}/></label>}
+       {share.isRecipient&&share.status==="pending"&&share.kind==="consult"&&<label className="block text-sm font-bold">Your recommendation<select className={field} value={guidance[share.id]??""} onChange={e=>setGuidance(g=>({...g,[share.id]:e.target.value}))}><option value="">Choose a recommendation</option>{Object.entries(guidanceLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
+       {share.status==="pending"&&((share.isRecipient&&share.kind==="consult")||share.canManage)&&<label className="block text-sm font-bold">{share.isRecipient?"Reason for recommendation":"Reason to cancel (if necessary)"}<textarea className={field} rows={3} maxLength={3000} value={note} onChange={e=>setNotes(n=>({...n,[share.id]:e.target.value}))}/></label>}
        <div className="flex flex-wrap gap-2">
-       {share.isRecipient&&share.status==="pending"&&share.kind==="consult"&&<button type="button" className={button} disabled={busy||!note.trim()} onClick={()=>void act("respond")}>Send guidance back</button>}
+       {share.isRecipient&&share.status==="pending"&&share.kind==="consult"&&<button type="button" className={button} disabled={busy||!note.trim()||!guidance[share.id]} onClick={()=>void act("respond")}>Send guidance back</button>}
        {share.isRecipient&&share.status==="pending"&&share.kind==="copy"&&<button type="button" className={button} disabled={busy} onClick={()=>void act("acknowledge")}>Acknowledge copy</button>}
        {share.canManage&&share.status==="pending"&&<button type="button" className={button} disabled={busy||note.trim().length<5} onClick={()=>void act("cancel")}>Cancel {share.kind==="consult"?"consultation":"copy"}</button>}
        {share.needsSenderReview&&<button type="button" className={button} disabled={busy} onClick={()=>void act("seen")}>Mark guidance read</button>}

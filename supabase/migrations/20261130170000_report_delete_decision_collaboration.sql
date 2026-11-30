@@ -14,7 +14,7 @@ begin
    update public.khpos_report_types set status='archived',deleted_at=now(),version=version+1,updated_at=now() where id=t.id;
    insert into public.khpos_report_events(school_id,type_id,actor_id,action,snapshot,note) values(p_school,t.id,p_actor,'type_delete_preserve_history',to_jsonb(t),btrim(p_note));
  else
-   update public.khpos_report_events set type_id=null,snapshot=snapshot||jsonb_build_object('deletedTypeId',t.id) where type_id=t.id and school_id=p_school;
+   update public.khpos_report_events set type_id=null where type_id=t.id and school_id=p_school;
    insert into public.khpos_report_events(school_id,actor_id,action,snapshot,note) values(p_school,p_actor,'type_delete',to_jsonb(t)||jsonb_build_object('deletedTypeId',t.id),btrim(p_note));
    delete from public.khpos_report_types where id=t.id and school_id=p_school;
  end if;
@@ -42,6 +42,7 @@ create table public.khpos_ops_decision_shares (
  status text not null default 'pending' check(status in ('pending','responded','acknowledged','cancelled')),
  note text not null check(length(note) between 1 and 3000),
  response text,
+ guidance text check(guidance in ('endorse','return','reject','clarify')),
  created_at timestamptz not null default now(),
  responded_at timestamptz,
  sender_seen_at timestamptz,
@@ -109,7 +110,7 @@ begin
   'options',coalesce((select jsonb_object_agg(id,options) from choices),'{}'::jsonb),
   'shares',coalesce((select jsonb_agg(jsonb_build_object(
    'id',v.id,'decisionId',v.decision_id,'title',v.title,'context',v.context,'recommendation',v.recommendation,
-   'decisionStatus',v.decision_status,'kind',v.kind,'status',v.status,'note',v.note,'response',v.response,
+   'decisionStatus',v.decision_status,'kind',v.kind,'status',v.status,'note',v.note,'response',v.response,'guidance',v.guidance,
    'senderName',v.sender_name,'recipientName',v.recipient_name,'createdAt',v.created_at,'respondedAt',v.responded_at,
    'isRecipient',v.is_recipient,'canManage',v.is_authority or v.is_sender,'needsSenderReview',v.kind='consult' and v.status='responded' and v.sender_seen_at is null and (v.is_authority or v.is_sender)
   ) order by v.created_at desc) from visible v where v.is_recipient or v.is_authority or v.is_sender),'[]'::jsonb)
@@ -147,8 +148,8 @@ begin
     and (a.campus_id is null or a.campus_id=d.campus_id) and (a.unit_id is null or a.unit_id=d.unit_id);
    v_manage:=khpos_private.decision_share_leader(p_actor,d.id,true) or (s.sender_user_id=p_actor and khpos_private.decision_share_leader(p_actor,d.id,false));
    if p_action='respond' and v_recipient and s.kind='consult' and s.status='pending' and d.status in ('submitted','under_review') then
-     if length(v_note) not between 1 and 3000 then raise exception 'Enter your recommendation.'; end if;
-     update public.khpos_ops_decision_shares set status='responded',response=v_note,responded_at=now() where id=s.id;
+     if length(v_note) not between 1 and 3000 or coalesce(p_input->>'guidance','') not in ('endorse','return','reject','clarify') then raise exception 'Choose your recommendation and add a reason.'; end if;
+     update public.khpos_ops_decision_shares set status='responded',guidance=p_input->>'guidance',response=v_note,responded_at=now() where id=s.id;
    elsif p_action='acknowledge' and v_recipient and s.kind='copy' and s.status='pending' then
      update public.khpos_ops_decision_shares set status='acknowledged',responded_at=now() where id=s.id;
    elsif p_action='cancel' and v_manage and s.status='pending' then
