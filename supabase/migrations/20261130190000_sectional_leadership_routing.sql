@@ -42,20 +42,20 @@ revoke all on function khpos_private.teacher_section_units(uuid,uuid,date,date) 
 -- Use current teaching responsibilities as section coverage without forcing
 -- a teacher who teaches several sections to hold several duplicate accounts.
 create or replace function khpos_private.report_assignment_in_scope(p_school uuid,p_assignment uuid,p_campus uuid,p_unit uuid)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.khpos_ops_role_assignments a join public.khpos_ops_roles r on r.id=a.role_id
  where a.id=p_assignment and r.organisation_id=p_school and khpos_private.report_assignment_active(a.id,p_school)
  and (((p_campus is null or a.campus_id=p_campus) and (p_unit is null or a.unit_id=p_unit))
   or (r.code='TEACHER' and exists(select 1 from khpos_private.teacher_section_units(p_school,a.id,null,null) s
     where (p_campus is null or s.campus_id=p_campus) and (p_unit is null or s.unit_id=p_unit or exists(select 1 from public.khpos_ops_units u where u.id=p_unit and u.organisation_id=p_school and u.campus_id=s.campus_id and u.unit_type='academic_function' and u.status='active'))))));
-$;
+$$;
 revoke all on function khpos_private.report_assignment_in_scope(uuid,uuid,uuid,uuid) from public,anon,authenticated;
 create or replace function khpos_private.report_audience(p_type uuid,p_assignment uuid)
-returns boolean language sql stable security definer set search_path='' as $
+returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.khpos_report_types t join public.khpos_ops_role_assignments a on a.id=p_assignment
  where t.id=p_type and a.role_id=t.owner_role_id and khpos_private.report_assignment_active(a.id,t.school_id) and ((exists(select 1 from public.khpos_ops_roles r where r.id=t.reviewer_role_id and r.code='SECTIONAL_PROMOTER') and khpos_private.report_assignment_in_scope(t.school_id,a.id,t.campus_id,t.unit_id)) or ((t.campus_id is null or a.campus_id=t.campus_id) and (t.unit_id is null or a.unit_id=t.unit_id)))
  and (t.audience_mode='all_role' or a.id=any(t.audience_assignment_ids)));
-$;
+$$;
 revoke all on function khpos_private.report_audience(uuid,uuid) from public,anon,authenticated;
 
 -- Scope check shared by approvals and reports. Sectional Promoters never get
