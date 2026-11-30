@@ -31,7 +31,7 @@ async function handle(request: Request, write: boolean) {
       const body = JSON.parse(raw);
       if (!body || typeof body !== "object" || Array.isArray(body))
         return reply({ error: "Invalid section." }, 400);
-      for (const key of ["id", "campusId"])
+      for (const key of ["id", "campusId", "sectionId", "assignmentId"])
         if (body[key] != null && !UUID_RE.test(body[key]))
           return reply({ error: "Invalid section or campus reference." }, 400);
       await saveLearningSection(user.id, school, body);

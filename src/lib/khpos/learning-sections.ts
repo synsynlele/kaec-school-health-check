@@ -12,6 +12,7 @@ export type LearningSection = {
 export type LearningSections = {
   campuses: { id: string; name: string; canManage: boolean }[];
   items: LearningSection[];
+  promoters?: {assignmentId:string;name:string;campusId:string|null;sectionId:string|null}[];
 };
 let client: SupabaseClient | null = null;
 function service() {
@@ -31,7 +32,9 @@ export async function getLearningSections(
     { p_actor: actor, p_school: school },
   );
   if (error) throw new Error(error.message);
-  return data as LearningSections;
+  const leaders = await service().rpc("khpos_section_leadership_server",{p_actor:actor,p_school:school});
+  if(leaders.error && leaders.error.code!=="PGRST202")throw new Error(leaders.error.message);
+  return {...data as LearningSections,...(!leaders.error?leaders.data:{})};
 }
 export async function saveLearningSection(
   actor: string,
@@ -39,7 +42,7 @@ export async function saveLearningSection(
   input: Record<string, unknown>,
 ) {
   const { error } = await service().rpc(
-    "khpos_learning_section_action_server",
+    input.action==="assign_promoter"?"khpos_assign_section_promoter_server":"khpos_learning_section_action_server",
     { p_actor: actor, p_school: school, p_input: input },
   );
   if (error) throw new Error(error.message);
