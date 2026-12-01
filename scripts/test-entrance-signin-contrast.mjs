@@ -33,3 +33,21 @@ for(const path of ["src/app/khpos/page.tsx","src/components/landing/ProductLandi
   assert.equal(ast.parseDiagnostics.length,0,path+" syntax");
 }
 console.log("Sign-in mobile visibility passed: solid native color fallback, AAA contrast, prominent labels, mobile touch targets and preserved routes.");
+
+/* Responsive entrance: layout must use the same full-width grid for the
+   public entry cards and supporting panels, without clipping short screens. */
+assert.match(khpos,/minHeight: "100dvh"/);
+for (const side of ["top", "bottom", "left", "right"]) {
+  assert.ok(khpos.includes("safe-area-inset-" + side), "Respect " + side + " safe area");
+}
+assert.match(khpos,/mx-auto flex w-full max-w-7xl flex-1 flex-col/);
+assert.equal((khpos.match(/grid w-full grid-cols-1 gap-3 sm:grid-cols-2/g) ?? []).length, 2,
+  "Both card grids must stack on small phones and share the same full desktop width");
+assert.match(khpos,/min-h-11 w-full items-center justify-between/);
+assert.match(khpos,/md:grid-cols-\[minmax\(0,1fr\)_minmax\(0,0\.65fr\)\]/);
+assert.match(khpos,/CustodianSuccessionPanel scope="candidate"/);
+for (const route of ["/account", "/assessment", "/khpos/hq", "/khpos/admin", "/khpos/admin/partnerships", "/khpos/portfolio", "/privacy", "/terms", "/delete-account", "/contact"]) {
+  assert.ok(khpos.includes('href="' + route + '"'), "Preserve entrance route " + route);
+}
+assert.ok(!/overflow-hidden|h-screen\b/.test(khpos.replaceAll("min-h-screen", "")), "Allow natural vertical scrolling, including expanded panels");
+console.log("Entrance responsive layout contract passed: full-width grids, safe areas, dynamic height, mobile stacking and original access routes.");
