@@ -60,6 +60,7 @@ export function MyWorkWorkspace({
 }: {
   organisationId: string;
 }) {
+  const attentionUrl = `/api/khpos/ops/attention/${organisationId}?view=today`;
   const supabase = useMemo(() => createBrowserSupabaseClient(), []);
   const [attentionLimit, setAttentionLimit] = useState(10);
   const [overdueCutoff, setOverdueCutoff] = useState(0);
@@ -104,6 +105,7 @@ export function MyWorkWorkspace({
   useEffect(() => {
     if (!supabase) return;
     let active = true;
+    const controller = new AbortController();
 
     void (async () => {
       try {
@@ -115,10 +117,8 @@ export function MyWorkWorkspace({
           return;
         }
         const headers = { Authorization: `Bearer ${token}` };
-        // Load the essential Today queue first. The process library and
-        // attention feed are enhancements and must not block its first paint.
         const workResponse = await fetch(`/api/khpos/ops/work/${organisationId}`, {
-          headers, cache: "no-store",
+          headers, cache: "no-store", signal: controller.signal,
         });
         const workBody = (await workResponse.json()) as {
           ok?: boolean; work?: KhposOpsMyWork; error?: string;
@@ -130,48 +130,45 @@ export function MyWorkWorkspace({
         }
         setWork(workBody.work);
         setError("");
-
-        const [libraryResult, attentionResult] = await Promise.allSettled([
-          fetch(`/api/khpos/ops/library/${organisationId}`, {
-            headers, cache: "no-store",
-          }).then(async response => ({
-            response,
-            body: (await response.json()) as { ok?: boolean; library?: KhposOpsLibrary; error?: string },
-          })),
-          fetch(`/api/khpos/ops/attention/${organisationId}`, {
-            headers, cache: "no-store",
-          }).then(async response => ({
-            response,
-            body: (await response.json()) as { ok?: boolean; attention?: KhposAttentionSnapshot },
-          })),
-        ]);
-        if (!active) return;
-
-        if (libraryResult.status === "fulfilled" &&
-            libraryResult.value.response.ok && libraryResult.value.body.ok &&
-            libraryResult.value.body.library) {
-          setLibrary(libraryResult.value.body.library);
-        } else {
-          setLibrary(null);
-          setError(libraryResult.status === "fulfilled"
-            ? libraryResult.value.body.error ?? "Your work loaded, but its operating processes could not be loaded."
-            : "Your work loaded, but its operating processes are temporarily unavailable.");
-        }
-        if (attentionResult.status === "fulfilled" &&
-            attentionResult.value.response.ok && attentionResult.value.body.ok &&
-            attentionResult.value.body.attention) {
-          setAttention(attentionResult.value.body.attention);
-        }
       } catch {
         if (active) setError("Today could not be loaded. Check your connection and try again.");
       }
     })();
 
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [organisationId, supabase]);
 
+  const hasProcessDocuments = work?.items.some(item => item.processCode) ?? false;
+
   useEffect(() => {
-    let stopped = false;
+    if (!supabase || !hasProcessDocuments) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token || controller.signal.aborted) return;
+        const response = await fetch(`/api/khpos/ops/library/${organisationId}`, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const body = (await response.json()) as { ok?: boolean; library?: KhposOpsLibrary; error?: string };
+        if (controller.signal.aborted) return;
+        if (response.ok && body.ok && body.library) {
+          setLibrary(body.library);
+        } else {
+          setError(body.error ?? "Your work loaded, but its operating processes could not be loaded.");
+        }
+      } catch {
+        if (!controller.signal.aborted) setError("Your work loaded, but its operating processes are temporarily unavailable.");
+      }
+    })();
+    return () => controller.abort();
+  }, [hasProcessDocuments, organisationId, supabase]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     let pending = false;
     const refresh = async () => {
       if (pending || document.visibilityState !== "visible") return;
@@ -179,25 +176,29 @@ export function MyWorkWorkspace({
       try {
         const session = await supabase?.auth.getSession();
         const token = session?.data.session?.access_token;
-        if (!token) return;
-        const response = await fetch(`/api/khpos/ops/attention/${organisationId}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+        if (!token || controller.signal.aborted) return;
+        const response = await fetch(attentionUrl, {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: "no-store", signal: controller.signal,
+        });
         const body = await response.json();
-        if (!stopped && response.ok && body.ok) setAttention(body.attention);
+        if (!controller.signal.aborted && response.ok && body.ok) setAttention(body.attention);
       } catch { /* Existing attention remains until the next refresh. */ }
       finally { pending = false; }
     };
     const resume = () => { void refresh(); };
+    resume();
     const timer = window.setInterval(resume, 30000);
     window.addEventListener("focus", resume);
     document.addEventListener("visibilitychange", resume);
-    return () => { stopped = true; window.clearInterval(timer); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", resume); };
-  }, [organisationId, supabase]);
+    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", resume); };
+  }, [attentionUrl, supabase]);
 
   async function reloadAttention() {
     try {
       const token = await accessToken();
       if (!token) return;
-      const response = await fetch(`/api/khpos/ops/attention/${organisationId}`, {
+      const response = await fetch(attentionUrl, {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
       });

@@ -62,9 +62,10 @@ export async function getKhposAttention(
   organisationId: string,
   userId: string,
   nowMs = Date.now(),
+  includeWork = true,
 ): Promise<KhposAttentionSnapshot> {
   const [work, issues, decisions, meetings, handoffs] = await Promise.all([
-    getKhposOpsMyWork(organisationId, userId),
+    includeWork ? getKhposOpsMyWork(organisationId, userId) : null,
     getKhposOpsIssues(organisationId, userId),
     getKhposOpsDecisions(organisationId, userId),
     getMeetingAlerts(organisationId, userId, nowMs),
@@ -76,7 +77,7 @@ export async function getKhposAttention(
   let blocked = 0;
   let waitingApproval = 0;
 
-  for (const item of work.items) {
+  for (const item of work?.items ?? []) {
     // Submitted work belongs to the verifier queue, not the owner\'s action queue.
     if (!needsOwnerWorkAction(item.status)) continue;
     const due = dueState(item.dueAt, nowMs);
@@ -119,7 +120,7 @@ export async function getKhposAttention(
     });
   }
 
-  for (const item of work.verificationQueue) {
+  for (const item of work?.verificationQueue ?? []) {
     items.push({
       id: "verification:" + item.id,
       kind: "verification",
@@ -250,7 +251,7 @@ export async function getKhposAttention(
       critical: sorted.filter((item) => item.severity === "critical").length,
       overdue,
       blocked,
-      awaitingVerification: work.verificationQueue.length,
+      awaitingVerification: work?.verificationQueue.length ?? 0,
       waitingApproval,
       issues: sorted.filter((item) => item.kind === "issue").length,
     },

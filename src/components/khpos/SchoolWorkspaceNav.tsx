@@ -273,6 +273,7 @@ function WorkspaceLink({
   return (
     <Link
       href={href}
+      prefetch={dailyLinks.some(item => item.suffix === suffix) ? undefined : false}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={`khpos-nav-link group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold transition ${
