@@ -26,7 +26,8 @@ export async function GET(
     const token = bearerTokenFromRequest(request);
     if (!token) throw new KhposAuthError("Sign in to continue.", 401);
     const user = await verifyKhposAccessToken(token);
-    const attention = await getKhposAttention(id, user.id);
+    const includeWork = new URL(request.url).searchParams.get("view") !== "today";
+    const attention = await getKhposAttention(id, user.id, Date.now(), includeWork);
     return NextResponse.json(
       { ok: true, attention },
       { headers: { "Cache-Control": "private, no-store" } },
