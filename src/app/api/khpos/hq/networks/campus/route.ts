@@ -12,14 +12,16 @@ async function context(request:Request){
  const user=await verifyKhposAccessToken(token);
  const params=new URL(request.url).searchParams;
  const org=params.get("organisationId"),portfolio=params.get("portfolioId");
+ const filter=params.get("filter")??"active",page=Number(params.get("page")??1),size=Number(params.get("size")??20);
+ if(!["all","active","submitted","verified"].includes(filter)||!Number.isSafeInteger(page)||page<1||page>2147483647||![20,50,100].includes(size))throw new KhposAuthError("Invalid supervision page.",400);
  if((org!==null&&!uuid.test(org))||(portfolio!==null&&!uuid.test(portfolio)))throw new KhposAuthError("Invalid campus selection.",400);
  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!url||!key)throw new KhposAuthError("School supervision is unavailable.",503);
- return {user,org,portfolio,db:createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})};
+ return {user,org,portfolio,filter,page,size,db:createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}})};
 }
 type Context=Awaited<ReturnType<typeof context>>;
 async function snapshot(c:Context,portfolio=c.portfolio){
- const {data,error}=await c.db.rpc("kaec_hq_kns_supervision_snapshot",{p_actor:c.user.id,p_email:c.user.email,p_org:c.org,p_portfolio:portfolio});
+ const {data,error}=await c.db.rpc("kaec_hq_kns_supervision_snapshot",{p_actor:c.user.id,p_email:c.user.email,p_org:c.org,p_portfolio:portfolio,p_filter:c.filter,p_page:c.page,p_size:c.size});
  if(error){if(error.code==="42501")return reply({ok:false,error:"Campus supervision is outside your assignment."},403);
  console.error("[kns-supervision-snapshot]",error.code);return reply({ok:false,error:"Campus supervision could not load."},503);}
  return reply({ok:true,snapshot:data});
