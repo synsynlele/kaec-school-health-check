@@ -37,6 +37,7 @@ export interface KhposOpsPolicy {
   status: KhposOpsControlStatus;
   requiredForMyRole: boolean;
   acknowledgementRequired: boolean;
+  canAcknowledge?: boolean;
   acknowledgedAt: string | null;
   activeVersion: KhposOpsPolicyVersion | null;
 }
@@ -439,8 +440,30 @@ export async function getKhposOpsLibrary(
     });
   }
 
+  // Custom policies are readable by school staff, but acknowledgement is restricted
+  // to mapped active roles (or the existing authorised executive membership roles).
+  const customPolicyIds = library.policies.filter((policy) => policy.code.includes("-CUSTOM-")).map((policy) => policy.id);
+  const actorRoleIds = [...new Set((actorAssignmentsResult.data ?? []).map((item) => item.role_id))];
+  const executiveMembership = ["executive", "transformation_lead"].includes(library.membershipRole);
+  const acknowledgeableCustom = new Set<string>();
+  if (customPolicyIds.length && actorRoleIds.length && !executiveMembership) {
+    const { data: actorRoles, error: actorRoleError } = await admin().from("khpos_ops_roles")
+      .select("id").eq("organisation_id", organisationId).eq("status", "active").in("id", actorRoleIds);
+    if (actorRoleError) throw new KhposOpsLibraryError("Policy access could not be verified.", 500);
+    const activeIds = (actorRoles ?? []).map((role) => role.id);
+    if (activeIds.length) {
+      const { data: mappings, error: mappingError } = await admin().from("khpos_ops_policy_roles")
+        .select("policy_id").in("policy_id", customPolicyIds).in("role_id", activeIds);
+      if (mappingError) throw new KhposOpsLibraryError("Policy access could not be verified.", 500);
+      for (const mapping of mappings ?? []) acknowledgeableCustom.add(mapping.policy_id);
+    }
+  }
+
   return {
     ...library,
+    policies: library.policies.map((policy) => policy.code.includes("-CUSTOM-")
+      ? { ...policy, canAcknowledge: executiveMembership || acknowledgeableCustom.has(policy.id) || policy.requiredForMyRole }
+      : policy),
     tools: library.tools.map((tool) => ({
       ...tool,
       schemaDefinition: schemaById.get(tool.id) ?? {},
@@ -647,15 +670,13 @@ export async function governPolicy(
   action: "save" | "submit" | "return" | "approve", input: Record<string, unknown>,
 ) {
   if (action === "save") {
-    const { data: policy, error: lookupError } = await admin().from("khpos_ops_policies")
-      .select("code").eq("id", policyId).eq("organisation_id", organisationId).maybeSingle();
-    if (lookupError) throw new KhposOpsLibraryError("Policy could not be verified.", 500);
-    if (policy?.code.includes("-CUSTOM-")) {
-      // Require school membership and leadership before revealing configuration state.
-      const library = await getKhposOpsLibrary(organisationId, userId);
-      if (!library.operatingRoleCodes.some((code) => POLICY_EDITORS.includes(code))) {
-        throw new KhposOpsLibraryError("An active school leadership assignment is required.", 403);
-      }
+    const library = await getKhposOpsLibrary(organisationId, userId);
+    if (!library.operatingRoleCodes.some((code) => POLICY_EDITORS.includes(code))) {
+      throw new KhposOpsLibraryError("An active school leadership assignment is required.", 403);
+    }
+    const policy = library.policies.find((item) => item.id === policyId);
+    if (!policy) throw new KhposOpsLibraryError("Policy not found in this school.", 404);
+    if (policy.code.includes("-CUSTOM-")) {
       const { count, error: mappingError } = await admin().from("khpos_ops_policy_roles")
         .select("id", { count: "exact", head: true }).eq("policy_id", policyId);
       if (mappingError) throw new KhposOpsLibraryError("Policy requirements could not be verified.", 500);
