@@ -23,8 +23,8 @@ try{
  await govern(vision,{action:"set_leader",network:"partners",personId:lead,reference:"Board-partner"});
  await govern(vision,{action:"link_campus",campusId:campus,reference:"Board-Igando"});
  await govern(vision,{action:"link_campus",campusId:otherCampus,reference:"Board-Ojo"});
- const first=(await q("select id,updated_at from public.kaec_hq_kns_portfolios where campus_id=$1",[campus]))[0];
- const second=(await q("select id,updated_at from public.kaec_hq_kns_portfolios where campus_id=$1",[otherCampus]))[0];
+ const first=(await q("select id,updated_at::text as updated_at from public.kaec_hq_kns_portfolios where campus_id=$1",[campus]))[0];
+ const second=(await q("select id,updated_at::text as updated_at from public.kaec_hq_kns_portfolios where campus_id=$1",[otherCampus]))[0];
  await govern(network,{action:"assign_kns",id:first.id,updatedAt:first.updated_at,personId:guide});
  await govern(network,{action:"assign_kns",id:second.id,updatedAt:second.updated_at,personId:otherGuide});
  assert.equal((await snapshot(network)).campuses.length,2);
