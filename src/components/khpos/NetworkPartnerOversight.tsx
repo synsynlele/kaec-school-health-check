@@ -6,7 +6,7 @@ type Visit={id:string;title:string;mode:string;status:string;scheduled_start_at:
 type Snapshot={schools:{id:string;name:string;pathfinder:string|null}[];selected:string|null;commitments:Commitment[];visits:Visit[];capped:boolean};
 const field="block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950";
 const button="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50";
-export function NetworkPartnerOversight(){
+export function NetworkPartnerOversight({initialEngagement}:{initialEngagement?:string}={}){
  const client=useMemo(()=>createBrowserSupabaseClient(),[]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[notes,setNotes]=useState<Record<string,string>>({});
@@ -21,7 +21,7 @@ export function NetworkPartnerOversight(){
    setSnapshot(result.snapshot);setError("");return true;
   }catch{setError("Partner oversight is unreachable. Please retry.");return false;}
  },[client]);
- useEffect(()=>{const timer=window.setTimeout(()=>{setBusy(true);void request().finally(()=>setBusy(false));},0);return()=>window.clearTimeout(timer);},[request]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{setBusy(true);void request(initialEngagement).finally(()=>setBusy(false));},0);return()=>window.clearTimeout(timer);},[request,initialEngagement]);
  async function review(action:string,row:{id:string;updated_at:string}){
   if(!snapshot?.selected)return;
   setBusy(true);setNotice("");
