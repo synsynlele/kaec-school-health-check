@@ -7,6 +7,7 @@ import { canReviewSchoolControl, schoolControlReviewer } from "@/lib/khpos/ops/s
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import type { KhposOpsLibrary, KhposOpsPolicy } from "@/lib/khpos/ops/library";
 import type { PolicyBaseline } from "@/lib/khpos/ops/baselines";
+import { FamilyPolicyPublication } from "./FamilyPolicyPublication";
 
 type Revision = {
   id: string; policy_id: string; version: number; status: string;
@@ -366,6 +367,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         <button type="button" disabled={busy || !note.trim()} onClick={() => void act("return")} className="rounded-full border px-5 py-3 text-sm font-bold disabled:opacity-50">Return with reason</button>
         <button type="button" disabled={busy} onClick={() => void act("approve")} className="ml-2 rounded-full bg-brand-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
       </div>}
+      {policy.activeVersion && canConfigure && <FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} />}
       {history.length > 0 && <details className="rounded-2xl border border-slate-200 p-4">
         <summary className="cursor-pointer font-bold">Revision history ({history.length})</summary>
         <div className="mt-3 space-y-2">
