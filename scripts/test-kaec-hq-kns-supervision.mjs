@@ -11,7 +11,7 @@ const govern=(u,p)=>q("select public.kaec_hq_network_action($1,$2,$3::jsonb)",[u
 const act=(u,p,org=null,aal="aal2")=>q("select public.kaec_hq_kns_supervision_action($1,$2,$3,$4::jsonb,$5)",[u,email(u),org,JSON.stringify(p),aal]);
 try{
  await db.exec("create schema auth; create role anon; create role authenticated; create role service_role; create table auth.users(id uuid primary key); create table public.organisations(id uuid primary key,name text not null,status text not null,partner_status text,partner_entitlements text[]); create table public.khpos_ops_campuses(id uuid primary key,organisation_id uuid not null references public.organisations(id),name text not null,status text not null); create table public.organisation_memberships(organisation_id uuid,user_id uuid,status text); create table public.khpos_ops_roles(id uuid primary key,organisation_id uuid,code text,status text); create table public.khpos_ops_role_assignments(role_id uuid,user_id uuid,campus_id uuid,status text,start_date date,end_date date);");
- for(const file of ["20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261202123000_kaec_hq_network_governance.sql","20261202133000_kaec_hq_kns_campus_supervision.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
+ for(const file of ["20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261202123000_kaec_hq_network_governance.sql","20261202133000_kaec_hq_kns_campus_supervision.sql","20261202152000_kaec_hq_school_improvement_alerts.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
  for(const u of [vision,network,lead,guide,otherGuide,guardian,otherGuardian])await q("insert into auth.users values($1)",[u]);
  for(const [u,r] of [[vision,"vision_custodian"],[network,"team_member"],[lead,"team_member"],[guide,"school_pathfinder"],[otherGuide,"school_pathfinder"]])await q("insert into public.kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,$2,$2,$3,$4)",[u,email(u),r,vision]);
  await q("insert into public.organisations values($1,'KNS','active','active',array['khpos_core']),($2,'Partner','active','active',array['khpos_core'])",[kns,partner]);
@@ -53,12 +53,18 @@ try{
  assert.equal((await current()).records.find(r=>r.id===visit.id).status,"verified");
  await act(guide,{...create,kind:"improvement",title:"Improve HQLS practice",expectation:"Submit a redacted teaching improvement record."});
  const improvement=(await current()).records.find(r=>r.kind==="improvement");
+ const alerts=async(u,org=kns)=>(await q("select public.kaec_hq_school_improvement_alerts($1,$2) as v",[u,org]))[0].v;
+ const today=(await q("select (now() at time zone 'Africa/Lagos')::date::text as d"))[0].d;
+ await q("update public.kaec_hq_kns_supervision set due_on=$1 where id=$2",[today,improvement.id]);
+ const due=await alerts(guardian);assert.equal(due.length,1);assert.equal(due[0].id,improvement.id);assert(!("expectation" in due[0]));
+ assert.equal((await alerts(otherGuardian)).length,0);assert.equal((await alerts(guardian,partner)).length,0);assert.equal((await alerts(guide)).length,0);
  const resolve={...submit,id:improvement.id,updatedAt:improvement.updated_at,note:"Completed teacher development and documented evidence."};
  await assert.rejects(act(guide,resolve));
  await assert.rejects(act(otherGuardian,resolve,kns));
  await act(guardian,resolve,kns);
  const resolved=(await current()).records.find(r=>r.id===improvement.id);
  await act(network,{...verify,id:resolved.id,updatedAt:resolved.updated_at});
+ assert.equal((await alerts(guardian)).length,0);
  await act(guardian,{...create,kind:"escalation",priority:"critical",title:"Request urgent support",expectation:"Request leadership support without confidential learner details."},kns,"aal1");
  const escalation=(await current()).records.find(r=>r.kind==="escalation");
  await act(guide,{...submit,id:escalation.id,updatedAt:escalation.updated_at});
