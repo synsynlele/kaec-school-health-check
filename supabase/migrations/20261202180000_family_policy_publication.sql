@@ -232,3 +232,70 @@ returns jsonb language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.khpos_policy_alerts_server(uuid,uuid,date) from public,anon,authenticated;
 grant execute on function public.khpos_policy_alerts_server(uuid,uuid,date) to service_role;
+
+
+-- Source files are restricted evidence for drafting, not public policy documents.
+-- Storage objects are accessed only by the authenticated server endpoint.
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+values('khpos-policy-sources','khpos-policy-sources',false,2097152,array['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
+on conflict(id) do nothing;
+create table public.khpos_ops_policy_sources (
+ id uuid primary key default gen_random_uuid(),
+ organisation_id uuid not null references public.organisations(id) on delete cascade,
+ policy_version_id uuid not null references public.khpos_ops_policy_versions(id) on delete restrict,
+ file_name text not null check(length(file_name) between 1 and 180),
+ media_type text not null check(media_type in ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+ byte_size integer not null check(byte_size between 1 and 2097152),
+ object_key text not null unique,
+ uploaded_by uuid not null references auth.users(id),
+ uploaded_at timestamptz not null default now()
+);
+alter table public.khpos_ops_policy_sources enable row level security;
+revoke all on public.khpos_ops_policy_sources from public,anon,authenticated,service_role;
+
+create function public.khpos_policy_sources_server(p_actor uuid,p_school uuid,p_version uuid,p_action text,p_source uuid default null,p_file jsonb default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+ v_policy uuid;
+ v_version public.khpos_ops_policy_versions%rowtype;
+ v_source public.khpos_ops_policy_sources%rowtype;
+begin
+ if not exists(select 1 from public.organisation_memberships m join public.organisations o on o.id=m.organisation_id
+   where m.organisation_id=p_school and m.user_id=p_actor and m.status='active'
+    and o.status='active' and o.partner_status='active' and 'khpos_core'=any(o.partner_entitlements))
+  or not exists(select 1 from public.khpos_ops_role_assignments a join public.khpos_ops_roles r on r.id=a.role_id
+   where a.user_id=p_actor and a.status='active' and r.organisation_id=p_school and r.status='active'
+    and r.code in ('SCHOOL_CUSTODIAN','SCHOOL_GUARDIAN','ACADEMIC_INSPECTOR','SKILL_INSPECTOR','SECTIONAL_PROMOTER')) then
+  raise exception 'School leadership access is required.' using errcode='42501';
+ end if;
+ select p.id into v_policy from public.khpos_ops_policies p join public.khpos_ops_policy_versions v on v.policy_id=p.id
+  where p.organisation_id=p_school and v.id=p_version;
+ if not found then raise exception 'Policy revision not in this school.' using errcode='42501'; end if;
+ if p_action in ('check','add') then
+  -- Same lock order as approval / archival. No files may be attached after submission.
+  perform 1 from public.khpos_ops_policies p where p.id=v_policy and p.status<>'retired' for update;
+  if not found then raise exception 'Policy unavailable.' using errcode='42501'; end if;
+  select * into v_version from public.khpos_ops_policy_versions v where v.id=p_version and v.policy_id=v_policy for update;
+  if v_version.status<>'draft' or v_version.author_id is distinct from p_actor then
+   raise exception 'Only the author may attach source documents to an open draft.' using errcode='42501';
+  end if;
+  if (select count(*) from public.khpos_ops_policy_sources s where s.policy_version_id=p_version)>=5 then
+   raise exception 'At most five source files may be attached per draft.' using errcode='22023';
+  end if;
+  if p_action='check' then return jsonb_build_object('allowed',true); end if;
+  if p_source is null or p_file is null then raise exception 'Invalid source document.' using errcode='22023'; end if;
+  insert into public.khpos_ops_policy_sources(id,organisation_id,policy_version_id,file_name,media_type,byte_size,object_key,uploaded_by)
+  values(p_source,p_school,p_version,p_file->>'name',p_file->>'type',(p_file->>'size')::integer,
+    p_school::text||'/'||p_version::text||'/'||p_source::text,p_actor);
+ elsif p_action='download' then
+  select * into v_source from public.khpos_ops_policy_sources s where s.organisation_id=p_school and s.policy_version_id=p_version and s.id=p_source;
+  if not found then raise exception 'Source file unavailable.' using errcode='42501'; end if;
+  return jsonb_build_object('path',v_source.object_key,'name',v_source.file_name,'type',v_source.media_type);
+ elsif p_action is distinct from 'list' then
+  raise exception 'Unknown source file action.' using errcode='22023';
+ end if;
+ return coalesce((select jsonb_agg(jsonb_build_object('id',s.id,'name',s.file_name,'type',s.media_type,'size',s.byte_size,'uploadedAt',s.uploaded_at) order by s.uploaded_at)
+   from public.khpos_ops_policy_sources s where s.organisation_id=p_school and s.policy_version_id=p_version),'[]'::jsonb);
+end $$;
+revoke all on function public.khpos_policy_sources_server(uuid,uuid,uuid,text,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.khpos_policy_sources_server(uuid,uuid,uuid,text,uuid,jsonb) to service_role;
