@@ -21,7 +21,7 @@ import {
   Workflow,
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import { PolicyGovernance } from "@/components/khpos/ops/PolicyGovernance";
+import { PolicyGovernance, type PolicyCentreView } from "@/components/khpos/ops/PolicyGovernance";
 import { PolicyArchives } from "@/components/khpos/ops/PolicyMaintenance";
 import { ProcessGovernance } from "@/components/khpos/ops/ProcessGovernance";
 import { ToolUsageGuide } from "@/components/khpos/ops/ToolUsageGuide";
@@ -228,6 +228,7 @@ export function InstitutionalLibrary({
   const [requiredOnly, setRequiredOnly] = useState(false);
   const [policyStatus, setPolicyStatus] = useState<"all" | "published" | "unpublished" | "review_due" | "unacknowledged">("all");
   const [category, setCategory] = useState("");
+  const [policyView, setPolicyView] = useState<PolicyCentreView>(initialEditId || initialQuery || initialCriticalOnly ? "school" : "templates");
   const [policyPageSize, setPolicyPageSize] = useState(20);
   const [policyPage, setPolicyPage] = useState(1);
   const [criticalOnly, setCriticalOnly] = useState(initialCriticalOnly);
@@ -429,7 +430,7 @@ export function InstitutionalLibrary({
               <p className="mt-1 text-xs text-brand-100">{library.summary.activePolicyDocuments} approved documents</p>
             </Link>
             <Link href={`/khpos/${organisationId}/library?tab=policies#library-records`}
-              onClick={() => { setFocusedProcessId(""); setQuery(""); setCriticalOnly(false); setRequiredOnly(true); }}
+              onClick={() => { setFocusedProcessId(""); setQuery(""); setCriticalOnly(false); setRequiredOnly(true); setPolicyView("school"); }}
               className="rounded-2xl border border-white/10 bg-white/10 p-4 hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white">
               <p className="text-xs font-bold text-brand-100">Required for me</p>
               <p className="mt-1 text-3xl font-black">{library.summary.requiredPolicyCount}</p>
@@ -486,7 +487,7 @@ export function InstitutionalLibrary({
             {tab !== "tools" && (
               <button
                 type="button"
-                onClick={() => setCriticalOnly((value) => !value)}
+                onClick={() => {setCriticalOnly((value) => !value); if(tab==="policies")setPolicyView("school");}}
                 className={`rounded-xl border px-3 py-2.5 text-xs font-black transition ${
                   criticalOnly
                     ? "border-amber-300 bg-amber-50 text-amber-900"
@@ -528,8 +529,10 @@ export function InstitutionalLibrary({
             </div>
 
             {library.operatingRoleCodes.some((code) => ["VISION_CUSTODIAN", "SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN", "ACADEMIC_INSPECTOR", "SKILL_INSPECTOR", "SECTIONAL_PROMOTER"].includes(code)) && (
-              <PolicyGovernance organisationId={organisationId} policies={library.policies} onPublished={setLibrary} initialEditId={initialEditId} />
+              <PolicyGovernance organisationId={organisationId} policies={library.policies} onPublished={setLibrary} initialEditId={initialEditId} view={policyView} onViewChange={(next)=>{setPolicyView(next);setQuery("");setCategory("");setRequiredOnly(false);setCriticalOnly(false);setPolicyStatus("all");setPolicyPage(1);}} query={query} />
             )}
+            {(!canEditDocuments || policyView==="school") && <>
+            <h3 className="text-lg font-black">My School Policies</h3>
             {library.operatingRoleCodes.some(code => ["SCHOOL_CUSTODIAN","SCHOOL_GUARDIAN"].includes(code)) && <PolicyArchives organisationId={organisationId} />}
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
@@ -580,6 +583,7 @@ export function InstitutionalLibrary({
               <span>Page {visiblePage} of {policyPageCount}</span>
               <button type="button" disabled={visiblePage === policyPageCount} onClick={() => setPolicyPage(visiblePage + 1)} className="min-h-11 rounded-xl border px-4 font-bold disabled:opacity-50">Next</button>
             </nav>}
+            </>}
           </section>
         )}
 
