@@ -92,6 +92,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const [publicationError, setPublicationError] = useState(false);
   const [catalogueLimit, setCatalogueLimit] = useState(20);
   const [catalogueCategory, setCatalogueCategory] = useState("");
+  const [recoveredOnly,setRecoveredOnly] = useState(true);
   const policy = policies.find((item) => item.id === selected);
   const current = versions.find((item) => item.policy_id === selected && ["draft", "in_review"].includes(item.status));
   const policyOptions = useMemo(
@@ -291,30 +292,33 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   }
 
   const matching = (item: KhposOpsPolicy) => (!query.trim() || `${item.code} ${item.name} ${item.operatingSystem} ${item.ownerLabel}`.toLowerCase().includes(query.trim().toLowerCase())) && (!catalogueCategory || item.operatingSystem === catalogueCategory);
-  const templates = policies.filter(item => !item.code.includes("-CUSTOM-") && Boolean(baselines[item.id]));
+  const templateOrder = ["CUL","SAF","ACD","LPI","HPD","PAR","FIN","PEO","GOV","OPS","IPA","EVT"];
+  const rankTemplate = (item: KhposOpsPolicy) => {const rank=templateOrder.indexOf(item.code.split("-")[0]);return rank<0?templateOrder.length:rank;};
+  const templates = policies.filter(item => !item.code.includes("-CUSTOM-") && Boolean(baselines[item.id])).sort((a,b)=>Number(Boolean(baselines[b.id]?.source))-Number(Boolean(baselines[a.id]?.source)) || rankTemplate(a)-rankTemplate(b) || a.code.localeCompare(b.code));
+  const recovered = templates.filter(item=>Boolean(baselines[item.id]?.source));
   const pending = policies.filter(item => versions.some(v => v.policy_id === item.id && v.status === "in_review"));
   const publicationFor = (item: KhposOpsPolicy) => publications?.find(p => p.versionId === item.activeVersion?.id);
   const isShared = (item: KhposOpsPolicy) => {const p=publicationFor(item);return Boolean(p && (p.parents !== "hidden" || p.learners !== "hidden"));};
   const approved = policies.filter(item => item.activeVersion && item.status === "active");
   const shared = approved.filter(isShared);
   const familyItems = [...approved].sort((a,b)=>Number(isShared(b))-Number(isShared(a)) || a.name.localeCompare(b.name));
-  const catalogue = (view === "templates" ? templates : view === "approval" ? pending : view === "family" ? familyItems : []).filter(matching);
+  const catalogue = (view === "templates" ? (recoveredOnly && recovered.length ? recovered : templates) : view === "approval" ? pending : view === "family" ? familyItems : []).filter(matching);
   const modes = {hidden:"Not shared",read:"Read only",acknowledge:"Read and acknowledge"};
   const categoriesInSchool = [...new Set(policies.map(item=>item.operatingSystem))].sort();
   const sectionsNav = [
-    {id:"templates" as const,label:"KAEC Policy Templates",hint:"Adopt a ready-to-edit template",icon:BookOpen,count:catalogueReady?templates.length:null},
+    {id:"templates" as const,label:"KAEC Policy Templates",hint:"Adopt a ready-to-edit template",icon:BookOpen,count:catalogueReady?recovered.length||templates.length:null},
     {id:"school" as const,label:"My School Policies",hint:"Drafts, approved policies and archive",icon:Files,count:policies.length},
     {id:"approval" as const,label:"Awaiting Approval",hint:"Review submitted revisions",icon:FileCheck2,count:catalogueReady?pending.length:null},
     ...(canConfigure?[{id:"family" as const,label:"Published to Parents & Learners",hint:"Share approved versions on KSI",icon:Users,count:publications?shared.length:null}]:[]),
   ];
   function openPolicy(item: KhposOpsPolicy, useTemplate = false) {
     if(busy)return;
-    if(selected && selected!==item.id && !window.confirm("Open another policy? Unsaved edits will not be kept."))return;
+    if(selected && view!=="family" && !window.confirm("Open another policy? Unsaved edits will not be kept."))return;
     choose(item.id,versions,baselines,useTemplate);
     window.requestAnimationFrame(()=>document.getElementById("policy-centre-editor")?.scrollIntoView({behavior:"smooth",block:"start"}));
   }
   function changeView(next: PolicyCentreView) {
-    if(busy)return;
+    if(busy||view===next)return;
     if(selected && view!==next && !window.confirm("Switch sections? Unsaved edits will not be kept."))return;
     choose("");
     setCatalogueLimit(20);setCatalogueCategory("");onViewChange(next);
@@ -332,6 +336,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       {view==="family"&&publicationError&&<p role="alert" className="text-sm font-bold text-red-700">Sharing status could not be loaded. Open an approved policy to retry its settings.</p>}
       {!catalogueReady?<p className="text-sm text-slate-600">Loading policy records…</p>:<>
         <label className="block text-sm font-bold">Filter by category<select value={catalogueCategory} onChange={e=>{setCatalogueCategory(e.target.value);setCatalogueLimit(20);}} className="mt-1 w-full rounded-xl border bg-white p-3 sm:max-w-sm"><option value="">All categories</option>{categoriesInSchool.map(category=><option key={category} value={category}>{category.replaceAll("_"," ")}</option>)}</select></label>
+        {view==="templates"&&recovered.length>0&&<label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={recoveredOnly} onChange={e=>{setRecoveredOnly(e.target.checked);setCatalogueLimit(20);}}/>Show recovered KAEC handbook templates only</label>}
         <p className="text-xs font-bold text-slate-600">{catalogue.length} matching policies{view==="templates"&&` · ${templates.filter(item=>baselines[item.id]?.source).length} recovered handbook templates`}</p>
         {!catalogue.length&&<p className="rounded-xl border border-dashed p-4 text-sm text-slate-600">{view==="approval"?"No submitted revisions match this filter.":view==="family"?"No approved policies match this filter. Approve a school draft first.":"No templates match this filter."}</p>}
         <div className="grid gap-3 lg:grid-cols-2">
@@ -353,7 +358,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       </>}
     </section>}
     {view==="family"&&policy?.activeVersion&&canConfigure&&<div id="policy-centre-editor" className="mt-5 scroll-mt-24 space-y-3"><h4 className="font-black">{policy.name}</h4><FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} onSaved={setPublications}/></div>}
-    {view!=="family"&&<div id="policy-centre-editor" className="mt-5 scroll-mt-24 space-y-2">
+    {view!=="family"&&(view==="school"||policy)&&<div id="policy-centre-editor" className="mt-5 scroll-mt-24 space-y-2">
     <h3 className="text-lg font-black">Policy drafting and approval</h3>
     <p className="mt-2 text-sm text-slate-600">Edit your own saved draft here, or start a new version of an approved policy. Published policy text is preserved until a different authorised leader approves the revision.</p>
     <p className="mt-2 text-sm text-slate-600">School leaders draft and a different authorised leader reviews. If the School Custodian authors a critical C0 policy, the School Guardian becomes the independent co-approver; if another leader authors it, the School Custodian approves. Approval happens here in the School library.</p>
