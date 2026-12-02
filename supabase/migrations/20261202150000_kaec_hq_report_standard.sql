@@ -105,3 +105,7 @@ end;
 $$;
 revoke all on function public.kaec_hq_report_standard_templates(),public.kaec_hq_report_standard_snapshot(uuid,text,uuid),public.kaec_hq_report_standard_action(uuid,text,uuid,jsonb,text) from public,anon,authenticated;
 grant execute on function public.kaec_hq_report_standard_templates(),public.kaec_hq_report_standard_snapshot(uuid,text,uuid),public.kaec_hq_report_standard_action(uuid,text,uuid,jsonb,text) to service_role;
+
+-- Server-only invoker checks reuse the existing report assignment eligibility predicate.
+grant usage on schema khpos_private to service_role;
+grant execute on function khpos_private.report_assignment_active(uuid,uuid) to service_role;
