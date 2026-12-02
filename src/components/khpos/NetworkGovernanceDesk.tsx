@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
+import { NetworkCampusOversight } from "./NetworkCampusOversight";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 
@@ -81,7 +82,8 @@ export function NetworkGovernanceDesk(){
     {portfolio(snapshot.kns,"kns",snapshot.knsLead)}
    </section>}
    {(snapshot.partnerLead||snapshot.partners.length>0)&&<section className={panel}><h2 className="text-lg font-bold">Independent partner schools</h2><p className="my-2 text-sm text-slate-600">Lead Pathfinder → assigned Pathfinders → partner schools. Active verified agreements are the existing source of truth.</p>{portfolio(snapshot.partners,"partners",snapshot.partnerLead)}</section>}
-   <p className="text-xs text-slate-600">Network appointments do not change school accounts, financial permissions, contract terms or safeguarding responsibilities. KNS visit and evidence workflows are not yet connected to this register.</p>
+   <p className="text-xs text-slate-600">Network appointments do not change school accounts, financial permissions, contract terms or safeguarding responsibilities.</p>
   </>}
+  {snapshot&&(snapshot.knsLead||snapshot.kns.length>0)&&<NetworkCampusOversight/>}
  </main>;
 }
