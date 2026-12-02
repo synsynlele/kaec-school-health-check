@@ -47,7 +47,7 @@ $$;
 
 create function public.kaec_hq_report_standard_snapshot(p_actor uuid,p_email text,p_org uuid)
 returns jsonb language plpgsql stable set search_path=public,pg_temp as $$
-declare v_standard public.kaec_hq_report_standard%rowtype; v_hq boolean; v_campuses jsonb;
+declare v_standard public.kaec_hq_report_standard%rowtype; v_hq boolean; v_campuses jsonb; v_institutional jsonb;
 begin
  select * into v_standard from public.kaec_hq_report_standard where version=1;
  if p_org is null then
@@ -60,7 +60,18 @@ begin
     'adoptions',coalesce((select jsonb_agg(jsonb_build_object('code',d.template_code,'reportTypeId',d.report_type_id,'status',t.status)) from public.kaec_hq_report_standard_adoptions d left join public.khpos_report_types t on t.id=d.report_type_id where d.standard_id=v_standard.id and d.portfolio_id=a.portfolio_id),'[]'::jsonb)) order by a.campus_name),'[]'::jsonb)
    into v_campuses from public.kaec_hq_kns_access(p_actor,p_email,p_org) a where a.school_guardian;
  end if;
- return jsonb_build_object('standard',jsonb_build_object('version',v_standard.version,'status',v_standard.status,'updatedAt',v_standard.updated_at,
+ -- Institutional controls already have a versioned standard and governed adoption path.
+ -- Show real release and installation metadata, not a new replica or implied approval.
+ select coalesce(jsonb_agg(jsonb_build_object('schoolId',sc.organisation_id,'school',sc.school_name,
+ 'release',case when rel.id is null then null else jsonb_build_object('code',rel.code,'version',rel.version,'name',rel.name) end,
+ 'installation',case when i.id is null then null else jsonb_build_object('status',i.status,'adoptedAt',i.adopted_at) end,
+ 'sourceSchool',rel.source_organisation_id=sc.organisation_id
+ ) order by sc.school_name),'[]'::jsonb) into v_institutional
+ from (select distinct a.organisation_id,a.school_name from public.kaec_hq_kns_access(p_actor,p_email,p_org) a
+ where (p_org is null and v_hq and a.network_lead) or (p_org is not null and a.school_guardian)) sc
+ left join public.khpos_standard_releases rel on rel.status='active'
+ left join public.khpos_standard_installations i on i.release_id=rel.id and i.organisation_id=sc.organisation_id;
+ return jsonb_build_object('institutionalStandards',v_institutional,'standard',jsonb_build_object('version',v_standard.version,'status',v_standard.status,'updatedAt',v_standard.updated_at,
  'reference',case when v_hq then v_standard.authority_reference else '' end),
  'canApprove',v_hq and exists(select 1 from public.kaec_hq_launch_scope(p_actor,p_email) a where a.vision),
  'campuses',v_campuses,'templates',case when v_hq or jsonb_array_length(v_campuses)>0 then (select jsonb_agg(to_jsonb(t) order by t.code) from public.kaec_hq_report_standard_templates() t) else '[]'::jsonb end);
