@@ -8,7 +8,7 @@ const field="block w-full min-w-0 rounded-xl border border-slate-300 bg-white px
 const button="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50";
 const label="block space-y-1 text-sm font-semibold";
 const statuses={pending:"Pending",submitted:"Awaiting review",returned:"Returned",verified:"Verified"};
-export function CampusLaunchCentre(){
+export function CampusLaunchCentre({initialProject}:{initialProject?:string}={}){
  const client=useMemo(()=>createBrowserSupabaseClient(),[]);
  const [data,setData]=useState<Snapshot|null>(null),[viewer,setViewer]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [create,setCreate]=useState(false),[name,setName]=useState(""),[date,setDate]=useState(""),[reference,setReference]=useState("");
@@ -27,7 +27,7 @@ export function CampusLaunchCentre(){
    setData(result.snapshot);setError("");return true;
   }catch{setError("Campus launch is unreachable. Please retry.");return false;}
  },[client]);
- useEffect(()=>{const timer=window.setTimeout(()=>{setBusy(true);void request().finally(()=>setBusy(false));},0);return()=>window.clearTimeout(timer);},[request]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{setBusy(true);void request(initialProject).finally(()=>setBusy(false));},0);return()=>window.clearTimeout(timer);},[request,initialProject]);
  const p=data?.projects.find(x=>x.id===data.selected);
  async function act(payload:Record<string,unknown>,message:string){
   setBusy(true);setNotice("");setError("");
