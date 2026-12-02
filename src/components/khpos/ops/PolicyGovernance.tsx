@@ -180,21 +180,21 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     const revision = availableVersions.find((item) => item.policy_id === id && ["draft", "in_review"].includes(item.status));
     const active = policies.find((item) => item.id === id)?.activeVersion;
     const baseline = useTemplate ? availableBaselines[id] : undefined;
-    const source = revision ?? active;
+    const source = revision ?? (useTemplate && baseline ? undefined : active);
     const useBaseline = !source && Boolean(baseline);
     setBaselineLoaded(useBaseline);
     setPurpose(source?.purpose ?? baseline?.purpose ?? "");
     setScope(source?.scope ?? baseline?.scope ?? "");
-    setEffectiveDate(revision?.effective_date ?? active?.effectiveDate ?? (useBaseline ? dateForSchool() : ""));
-    setReviewDate(revision?.review_date ?? active?.reviewDate ?? (useBaseline ? dateForSchool(1) : ""));
+    setEffectiveDate(useBaseline ? dateForSchool() : revision?.effective_date ?? active?.effectiveDate ?? "");
+    setReviewDate(useBaseline ? dateForSchool(1) : revision?.review_date ?? active?.reviewDate ?? "");
     setSections({
       principles: (source?.principles ?? baseline?.principles ?? []).join("\n"),
-      policy_statements: (revision?.policy_statements ?? active?.policyStatements ?? baseline?.policyStatements ?? []).join("\n"),
-      roles_responsibilities: (revision?.roles_responsibilities ?? active?.rolesResponsibilities ?? baseline?.rolesResponsibilities ?? []).join("\n"),
+      policy_statements: (revision?.policy_statements ?? (useBaseline ? undefined : active?.policyStatements) ?? baseline?.policyStatements ?? []).join("\n"),
+      roles_responsibilities: (revision?.roles_responsibilities ?? (useBaseline ? undefined : active?.rolesResponsibilities) ?? baseline?.rolesResponsibilities ?? []).join("\n"),
       rules: (source?.rules ?? baseline?.rules ?? []).join("\n"),
       exceptions: (source?.exceptions ?? baseline?.exceptions ?? []).join("\n"),
       escalation: (source?.escalation ?? baseline?.escalation ?? []).join("\n"),
-      records_evidence: (revision?.records_evidence ?? active?.recordsEvidence ?? baseline?.recordsEvidence ?? []).join("\n"),
+      records_evidence: (revision?.records_evidence ?? (useBaseline ? undefined : active?.recordsEvidence) ?? baseline?.recordsEvidence ?? []).join("\n"),
     });
   }
 
@@ -309,17 +309,19 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         </> : <p className="mt-2 text-sm font-semibold">{roleConfigurationSaved ? "Requirements configured." : "Ask your School Custodian or School Guardian to configure requirements."}</p>}
         {(!roleConfigurationSaved || rolesDirty) && <p className="mt-2 text-sm font-semibold text-amber-800">Save the role requirements before creating a draft, even if acknowledgement is optional for everyone.</p>}
       </section>}
-      {!current && !policy.activeVersion && baselines[selected] && !baselineLoaded && (
+      {baselines[selected]?.source && !baselineLoaded && <p className="text-xs text-slate-600">Template sources: {baselines[selected].source}</p>}
+      {!current && baselines[selected] && !baselineLoaded && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="text-slate-600">Write your own policy below, or start with the KAEC template.</span>
+          <span className="text-slate-600">Write your own policy below, or start with the KAEC template. The published version will not change until a new revision is approved.</span>
           <button type="button" disabled={busy} className="rounded-xl border border-slate-300 px-3 py-2 font-bold"
             onClick={() => {
               if (window.confirm("Load the KAEC template? This replaces unsaved text in this form.")) choose(selected, versions, baselines, true);
-            }}>Use KAEC template</button>
+            }}>{baselines[selected]?.source ? "Use recovered KAEC handbook template" : "Use KAEC template"}</button>
         </div>
       )}
       {baselineLoaded && <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-slate-700">
         <p className="font-bold text-brand-900">KAEC baseline loaded</p>
+        {baselines[selected]?.source && <p className="mt-1 text-xs font-semibold">Source: {baselines[selected].source}</p>}
         <p className="mt-1">Check and adapt this draft for your school before saving. A different authorised leader must approve it before it becomes an official policy.</p>
       </div>}
       {current?.draft_source === "kaec_baseline" && <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-slate-700">
