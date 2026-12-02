@@ -74,7 +74,8 @@ try{
  visit=(await current()).records.find(r=>r.id===visit.id);
  assert.equal(visit.visit_check_out_evidence.status,"denied");
  assert.equal(visit.visit_check_out_evidence.exceptionExplained,true);
- assert(!("reason" in visit.visit_check_out_evidence));
+ assert.equal(visit.visit_check_out_evidence.exceptionReason,"Device permission blocked");
+ assert(!("latitude" in visit.visit_check_out_evidence));
  const submit=outcome();
  await assert.rejects(act(guardian,submit,kns));
  await act(guide,submit);
