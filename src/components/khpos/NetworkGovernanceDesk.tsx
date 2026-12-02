@@ -5,6 +5,7 @@ import { NetworkCampusOversight } from "./NetworkCampusOversight";
 import { NetworkPartnerOversight } from "./NetworkPartnerOversight";
 import { CampusLaunchCentre } from "./CampusLaunchCentre";
 import { NetworkIntelligence } from "./NetworkIntelligence";
+import { CampusReportStandard } from "./CampusReportStandard";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 
@@ -91,5 +92,6 @@ export function NetworkGovernanceDesk(){
   {snapshot&&(snapshot.knsLead||snapshot.kns.length>0)&&<NetworkCampusOversight/>}
   {snapshot?.partnerLead&&<NetworkPartnerOversight/>}
   {snapshot&&(snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder")&&<CampusLaunchCentre/>}
+  {snapshot?.knsLead&&<CampusReportStandard/>}
  </main>;
 }
