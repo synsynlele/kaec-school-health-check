@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { PGlite } from "@electric-sql/pglite";
+
+const db=new PGlite();
+const uid=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [vision,guardian,lead,guideA,guideB,outsider,kns,partner,campus,partnerCampus,engagement]=[1,2,3,4,5,6,10,11,12,13,20].map(uid);
+const q=(sql,args=[])=>db.query(sql,args).then(x=>x.rows);
+const email=id=>id+"@test.invalid";
+const snapshot=async id=>(await q("select public.kaec_hq_network_snapshot($1,$2) as value",[id,email(id)]))[0].value;
+const action=(id,input)=>q("select public.kaec_hq_network_action($1,$2,$3::jsonb)",[id,email(id),JSON.stringify(input)]);
+try{
+ await db.exec("create schema auth; create role anon; create role authenticated; create role service_role; create table auth.users(id uuid primary key); create table public.organisations(id uuid primary key,name text not null,status text not null,partner_status text,partner_entitlements text[]); create table public.khpos_ops_campuses(id uuid primary key,organisation_id uuid not null references public.organisations(id),name text not null,status text not null);");
+ for(const file of ["20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261202123000_kaec_hq_network_governance.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
+ for(const id of [vision,guardian,lead,guideA,guideB,outsider])await q("insert into auth.users(id) values($1);",[id]);
+ for(const [id,role] of [[vision,"vision_custodian"],[guardian,"team_member"],[lead,"team_member"],[guideA,"school_pathfinder"],[guideB,"school_pathfinder"],[outsider,"team_member"]])await q("insert into public.kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,$2,$2,$3,$4)",[id,email(id),role,vision]);
+ await q("insert into public.organisations values($1,'KNS','active','active',array['khpos_core']),($2,'Partner','active','active',array['khpos_core'])",[kns,partner]);
+ await q("insert into public.khpos_ops_campuses values($1,$2,'Igando','active'),($3,$4,'Partner campus','active')",[campus,kns,partnerCampus,partner]);
+ await q("insert into public.kaec_hq_school_engagements(id,organisation_id,engagement_status,agreement_reference,agreed_scope,contract_verified_at,contract_verified_by,representative_user_id,updated_by) values($1,$2,'active','SIGNED-01','Partner agreed supervision scope with measurable implementation',now(),$3,$4,$3)",[engagement,partner,vision,guideB]);
+ assert.equal((await snapshot(vision)).kns.length,0);
+ await assert.rejects(snapshot(outsider));
+ await assert.rejects(action(outsider,{action:"set_leader",network:"kns",personId:outsider,reference:"Board-1"}));
+ await action(vision,{action:"set_leader",network:"kns",personId:guardian,reference:"Board-KNS-1"});
+ await assert.rejects(action(vision,{action:"set_leader",network:"partners",personId:guardian,reference:"Board-2"}));
+ await action(vision,{action:"set_leader",network:"partners",personId:lead,reference:"Board-partners-1"});
+ await assert.rejects(action(vision,{action:"link_campus",campusId:partnerCampus,reference:"Incorrect-1"}));
+ await action(vision,{action:"link_campus",campusId:campus,reference:"KNS-board-1"});
+ const g=await snapshot(guardian),l=await snapshot(lead);
+ assert.equal(g.kns.length,1);assert.equal(g.partners.length,0);assert.equal(l.kns.length,0);assert.equal(l.partners.length,1);
+ const k=g.kns[0],p=l.partners[0];
+ await assert.rejects(action(guardian,{action:"assign_partner",id:p.id,personId:guideA,updatedAt:p.updatedAt}));
+ await assert.rejects(action(lead,{action:"assign_kns",id:k.id,personId:guideB,updatedAt:k.updatedAt}));
+ await action(guardian,{action:"assign_kns",id:k.id,personId:guideA,updatedAt:k.updatedAt});
+ assert.equal((await snapshot(guideA)).kns.length,1);assert.equal((await snapshot(guideA)).partners.length,0);
+ assert.equal((await snapshot(guideB)).kns.length,0);
+ await action(lead,{action:"assign_partner",id:p.id,personId:guideA,updatedAt:p.updatedAt});
+ assert.equal((await snapshot(guideA)).partners.length,1);assert.equal((await snapshot(guideB)).partners.length,0);
+ await assert.rejects(action(guardian,{action:"assign_kns",id:k.id,personId:guideB,updatedAt:k.updatedAt}));
+ await assert.rejects(q("insert into public.kaec_hq_school_engagements(organisation_id,updated_by) values($1,$2)",[kns,vision]));
+ await q("update public.kaec_hq_members set status='suspended' where user_id=$1",[guardian]);
+ await assert.rejects(snapshot(guardian));
+ const privileges=(await q("select has_table_privilege('authenticated','public.kaec_hq_kns_portfolios','SELECT') as client_read,has_function_privilege('anon','public.kaec_hq_network_action(uuid,text,jsonb)','EXECUTE') as anon_call,has_function_privilege('service_role','public.kaec_hq_network_snapshot(uuid,text)','EXECUTE') as server_call,(select relrowsecurity from pg_class where oid='public.kaec_hq_kns_portfolios'::regclass) as rls"))[0];
+ assert.deepEqual(privileges,{client_read:false,anon_call:false,server_call:true,rls:true});
+ assert((await q("select count(*)::int as n from public.kaec_hq_school_events where entity_kind in ('kaec_hq_network_leads','kaec_hq_kns_portfolios')"))[0].n>=4);
+ console.log("Network governance: appointment, portfolio isolation, partner reassignment, revocation, RLS and audit checks passed.");
+}finally{await db.close();}

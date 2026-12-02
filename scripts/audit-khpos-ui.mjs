@@ -123,7 +123,7 @@ assert(adminLayout.includes('<AdminNav />'), 'Admin pages need the shared admin 
 assert(adminNavigation.includes('School Platform'), 'Do not remove the admin account escape route');
 assert(hqNavigation.includes('aria-current=') && hqNavigation.includes('overflow-x-auto'),
   'HQ subpage navigation must be accessible on mobile');
-for (const href of ['/khpos/hq/schools','/khpos/hq/reports','/khpos/hq/meetings','/khpos/hq/ask']) {
+for (const href of ['/khpos/hq/schools','/khpos/hq/networks','/khpos/hq/reports','/khpos/hq/meetings','/khpos/hq/ask']) {
   assert(hqNavigation.includes(href), 'HQ navigation missing ' + href);
 }
 for (const rule of ['--khpos-focus:', 'color-scheme: light;', 'scroll-margin-block-start:', 'div:has(> table)', 'prefers-reduced-motion']) {
@@ -208,15 +208,15 @@ const everyScreenReview = surfaceCoverage.map(screen => {
     roleWorkflowAcceptance: false,
   };
 });
-assert.equal(everyScreenReview.length, 75, 'Every school, HQ, admin and other route must have an acceptance record');
-assert.equal(new Set(everyScreenReview.map(row => row.route)).size, 75,
+assert.equal(everyScreenReview.length, 76, 'Every school, HQ, admin and other route must have an acceptance record');
+assert.equal(new Set(everyScreenReview.map(row => row.route)).size, 76,
   'Per-route review has duplicate destinations');
 const screenIssues = everyScreenReview.reduce((sum,row)=>sum+row.sourceReviewFlags.length,0);
 fs.mkdirSync('artifacts', {recursive: true});
 fs.writeFileSync('artifacts/khpos-every-screen-source-review.json',
   JSON.stringify({
     generatedAt: new Date().toISOString(),
-    scope: 'All 75 KHP-OS routes and their imported workspace components',
+    scope: 'All 76 KHP-OS routes and their imported workspace components',
     limits: 'Static structural inspection only. Role-scoped signed-in browser, screenshots, real-device interaction and visual parity are not tested.',
     routeCount: everyScreenReview.length,
     flagsNeedingManualInspection: screenIssues,
@@ -225,7 +225,7 @@ fs.writeFileSync('artifacts/khpos-every-screen-source-review.json',
 const columns = [
   '# KHP-OS — every page and inner-screen acceptance register',
   '',
-  'This register audits code composition across all 75 routes. **All signed-in visual/device/role checks are intentionally unapproved** until an authorised school/HQ/admin tester exercises the screens.',
+  'This register audits code composition across all 76 routes. **All signed-in visual/device/role checks are intentionally unapproved** until an authorised school/HQ/admin tester exercises the screens.',
   '',
   '| Route | Area | Direct component(s) | Source flags | Mobile | Desktop | Workflow |',
   '|---|---|---|---|---|---|---|',
@@ -245,8 +245,8 @@ console.log('Every-screen source review: '+everyScreenReview.length+' routes; '+
 assert.equal(surfaceCoverage.length, routes.length, 'Every KHP-OS page must appear in the UI coverage matrix');
 assert.equal(surfaceCoverage.filter(r => r.family === 'school').length, 60,
   'All school pages must be source-reviewed');
-assert.equal(surfaceCoverage.filter(r => r.family === 'hq').length, 6,
-  'All six corporate HQ pages must be source-reviewed');
+assert.equal(surfaceCoverage.filter(r => r.family === 'hq').length, 7,
+  'All seven corporate HQ pages must be source-reviewed');
 const surfaceStats = Object.fromEntries(['school','hq','admin','entry-or-network']
   .map(family => [family, surfaceCoverage.filter(item => item.family === family).length]));
 fs.mkdirSync('artifacts', {recursive: true});
@@ -299,7 +299,7 @@ for(const page of routeInfo) {
   matrix.push('| '+page.route+' | '+componentNames+' | '+focusFor(page.route)+' | ☐ | ☐ | ☐ | Untested |');
 }
 matrix.push('', '## Corporate HQ & platform-administration acceptance', '',
-  '- [ ] HQ overview, School Pathfinders, reports, meetings, discussions and Ask KHP-OS each open from both deep links and mobile navigation.',
+  '- [ ] HQ overview, Network Governance, School Pathfinders, reports, meetings, discussions and Ask KHP-OS each open from both deep links and mobile navigation.',
   '- [ ] Corporate modules use the correct appointed role, MFA requirements, review authority and self-approval exclusions.',
   '- [ ] Admin Console, announcements, school/campus directory and partnership governance retain administrator MFA, required reasons and access decisions.',
   '- [ ] Narrow phones can scroll horizontal HQ/admin navigation without page-width overflow or hidden action buttons.',

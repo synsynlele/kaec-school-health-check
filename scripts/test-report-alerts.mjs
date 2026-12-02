@@ -119,6 +119,7 @@ assert.deepEqual(
     "report:review:submitted:v4",
   ],
 );
+assert.equal(notifications.pushEligibleAlerts([{...alerts[0],category:"network_improvement",urgent:true,level:"urgent"}], Date.parse("2026-10-16T11:00:00Z")).length,0,"Network improvement notices stay in-app only");
 console.log(
   "Report alerts: due-soon, overdue, returned and review routing; generic push content; completed and non-owner suppression passed.",
 );
