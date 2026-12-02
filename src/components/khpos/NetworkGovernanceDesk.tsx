@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { NetworkCampusOversight } from "./NetworkCampusOversight";
+import { NetworkPartnerOversight } from "./NetworkPartnerOversight";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 
@@ -85,5 +86,6 @@ export function NetworkGovernanceDesk(){
    <p className="text-xs text-slate-600">Network appointments do not change school accounts, financial permissions, contract terms or safeguarding responsibilities.</p>
   </>}
   {snapshot&&(snapshot.knsLead||snapshot.kns.length>0)&&<NetworkCampusOversight/>}
+  {snapshot?.partnerLead&&<NetworkPartnerOversight/>}
  </main>;
 }
