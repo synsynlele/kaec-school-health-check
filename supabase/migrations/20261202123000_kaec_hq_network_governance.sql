@@ -58,7 +58,7 @@ begin
    raise exception 'No active network appointment.' using errcode='42501';
  end if;
  return jsonb_build_object(
-  'vision',v_vision,'knsLead',v_kns,'partnerLead',v_partners,
+  'viewer',jsonb_build_object('role',v_role),'vision',v_vision,'knsLead',v_kns,'partnerLead',v_partners,
   'leads',coalesce((select jsonb_agg(jsonb_build_object('network',l.network_key,'leaderId',m.user_id,'leaderName',m.display_name,'reference',case when v_vision then l.authority_reference else '' end))
     from public.kaec_hq_network_leads l left join public.kaec_hq_members m on m.user_id=l.leader_user_id and m.status='active' and m.role='team_member'
     where (l.network_key='kns' and v_kns) or (l.network_key='partners' and v_partners)),'[]'::jsonb),
