@@ -8,6 +8,12 @@ create table public.kaec_hq_kns_supervision (
  due_on date not null,
  priority text not null default 'normal' check(priority in ('normal','high','critical')),
  visit_mode text check(visit_mode in ('virtual','onsite')),
+ visit_check_in_at timestamptz,
+ visit_check_out_at timestamptz,
+ visit_attendee uuid references auth.users(id),
+ visit_check_in_evidence jsonb,
+ visit_check_out_evidence jsonb,
+ visit_reset_reason text not null default '' check(length(visit_reset_reason)<=1000),
  status text not null default 'open' check(status in ('open','submitted','returned','verified')),
  response_note text not null default '' check(length(response_note)<=2000),
  evidence_reference text not null default '' check(length(evidence_reference)<=500),
@@ -21,6 +27,10 @@ create table public.kaec_hq_kns_supervision (
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now(),
  check((kind='visit' and visit_mode is not null) or (kind<>'visit' and visit_mode is null)),
+ check((visit_check_in_at is null and visit_attendee is null and visit_check_in_evidence is null and visit_check_out_at is null and visit_check_out_evidence is null) or
+  (kind='visit' and visit_mode='onsite' and visit_check_in_at is not null and visit_attendee is not null and visit_check_in_evidence is not null and
+   ((visit_check_out_at is null and visit_check_out_evidence is null) or (visit_check_out_at>=visit_check_in_at and visit_check_out_evidence is not null)))),
+ check(not (kind='visit' and visit_mode='onsite' and status<>'open') or visit_check_out_at is not null),
  check(status not in ('submitted','verified','returned') or (submitted_by is not null and submitted_at is not null and length(btrim(evidence_reference))>=4)),
  check(status not in ('verified','returned') or (reviewed_by is not null and reviewed_at is not null and reviewed_by<>submitted_by))
 );
@@ -80,7 +90,7 @@ create function public.kaec_hq_kns_supervision_action(p_actor uuid,p_email text,
 returns void language plpgsql set search_path=public,pg_temp as $$
 declare v_access record; v_record public.kaec_hq_kns_supervision%rowtype; v_portfolio uuid; v_action text:=p_input->>'action';
  v_kind text:=p_input->>'kind'; v_priority text:=coalesce(p_input->>'priority','normal');
- v_note text:=btrim(coalesce(p_input->>'note','')); v_evidence text:=btrim(coalesce(p_input->>'evidence',''));
+ v_note text:=btrim(coalesce(p_input->>'note','')); v_evidence text:=btrim(coalesce(p_input->>'evidence','')); v_location jsonb;
 begin
  v_portfolio:=(p_input->>'portfolioId')::uuid;
  -- Lock portfolio so a concurrent reassignment cannot authorise a stale write.
@@ -104,11 +114,33 @@ begin
    insert into public.kaec_hq_kns_supervision(portfolio_id,kind,title,expectation,due_on,priority,visit_mode,created_by,updated_by)
     values(v_portfolio,v_kind,btrim(p_input->>'title'),btrim(p_input->>'expectation'),(p_input->>'dueOn')::date,
      v_priority,case when v_kind='visit' then p_input->>'mode' end,p_actor,p_actor);
- elsif v_action in ('submit','verify','return') then
+ elsif v_action in ('submit','verify','return','check_in','check_out','reset_visit') then
    select * into v_record from public.kaec_hq_kns_supervision where id=(p_input->>'id')::uuid and portfolio_id=v_portfolio for update;
    if not found then raise exception 'Record is unavailable.' using errcode='42501'; end if;
    if v_record.updated_at is distinct from (p_input->>'updatedAt')::timestamptz then raise exception 'Record changed; refresh and retry.'; end if;
-   if v_action='submit' then
+   if v_action in ('check_in','check_out','reset_visit') then
+     if v_record.kind<>'visit' or v_record.visit_mode<>'onsite' or v_record.status<>'open' or p_org is not null then raise exception 'Only open on-site visits accept attendance actions.' using errcode='42501'; end if;
+     if v_action='reset_visit' then
+       if not v_access.network_lead or p_aal is distinct from 'aal2' or v_record.visit_check_in_at is null or length(v_note) not between 15 and 1000 then raise exception 'KNS leadership with MFA must document why attendance is being reset.' using errcode='42501'; end if;
+       update public.kaec_hq_kns_supervision set visit_check_in_at=null,visit_check_out_at=null,visit_attendee=null,visit_check_in_evidence=null,visit_check_out_evidence=null,visit_reset_reason=v_note,updated_by=p_actor,updated_at=clock_timestamp() where id=v_record.id;
+     else
+       if not v_access.pathfinder then raise exception 'Only the currently assigned Pathfinder may record visit attendance.' using errcode='42501'; end if;
+       if v_action='check_in' and (v_record.visit_check_in_at is not null or v_record.due_on<>(now() at time zone 'Africa/Lagos')::date) then raise exception 'Check in once on the scheduled Nigeria school date.'; end if;
+       if v_action='check_out' and (v_record.visit_check_in_at is null or v_record.visit_check_out_at is not null or v_record.visit_attendee is distinct from p_actor) then raise exception 'Check out only from your own active visit.'; end if;
+       if jsonb_typeof(p_input->'location') is distinct from 'object' then raise exception 'Capture location or provide a location exception reason.'; end if;
+       -- Reuse the server-side campus boundary evaluator. Retain only the result and accuracy,
+       -- never precise coordinates, campus coordinates or location-exception free text.
+       v_location:=public.khpos_attendance_location_evaluate_server(p_input->'location',v_access.campus_id);
+       if v_location->>'status' is null or v_location->>'status'='not_recorded' then raise exception 'Capture location evidence first.'; end if;
+       v_location:=jsonb_strip_nulls(jsonb_build_object('status',v_location->'status','accuracy',v_location->'accuracy','distance',v_location->'distance','radius',v_location->'radius','receivedAt',v_location->'receivedAt','capturedAt',v_location->'capturedAt','exceptionExplained',coalesce(length(v_location->>'reason')>=5,false)));
+       if v_action='check_in' then
+         update public.kaec_hq_kns_supervision set visit_check_in_at=clock_timestamp(),visit_attendee=p_actor,visit_check_in_evidence=v_location,updated_by=p_actor,updated_at=clock_timestamp() where id=v_record.id;
+       else
+         update public.kaec_hq_kns_supervision set visit_check_out_at=clock_timestamp(),visit_check_out_evidence=v_location,updated_by=p_actor,updated_at=clock_timestamp() where id=v_record.id;
+       end if;
+     end if;
+   elsif v_action='submit' then
+     if v_record.kind='visit' and v_record.visit_mode='onsite' and (v_record.visit_check_out_at is null or v_record.visit_attendee is distinct from p_actor) then raise exception 'The Pathfinder who checked in and out must submit the on-site visit outcome.' using errcode='42501'; end if;
      if v_record.status not in ('open','returned') then raise exception 'Only open or returned records can receive evidence.'; end if;
      if (v_record.kind='visit' and (not (v_access.pathfinder or v_access.network_lead) or p_org is not null))
        or (v_record.kind='improvement' and not v_access.school_guardian)
