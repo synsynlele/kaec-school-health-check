@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getKaecPolicyBaseline, getKaecProcessBaseline } from "@/lib/khpos/ops/baselines";
 
@@ -528,6 +529,51 @@ async function withAuthorRoleCodes<T extends { author_id: string | null }>(
     ...row,
     author_role_codes: row.author_id ? (codesByUser.get(row.author_id) ?? []) : [],
   }));
+}
+
+const CUSTOM_POLICY_CATEGORIES = {
+  GOV: "governance_decision",
+  FIN: "finance_commercial_control",
+  OPS: "campus_daily_operations",
+  PAR: "parent_experience_partnership",
+  SAF: "safeguarding_welfare_emergency",
+  CUL: "student_culture_leadership",
+  EVT: "events_special_programmes",
+  ACD: "academic_execution",
+  PEO: "people_staff",
+  HPD: "human_potential_development",
+  LPI: "learner_progress_intervention",
+  IPA: "institutional_performance_accountability",
+} as const;
+
+export async function registerCustomPolicy(
+  organisationId: string, userId: string, input: Record<string, unknown>,
+) {
+  const library = await getKhposOpsLibrary(organisationId, userId);
+  if (!library.operatingRoleCodes.some((code) => ["SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN"].includes(code))) {
+    throw new KhposOpsLibraryError("Only the School Custodian or School Guardian can register a new school policy.", 403);
+  }
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const ownerLabel = typeof input.ownerLabel === "string" ? input.ownerLabel.trim() : "";
+  const category = typeof input.category === "string" ? input.category : "";
+  const priority = input.priority;
+  if (name.length < 3 || name.length > 160 || ownerLabel.length < 3 || ownerLabel.length > 100 ||
+      !Object.hasOwn(CUSTOM_POLICY_CATEGORIES, category) ||
+      (priority !== "C0" && priority !== "C1" && priority !== "C2")) {
+    throw new KhposOpsLibraryError("Enter a valid policy title, responsible role, category and priority.");
+  }
+  if (library.policies.some((policy) => policy.name.trim().toLowerCase() === name.toLowerCase())) {
+    throw new KhposOpsLibraryError("A policy with this title already exists. Open it to create a revision.", 409);
+  }
+  // Registration is not adoption: no version, approval or publication is created here.
+  const { data, error } = await admin().from("khpos_ops_policies").insert({
+    organisation_id: organisationId, code: category + "-CUSTOM-" + randomUUID(),
+    name, owner_label: ownerLabel,
+    operating_system: CUSTOM_POLICY_CATEGORIES[category as keyof typeof CUSTOM_POLICY_CATEGORIES],
+    priority, status: "registered", created_by: userId,
+  }).select("id").single();
+  if (error || !data) throw new KhposOpsLibraryError("The new policy could not be registered.", 500);
+  return { ...(await getPolicyGovernance(organisationId, userId)), registeredPolicyId: data.id as string };
 }
 
 export async function getPolicyGovernance(organisationId: string, userId: string) {
