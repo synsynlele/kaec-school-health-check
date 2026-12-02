@@ -35,6 +35,7 @@ create table public.kaec_hq_kns_supervision (
  check(status not in ('verified','returned') or (reviewed_by is not null and reviewed_at is not null and reviewed_by<>submitted_by))
 );
 create index on public.kaec_hq_kns_supervision(portfolio_id,status,due_on);
+create index on public.kaec_hq_kns_supervision(portfolio_id,updated_at desc,id desc);
 create index on public.kaec_hq_kns_supervision(created_by);
 create index on public.kaec_hq_kns_supervision(submitted_by);
 create index on public.kaec_hq_kns_supervision(reviewed_by);
@@ -65,26 +66,30 @@ language sql stable set search_path=public,pg_temp as $$
  where (p_org is null and (s.network_lead or s.pathfinder or s.school_guardian)) or (p_org is not null and s.school_guardian)
 $$;
 
-create function public.kaec_hq_kns_supervision_snapshot(p_actor uuid,p_email text,p_org uuid,p_portfolio uuid)
-returns jsonb language plpgsql stable set search_path=public,pg_temp as $$
-declare v_selected uuid;
+create function public.kaec_hq_kns_supervision_snapshot(p_actor uuid,p_email text,p_org uuid,p_portfolio uuid,p_filter text default 'all',p_page int default 1,p_size int default 20)
+returns jsonb language plpgsql stable set search_path=public,pg_temp as $
+declare v_selected uuid; v_total bigint; v_page int; v_size int;
 begin
  select a.portfolio_id into v_selected from public.kaec_hq_kns_access(p_actor,p_email,p_org) a
  where p_portfolio is null or a.portfolio_id=p_portfolio order by a.school_name,a.campus_name limit 1;
  if p_portfolio is not null and v_selected is null then
    raise exception 'Campus supervision is outside your assignment.' using errcode='42501';
  end if;
- return jsonb_build_object(
+ if p_filter is null or p_filter not in ('all','active','submitted','verified') or p_size is null or p_size not in (20,50,100) or p_page is null or p_page<1 then raise exception 'Invalid supervision page.'; end if;
+ v_size:=p_size;
+ select count(*) into v_total from public.kaec_hq_kns_supervision r where r.portfolio_id=v_selected and (p_filter='all' or (p_filter='active' and r.status<>'verified') or r.status=p_filter);
+ v_page:=least(p_page,greatest(1,ceil(v_total::numeric/v_size)::int));
+ return jsonb_build_object('page',v_page,'pageSize',v_size,'total',v_total,
  'campuses',coalesce((select jsonb_agg(to_jsonb(a) order by a.school_name,a.campus_name) from public.kaec_hq_kns_access(p_actor,p_email,p_org) a),'[]'::jsonb),
  'selected',v_selected,
- 'records',coalesce((select jsonb_agg(to_jsonb(x) order by x.updated_at desc) from
-   (select r.* from public.kaec_hq_kns_supervision r where r.portfolio_id=v_selected order by r.updated_at desc limit 100) x),'[]'::jsonb),
+ 'records',coalesce((select jsonb_agg(to_jsonb(x) order by x.updated_at desc,x.id desc) from
+   (select r.* from public.kaec_hq_kns_supervision r where r.portfolio_id=v_selected and (p_filter='all' or (p_filter='active' and r.status<>'verified') or r.status=p_filter) order by r.updated_at desc,r.id desc limit v_size offset ((v_page-1)::bigint*v_size)) x),'[]'::jsonb),
  'counts',jsonb_build_object('open',(select count(*) from public.kaec_hq_kns_supervision where portfolio_id=v_selected and status in ('open','returned')),
  'awaitingReview',(select count(*) from public.kaec_hq_kns_supervision where portfolio_id=v_selected and status='submitted'),
  'overdue',(select count(*) from public.kaec_hq_kns_supervision where portfolio_id=v_selected and status in ('open','returned') and due_on<current_date)),
- 'capped',(select count(*)>100 from public.kaec_hq_kns_supervision where portfolio_id=v_selected));
+ 'capped',false);
 end;
-$$;
+$;
 
 create function public.kaec_hq_kns_supervision_action(p_actor uuid,p_email text,p_org uuid,p_input jsonb,p_aal text)
 returns void language plpgsql set search_path=public,pg_temp as $$
@@ -165,5 +170,5 @@ begin
  end if;
 end;
 $$;
-revoke all on function public.kaec_hq_kns_access(uuid,text,uuid),public.kaec_hq_kns_supervision_snapshot(uuid,text,uuid,uuid),public.kaec_hq_kns_supervision_action(uuid,text,uuid,jsonb,text) from public,anon,authenticated;
-grant execute on function public.kaec_hq_kns_access(uuid,text,uuid),public.kaec_hq_kns_supervision_snapshot(uuid,text,uuid,uuid),public.kaec_hq_kns_supervision_action(uuid,text,uuid,jsonb,text) to service_role;
+revoke all on function public.kaec_hq_kns_access(uuid,text,uuid),public.kaec_hq_kns_supervision_snapshot(uuid,text,uuid,uuid,text,int,int),public.kaec_hq_kns_supervision_action(uuid,text,uuid,jsonb,text) from public,anon,authenticated;
+grant execute on function public.kaec_hq_kns_access(uuid,text,uuid),public.kaec_hq_kns_supervision_snapshot(uuid,text,uuid,uuid,text,int,int),public.kaec_hq_kns_supervision_action(uuid,text,uuid,jsonb,text) to service_role;
