@@ -57,7 +57,7 @@ export function NetworkPartnerOversight({initialEngagement}:{initialEngagement?:
     <p className="text-xs text-slate-600">{new Date(r.scheduled_start_at).toLocaleString()}</p>
     {[["Outcome",r.outcome_note],["Issues",r.issues_note],["Resolution",r.resolution_note],["Evidence",r.evidence_reference],["Next action",r.next_action],["Review",r.review_note]].filter(([,value])=>value).map(([label,value])=><p key={label} className="text-sm break-words"><strong>{label}:</strong> {value}</p>)}
     {r.status==="completed"&&!r.reviewed_at&&<div className="space-y-2">{reason(r.id)}<button type="button" className={button} disabled={busy||(notes[r.id]??"").trim().length<15} onClick={()=>void review("review_visit",r)}>Record independent visit review</button></div>}
-   </article>)}
+   </article>)}</div>
   </>}
  </section>;
 }
