@@ -4,6 +4,7 @@ import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { NetworkCampusOversight } from "./NetworkCampusOversight";
 import { NetworkPartnerOversight } from "./NetworkPartnerOversight";
 import { CampusLaunchCentre } from "./CampusLaunchCentre";
+import { NetworkIntelligence } from "./NetworkIntelligence";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 
@@ -65,6 +66,7 @@ export function NetworkGovernanceDesk(){
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
   {loading&&<LoadingScreen />}
+  {snapshot&&<NetworkIntelligence/>}
   {snapshot&&<>
    {snapshot.vision&&<section className={panel}><h2 className="text-lg font-bold">Network leadership appointments</h2><p className="mt-1 text-sm text-slate-600">Appoint an existing active Team Member to the scoped network role. This does not grant corporate ownership or private school-record access. Verify MFA before changes.</p>
     <div className="my-3 grid gap-2 sm:grid-cols-2">{snapshot.leads.map(l=><div key={l.network} className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold">{networkName(l.network)}</p><p className="font-bold">{l.leaderName??"Not appointed"}</p></div>)}</div>
