@@ -61,11 +61,13 @@ function SectionList({
 }
 
 function PolicyDocument({
+  organisationId,
   policy,
   busyVersionId,
   onAcknowledge,
   initiallyOpen,
 }: {
+  organisationId: string;
   policy: KhposOpsPolicy;
   busyVersionId: string | null;
   onAcknowledge: (policy: KhposOpsPolicy) => void;
@@ -73,6 +75,20 @@ function PolicyDocument({
 }) {
   const [expanded, setExpanded] = useState(initiallyOpen);
   const version = policy.activeVersion;
+  const [downloading,setDownloading]=useState(false);
+  const [downloadError,setDownloadError]=useState("");
+  async function downloadPolicy(){
+    if(!version||downloading)return;
+    setDownloading(true);setDownloadError("");
+    try{
+      const token=(await createBrowserSupabaseClient()?.auth.getSession())?.data.session?.access_token;
+      if(!token)throw new Error("Sign in again.");
+      const response=await fetch(`/api/khpos/ops/policy-pdf/${organisationId}?policy=${encodeURIComponent(policy.id)}&version=${encodeURIComponent(version.id)}`,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+      if(!response.ok)throw new Error("This approved policy could not be downloaded.");
+      const url=URL.createObjectURL(await response.blob()),anchor=document.createElement("a");
+      anchor.href=url;anchor.download=policy.code+"-v"+version.version+".pdf";document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){setDownloadError(e instanceof Error?e.message:"Download unavailable.");}finally{setDownloading(false);}
+  }
 
   return (
     <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className="group rounded-[28px] border border-slate-200 bg-white shadow-sm open:shadow-md">
@@ -149,6 +165,8 @@ function PolicyDocument({
               </section>
             </div>
 
+            <button type="button" disabled={downloading} onClick={()=>void downloadPolicy()} className="min-h-11 rounded-xl border border-brand-300 bg-brand-50 px-4 py-2 text-sm font-bold text-brand-900 disabled:opacity-50">{downloading?"Preparing PDF…":"Download approved policy (PDF)"}</button>
+            {downloadError&&<p role="alert" className="text-sm text-red-800">{downloadError}</p>}
             <SectionList title="Principles" items={version.principles} />
             <SectionList title="Policy statements" items={version.policyStatements} />
             <SectionList title="Roles & responsibilities" items={version.rolesResponsibilities} />
@@ -549,6 +567,7 @@ export function InstitutionalLibrary({
                   </div>
                 )}
                 <PolicyDocument
+                  organisationId={organisationId}
                   policy={policy}
                   busyVersionId={busyVersionId}
                   onAcknowledge={acknowledge}
