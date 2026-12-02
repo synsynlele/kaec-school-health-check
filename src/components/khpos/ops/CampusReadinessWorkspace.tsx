@@ -1,6 +1,7 @@
 "use client";
 
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
+import { NetworkCampusOversight } from "../NetworkCampusOversight";
 
 import { ActionFeedback } from "./ActionFeedback";
 
@@ -63,7 +64,7 @@ export function CampusReadinessWorkspace({ organisationId }: { organisationId: s
       <ActionFeedback busy={Boolean(busy)} error={error ?? ""} notice={notice} onDismiss={() => { setError(""); setNotice(""); }} /><header className="khpos-interface-card space-y-2 p-5 sm:p-7"><p className="text-xs font-black uppercase tracking-[0.14em] text-brand-700">School operations</p><h1 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">Campus Readiness</h1><p className="mt-2 text-slate-600">Record daily checks. A failed check stays visible until a campus leader resolves it and another leader verifies the result. For a new fault after today’s check, <Link href={`/khpos/${organisationId}/issues`} className="underline">raise an issue</Link>.</p></header>
     {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
     {!data && !error && <LoadingScreen />}
-    {data && <><p className="rounded-lg bg-slate-100 p-3 text-sm font-semibold">Operating date: {data.operatingDate} · {exceptions.length} unresolved exception{exceptions.length === 1 ? "" : "s"}</p>
+    {data && <><NetworkCampusOversight organisationId={organisationId}/><p className="rounded-lg bg-slate-100 p-3 text-sm font-semibold">Operating date: {data.operatingDate} · {exceptions.length} unresolved exception{exceptions.length === 1 ? "" : "s"}</p>
       {data.campuses.map((campus) => <section key={campus.id} className="khpos-interface-card space-y-4 p-4 sm:p-6"><h2 className="text-xl font-bold">{campus.name}</h2><div className="grid gap-3 md:grid-cols-2">
         {checks.map((item) => {
           const recorded = data.checks.find((entry) => entry.campusId === campus.id && entry.operatingDate === data.operatingDate && entry.code === item.code);
