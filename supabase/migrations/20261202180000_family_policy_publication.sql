@@ -126,3 +126,109 @@ begin
 end $$;
 revoke all on function public.khpos_family_policies_server(uuid,text,uuid,jsonb,uuid) from public,anon,authenticated;
 grant execute on function public.khpos_family_policies_server(uuid,text,uuid,jsonb,uuid) to service_role;
+
+
+-- A policy retirement is an audited withdrawal, never a deletion.
+create table public.khpos_ops_policy_retirements (
+  policy_id uuid primary key references public.khpos_ops_policies(id) on delete restrict,
+  organisation_id uuid not null references public.organisations(id) on delete cascade,
+  retired_by uuid not null references auth.users(id),
+  retired_at timestamptz not null default now(),
+  reason text not null check(length(btrim(reason)) between 10 and 1000)
+);
+alter table public.khpos_ops_policy_retirements enable row level security;
+revoke all on public.khpos_ops_policy_retirements from public,anon,authenticated,service_role;
+
+create function public.khpos_policy_maintenance_server(p_actor uuid,p_school uuid,p_action text,p_policy uuid default null,p_reason text default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare
+  owner boolean;
+  target public.khpos_ops_policies%rowtype;
+begin
+  if not exists(select 1 from public.organisation_memberships m join public.organisations o on o.id=m.organisation_id
+    where m.organisation_id=p_school and m.user_id=p_actor and m.status='active'
+      and o.status='active' and o.partner_status='active' and 'khpos_core'=any(o.partner_entitlements))
+    or not exists(select 1 from public.khpos_ops_role_assignments a join public.khpos_ops_roles r on r.id=a.role_id
+    where a.user_id=p_actor and a.status='active' and r.organisation_id=p_school and r.status='active'
+      and r.code in ('SCHOOL_CUSTODIAN','SCHOOL_GUARDIAN')) then
+    raise exception 'School leadership access is required.' using errcode='42501';
+  end if;
+  select exists(select 1 from public.khpos_ops_role_assignments a join public.khpos_ops_roles r on r.id=a.role_id
+    where a.user_id=p_actor and a.status='active' and r.organisation_id=p_school and r.status='active' and r.code='SCHOOL_CUSTODIAN') into owner;
+  if p_action='archive' then
+    if not owner then raise exception 'Only the School Custodian can archive a policy.' using errcode='42501'; end if;
+    if coalesce(length(btrim(p_reason)),0) not between 10 and 1000 then
+      raise exception 'Give a substantive reason for archival.' using errcode='22023';
+    end if;
+    select * into target from public.khpos_ops_policies where id=p_policy and organisation_id=p_school and status<>'retired' for update;
+    if not found then raise exception 'Policy not available in this school.' using errcode='42501'; end if;
+    -- Protect institutional controls and linked processes/role charters. Only independent custom policies can be retired here.
+    if target.code not like '%-CUSTOM-%' or target.priority='C0'
+      or exists(select 1 from public.khpos_ops_processes p where p.organisation_id=p_school and p.status<>'retired' and target.code=any(p.governing_policy_codes))
+      or exists(select 1 from public.khpos_ops_role_charters c join public.khpos_ops_roles r on r.id=c.role_id
+        where r.organisation_id=p_school and c.status='active' and target.code=any(c.required_policy_codes))
+      or exists(select 1 from public.khpos_ops_policy_versions v where v.policy_id=p_policy and v.status in ('draft','in_review')) then
+      raise exception 'This policy is a protected control, linked to another requirement, or has an open revision. Resolve those dependencies first.' using errcode='22023';
+    end if;
+    update public.khpos_ops_policy_versions set status='superseded' where policy_id=p_policy and status='active';
+    update public.khpos_ops_policies set status='retired',updated_at=now() where id=p_policy;
+    insert into public.khpos_ops_policy_retirements(policy_id,organisation_id,retired_by,reason)
+      values(p_policy,p_school,p_actor,btrim(p_reason));
+    return jsonb_build_object('archived',true);
+  elsif p_action='archives' then
+    return coalesce((select jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'code',p.code,'reason',r.reason,'retiredAt',r.retired_at,
+      'versions',coalesce((select jsonb_agg(jsonb_build_object('id',v.id,'version',v.version,'purpose',v.purpose,'scope',v.scope,'principles',v.principles,
+        'policyStatements',v.policy_statements,'rolesResponsibilities',v.roles_responsibilities,'rules',v.rules,'exceptions',v.exceptions,'escalation',v.escalation,'recordsEvidence',v.records_evidence,
+        'effectiveDate',v.effective_date,'reviewDate',v.review_date,'approvedAt',v.approved_at,'status',v.status) order by v.version desc)
+        from public.khpos_ops_policy_versions v where v.policy_id=p.id),'[]'::jsonb)) order by r.retired_at desc)
+      from public.khpos_ops_policy_retirements r join public.khpos_ops_policies p on p.id=r.policy_id and p.organisation_id=r.organisation_id
+      where r.organisation_id=p_school),'[]'::jsonb);
+  elsif p_action='staff' then
+    if not exists(select 1 from public.khpos_ops_policies p join public.khpos_ops_policy_versions v on v.policy_id=p.id
+      where p.id=p_policy and p.organisation_id=p_school and p.status='active' and v.status='active') then
+      raise exception 'An active policy in this school is required.' using errcode='42501';
+    end if;
+    return coalesce((select jsonb_agg(jsonb_build_object('id',x.user_id,'name',x.name,'roles',x.roles,'acknowledgedAt',ack.acknowledged_at) order by x.name,x.user_id)
+      from (
+        select a.user_id,coalesce(max(s.display_name),'School account') as name,array_agg(distinct r.title order by r.title) as roles
+        from public.khpos_ops_policy_roles pr join public.khpos_ops_roles r on r.id=pr.role_id and r.organisation_id=p_school and r.status='active'
+        join public.khpos_ops_role_assignments a on a.role_id=r.id and a.status='active'
+        join public.organisation_memberships m on m.user_id=a.user_id and m.organisation_id=p_school and m.status='active'
+        left join public.khpos_ops_staff s on s.user_id=a.user_id and s.organisation_id=p_school and s.status='active'
+        where pr.policy_id=p_policy and pr.requirement_type='mandatory'
+        group by a.user_id
+      ) x
+      join public.khpos_ops_policy_versions v on v.policy_id=p_policy and v.status='active'
+      left join public.khpos_ops_policy_acknowledgements ack on ack.policy_version_id=v.id and ack.organisation_id=p_school and ack.user_id=x.user_id),'[]'::jsonb);
+  end if;
+  raise exception 'Unknown policy maintenance action.' using errcode='22023';
+end $$;
+revoke all on function public.khpos_policy_maintenance_server(uuid,uuid,text,uuid,text) from public,anon,authenticated;
+grant execute on function public.khpos_policy_maintenance_server(uuid,uuid,text,uuid,text) to service_role;
+
+-- Lightweight scoped alerts: no full Institutional Library load, no new scheduler.
+create function public.khpos_policy_alerts_server(p_actor uuid,p_school uuid,p_day date)
+returns jsonb language sql stable security definer set search_path='' as $$
+ with membership as (
+   select 1 from public.organisation_memberships m join public.organisations o on o.id=m.organisation_id
+   where m.user_id=p_actor and m.organisation_id=p_school and m.status='active'
+     and o.status='active' and o.partner_status='active' and 'khpos_core'=any(o.partner_entitlements)
+ ), roles as (
+   select r.id,r.code from public.khpos_ops_roles r join public.khpos_ops_role_assignments a on a.role_id=r.id
+   where r.organisation_id=p_school and r.status='active' and a.user_id=p_actor and a.status='active'
+ ), active_policies as (
+   select p.id,p.name,p.code,v.id as version_id,v.review_date
+   from public.khpos_ops_policies p join public.khpos_ops_policy_versions v on v.policy_id=p.id and v.status='active'
+   where p.organisation_id=p_school and p.status='active' and exists(select 1 from membership)
+ ), notices as (
+   select 'policy-ack:'||p.version_id::text as id,'Acknowledge school policy' as title,p.name as detail,null::date as due,'policy_acknowledgement' as category
+   from active_policies p where exists(select 1 from public.khpos_ops_policy_roles pr join roles r on r.id=pr.role_id where pr.policy_id=p.id and pr.requirement_type='mandatory')
+   and not exists(select 1 from public.khpos_ops_policy_acknowledgements a where a.organisation_id=p_school and a.policy_version_id=p.version_id and a.user_id=p_actor)
+   union all
+   select 'policy-review:'||p.version_id::text,'Review school policy',p.name,p.review_date,'policy_review'
+   from active_policies p where p.review_date<=p_day+7 and exists(select 1 from roles where code in ('SCHOOL_CUSTODIAN','SCHOOL_GUARDIAN'))
+ )
+ select coalesce(jsonb_agg(to_jsonb(n) order by n.due nulls last,n.id),'[]'::jsonb) from notices n;
+$$;
+revoke all on function public.khpos_policy_alerts_server(uuid,uuid,date) from public,anon,authenticated;
+grant execute on function public.khpos_policy_alerts_server(uuid,uuid,date) to service_role;
