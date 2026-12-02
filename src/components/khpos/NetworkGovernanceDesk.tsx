@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { NetworkCampusOversight } from "./NetworkCampusOversight";
 import { NetworkPartnerOversight } from "./NetworkPartnerOversight";
+import { CampusLaunchCentre } from "./CampusLaunchCentre";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 
@@ -10,7 +11,7 @@ type Person={id:string;name:string;role:string};
 type Lead={network:"kns"|"partners";leaderId:string|null;leaderName:string|null;reference:string};
 type Campus={id:string;name:string;school:string};
 type Portfolio={id:string;school:string;campus?:string;active?:boolean;pathfinderId:string|null;pathfinderName:string|null;updatedAt:string;open?:number;blocked?:number;awaitingReview?:number};
-type Snapshot={vision:boolean;knsLead:boolean;partnerLead:boolean;leads:Lead[];kns:Portfolio[];partners:Portfolio[];people:Person[];campuses:Campus[]};
+type Snapshot={viewer?:{role:string};vision:boolean;knsLead:boolean;partnerLead:boolean;leads:Lead[];kns:Portfolio[];partners:Portfolio[];people:Person[];campuses:Campus[]};
 const field="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900";
 const button="rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50";
 const panel="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
@@ -87,5 +88,6 @@ export function NetworkGovernanceDesk(){
   </>}
   {snapshot&&(snapshot.knsLead||snapshot.kns.length>0)&&<NetworkCampusOversight/>}
   {snapshot?.partnerLead&&<NetworkPartnerOversight/>}
+  {snapshot&&(snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder")&&<CampusLaunchCentre/>}
  </main>;
 }
