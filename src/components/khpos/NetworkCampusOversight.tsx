@@ -5,7 +5,7 @@ import {captureAttendanceLocation,LOCATION_LABELS,type AttendanceLocation} from 
 type Campus={portfolio_id:string;organisation_id:string;campus_name:string;school_name:string;network_lead:boolean;pathfinder:boolean;school_guardian:boolean};
 type VisitEvidence=AttendanceLocation&{exceptionReason?:string};
 type RecordRow={id:string;kind:"visit"|"improvement"|"escalation";title:string;expectation:string;due_on:string;priority:string;visit_mode:string|null;status:"open"|"submitted"|"returned"|"verified";response_note:string;evidence_reference:string;review_note:string;updated_at:string;submitted_by:string|null;visit_check_in_at:string|null;visit_check_out_at:string|null;visit_attendee:string|null;visit_check_in_evidence:VisitEvidence|null;visit_check_out_evidence:VisitEvidence|null;visit_reset_reason:string};
-type Snapshot={campuses:Campus[];selected:string|null;records:RecordRow[];counts:{open:number;awaitingReview:number;overdue:number};capped:boolean};
+type Snapshot={campuses:Campus[];selected:string|null;records:RecordRow[];counts:{open:number;awaitingReview:number;overdue:number};capped:boolean;page:number;pageSize:number;total:number};
 const field="block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950";
 const button="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50";
 const types={visit:"Pathfinder visit",improvement:"Improvement action",escalation:"Guardian escalation"};
@@ -18,7 +18,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
  const [draft,setDraft]=useState(initial),[notes,setNotes]=useState<Record<string,string>>({}),[evidence,setEvidence]=useState<Record<string,string>>({});
  const [visitReasons,setVisitReasons]=useState<Record<string,string>>({}),[visitDates,setVisitDates]=useState<Record<string,string>>({});
  const [showForm,setShowForm]=useState(false),[filter,setFilter]=useState("active");
- const request=useCallback(async(portfolio?:string,payload?:Record<string,unknown>)=>{
+ const request=useCallback(async(portfolio?:string,payload?:Record<string,unknown>,query={filter:"active",page:1,size:20})=>{
   try{
    const session=(await client?.auth.getSession())?.data.session;
    if(!session?.access_token){setSnapshot(null);if(!organisationId)setError("Sign in to view campus supervision.");return false;}
@@ -26,6 +26,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
    const params=new URLSearchParams();
    if(organisationId)params.set("organisationId",organisationId);
    if(portfolio)params.set("portfolioId",portfolio);
+   params.set("filter",query.filter);params.set("page",String(query.page));params.set("size",String(query.size));
    const response=await fetch("/api/khpos/hq/networks/campus?"+params.toString(),{method:payload?"POST":"GET",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:payload?JSON.stringify(payload):undefined,cache:"no-store"});
    const result=await response.json() as {ok?:boolean;snapshot?:Snapshot;error?:string};
    if(!response.ok||!result.ok||!result.snapshot){setError(result.error??"Campus supervision could not load.");if(response.status===403||response.status===401)setSnapshot(null);return false;}
@@ -33,6 +34,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
   }catch{setError("Campus supervision is unreachable. Please retry.");return false;}
  },[client,organisationId]);
  useEffect(()=>{const timer=window.setTimeout(()=>{void request().finally(()=>setLoading(false));},0);return()=>window.clearTimeout(timer);},[request]);
+ const paging={filter,page:snapshot?.page??1,size:snapshot?.pageSize??20};
  const campus=snapshot?.campuses.find(c=>c.portfolio_id===snapshot.selected);
  const canPlan=Boolean(campus&&(campus.network_lead||campus.pathfinder)&&!organisationId);
  const canEscalate=Boolean(campus?.school_guardian);
@@ -41,7 +43,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
  async function act(payload:Record<string,unknown>,message:string){
   if(!campus)return;
   setBusy(true);setError("");setNotice("");
-  try{if(await request(campus.portfolio_id,{...payload,portfolioId:campus.portfolio_id})){
+  try{if(await request(campus.portfolio_id,{...payload,portfolioId:campus.portfolio_id},{...paging,page:1})){
     setNotice(message);setNotes({});setEvidence({});if(payload.action==="create"){setDraft(initial);setShowForm(false);}
   }}finally{setBusy(false);}
  }
@@ -55,20 +57,21 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
     if(!reason||reason.trim().length<5){setError("Location exception not recorded. Retry location capture or provide a reason.");return;}
     location={...location,reason:reason.trim().slice(0,500)};
    }
-   if(await request(campus.portfolio_id,{action,id:r.id,updatedAt:r.updated_at,portfolioId:campus.portfolio_id,location})){
+   if(await request(campus.portfolio_id,{action,id:r.id,updatedAt:r.updated_at,portfolioId:campus.portfolio_id,location},paging)){
     setNotice(action==="check_in"?"Visit check-in recorded.":"Visit check-out recorded. Submit your outcome for review.");
    }
   }finally{setBusy(false);}
  }
  if(loading)return null;
  if(!campus&&!error)return null;
- const records=snapshot?.records.filter(r=>filter==="all"||(filter==="active"?r.status!=="verified":r.status===filter))??[];
+ const records=snapshot?.records??[];
+ const changePage=async(next:{filter:string;page:number;size:number})=>{setBusy(true);try{if(await request(snapshot?.selected??undefined,undefined,next))setFilter(next.filter);}finally{setBusy(false);}};
  return <section className="khpos-interface-card space-y-4 p-4 sm:p-6" aria-label="KNS campus supervision">
-  <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">KNS Network</p><h2 className="text-lg font-bold text-slate-950">Campus supervision & improvement</h2><p className="mt-1 text-sm text-slate-600">Pathfinder visits, improvement actions, Guardian responses and independent review.</p></div><button type="button" disabled={busy} className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={()=>{setBusy(true);void request(snapshot?.selected??undefined).finally(()=>setBusy(false));}}>Refresh</button></div>
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">KNS Network</p><h2 className="text-lg font-bold text-slate-950">Campus supervision & improvement</h2><p className="mt-1 text-sm text-slate-600">Pathfinder visits, improvement actions, Guardian responses and independent review.</p></div><button type="button" disabled={busy} className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" onClick={()=>{setBusy(true);void request(snapshot?.selected??undefined,undefined,paging).finally(()=>setBusy(false));}}>Refresh</button></div>
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
   {campus&&snapshot&&<>
-   <label className="block space-y-1 text-sm font-semibold">Campus<select className={field} value={campus.portfolio_id} disabled={busy} onChange={e=>{setBusy(true);setNotes({});setEvidence({});setNotice("");setShowForm(false);void request(e.target.value).finally(()=>setBusy(false));}}>{snapshot.campuses.map(c=><option key={c.portfolio_id} value={c.portfolio_id}>{c.school_name} — {c.campus_name}</option>)}</select></label>
+   <label className="block space-y-1 text-sm font-semibold">Campus<select className={field} value={campus.portfolio_id} disabled={busy} onChange={e=>{setBusy(true);setNotes({});setEvidence({});setNotice("");setShowForm(false);void request(e.target.value,undefined,{...paging,page:1}).finally(()=>setBusy(false));}}>{snapshot.campuses.map(c=><option key={c.portfolio_id} value={c.portfolio_id}>{c.school_name} — {c.campus_name}</option>)}</select></label>
    <div className="grid gap-2 sm:grid-cols-3">{[["Open actions",snapshot.counts.open],["Awaiting review",snapshot.counts.awaitingReview],["Overdue",snapshot.counts.overdue]].map(([title,value])=><div key={title} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-600">{title}</p><p className="text-lg font-bold">{value}</p></div>)}</div>
    {kinds.length>0&&<button type="button" className={button} disabled={busy} onClick={()=>setShowForm(v=>!v)}>{showForm?"Close form":canPlan?"New supervision record":"Escalate to Network Guardian"}</button>}
    {showForm&&kinds.length>0&&<form className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3" onSubmit={e=>{e.preventDefault();void act({action:"create",...draft,kind:draftKind},"Supervision record created.");}}>
@@ -80,8 +83,8 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
     <label className="block space-y-1 text-sm font-semibold">Priority<select className={field} value={draft.priority} onChange={e=>setDraft(d=>({...d,priority:e.target.value}))}><option value="normal">Normal</option><option value="high">High</option><option value="critical">Critical</option></select></label>
     <button type="submit" className={button} disabled={busy}>Save record</button>
    </form>}
-   <label className="block space-y-1 text-sm font-semibold">Show records<select className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="active">Needs attention</option><option value="submitted">Awaiting review</option><option value="verified">Verified</option><option value="all">All recent records</option></select></label>
-   {snapshot.capped&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Showing the latest 100 records. Summary totals include the full campus history.</p>}
+   <label className="block space-y-1 text-sm font-semibold">Show records<select className={field} value={filter} disabled={busy} onChange={e=>void changePage({...paging,filter:e.target.value,page:1})}><option value="active">Needs attention</option><option value="submitted">Awaiting review</option><option value="verified">Verified</option><option value="all">All records</option></select></label>
+   <div className="flex flex-wrap items-end justify-between gap-3"><label className="block text-sm font-semibold">Records per page<select className={field} disabled={busy} value={snapshot.pageSize} onChange={e=>void changePage({...paging,size:Number(e.target.value),page:1})}>{[20,50,100].map(n=><option key={n} value={n}>{n}</option>)}</select></label><p className="text-sm text-slate-600">{snapshot.total} matching records · Page {snapshot.page} of {Math.max(1,Math.ceil(snapshot.total/snapshot.pageSize))}</p></div>
    {!records.length&&<p className="text-sm text-slate-600">No matching supervision records.</p>}
    <div className="space-y-3">{records.map(r=>{
     const onsite=r.kind==="visit"&&r.visit_mode==="onsite";
@@ -117,6 +120,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
      </div>}
     </article>;
    })}</div>
+   <div className="flex justify-between gap-2"><button type="button" className={button} disabled={busy||snapshot.page<=1} onClick={()=>void changePage({...paging,page:snapshot.page-1})}>Previous</button><button type="button" className={button} disabled={busy||snapshot.page*snapshot.pageSize>=snapshot.total} onClick={()=>void changePage({...paging,page:snapshot.page+1})}>Next</button></div>
    <p className="text-xs leading-relaxed text-slate-600">Do not include names or sensitive details of learners. Urgent safeguarding matters must follow the school's immediate safeguarding procedures; this register is not an emergency notification system. On-site visits require attendance evidence; the location result is a device-reported signal, not proof of physical presence.</p>
   </>}
  </section>;
