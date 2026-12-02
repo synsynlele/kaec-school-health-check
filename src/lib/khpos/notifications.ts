@@ -2,6 +2,7 @@ import { teacherAttendanceAlerts } from "@/lib/khpos/ops/teacher-attendance";
 import { learnerRegisterAlerts } from "@/lib/khpos/ops/learner-register";
 import { getMeetingAlerts } from "@/lib/khpos/ops/meetings";
 import { getReportAlerts } from "@/lib/khpos/reports";
+import { getNetworkImprovementAlerts } from "@/lib/khpos/network-improvement-alerts";
 import { getAnnouncementAlerts } from "@/lib/khpos/announcements";
 import { getKhposAttention } from "@/lib/khpos/ops/attention";
 import { getAssessmentAlerts, getPresenceWorkspace } from "@/lib/khpos/ops/presence";
@@ -44,7 +45,7 @@ export async function getKhposAlerts(
   // Attendance uses the existing authenticated, school-scoped presence service.
   // A disabled pilot, missing staff identity, or a completed check-in/out
   // produces no attendance reminder. Other operational alerts are unaffected.
-  const [attention, attendanceAlerts, announcementAlerts, reportAlerts, meetingAlerts, assessmentAlerts, learnerAlerts, teacherAlerts] = await Promise.all([
+  const [attention, attendanceAlerts, announcementAlerts, reportAlerts, meetingAlerts, assessmentAlerts, learnerAlerts, teacherAlerts, networkImprovementAlerts] = await Promise.all([
     retryClockSkew(() => getKhposAttention(organisationId, userId, nowMs)),
     retryClockSkew(() =>
     getPresenceWorkspace(organisationId, userId)
@@ -86,6 +87,7 @@ export async function getKhposAlerts(
     getAssessmentAlerts(organisationId, userId, lagosLocalDay(nowMs), nowMs).catch(() => []),
     learnerRegisterAlerts(organisationId, userId, lagosLocalDay(nowMs)).catch(() => []),
     teacherAttendanceAlerts(organisationId, userId, lagosLocalDay(nowMs)).catch(() => []),
+    Promise.resolve().then(() => getNetworkImprovementAlerts(organisationId, userId)).catch(() => []),
   ]);
   const workAlerts: KhposAlert[] = attention.items
     .filter((item) => {
@@ -125,7 +127,7 @@ export async function getKhposAlerts(
         (Date.parse(a.dueAt ?? "") || Number.MAX_SAFE_INTEGER) -
           (Date.parse(b.dueAt ?? "") || Number.MAX_SAFE_INTEGER),
     );
-  return [...teacherAlerts, ...learnerAlerts, ...assessmentAlerts, ...meetingAlerts, ...reportAlerts, ...announcementAlerts, ...attendanceAlerts, ...workAlerts].sort((a, b) =>
+  return [...networkImprovementAlerts, ...teacherAlerts, ...learnerAlerts, ...assessmentAlerts, ...meetingAlerts, ...reportAlerts, ...announcementAlerts, ...attendanceAlerts, ...workAlerts].sort((a, b) =>
     Number(b.urgent) - Number(a.urgent) ||
     (Date.parse(a.dueAt ?? "") || Number.MAX_SAFE_INTEGER) - (Date.parse(b.dueAt ?? "") || Number.MAX_SAFE_INTEGER));
 }
@@ -137,6 +139,7 @@ export function pushEligibleAlerts(
   const tomorrow = nowMs + 24 * 60 * 60 * 1000;
 
   return alerts.filter((alert) => {
+    if (alert.category === "network_improvement") return false; // In-app only until network push approval.
     if (alert.category === "announcement") return alert.urgent;
     if (alert.urgent) return true;
     if (alert.category === "school_report") return alert.level === "action";
