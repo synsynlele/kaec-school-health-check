@@ -8,6 +8,7 @@ import { useActiveNavScroll } from "./useActiveNavScroll";
 
 const routes = [
   { href: "/khpos/hq", label: "HQ overview" },
+  { href: "/khpos/hq/networks", label: "Network Governance" },
   { href: "/khpos/hq/schools", label: "School Pathfinders" },
   { href: "/khpos/hq/reports", label: "Reporting" },
   { href: "/khpos/hq/meetings", label: "Meetings" },
