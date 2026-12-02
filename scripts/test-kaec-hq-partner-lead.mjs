@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {PGlite} from "@electric-sql/pglite";
+const db=new PGlite();
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [vision,network,lead,guide,school,kns,campus,eng,commitment,visit,paused,pausedEng]=[1,2,3,4,10,11,12,20,21,22,23,24].map(id);
+const q=(sql,args=[])=>db.query(sql,args).then(r=>r.rows);
+const email=u=>u+"@test.invalid";
+const snapshot=async(u,e=null)=>(await q("select public.kaec_hq_partner_lead_snapshot($1,$2,$3) as v",[u,email(u),e]))[0].v;
+const govern=(u,p)=>q("select public.kaec_hq_network_action($1,$2,$3::jsonb)",[u,email(u),JSON.stringify(p)]);
+const review=(u,p,e=eng,aal="aal2")=>q("select public.kaec_hq_partner_lead_review($1,$2,$3,$4::jsonb,$5)",[u,email(u),e,JSON.stringify(p),aal]);
+try{
+ await db.exec("create schema auth; create role anon; create role authenticated; create role service_role; create table auth.users(id uuid primary key); create table public.organisations(id uuid primary key,name text not null,status text not null,partner_status text,partner_entitlements text[]); create table public.khpos_ops_campuses(id uuid primary key,organisation_id uuid not null references public.organisations(id),name text not null,status text not null);");
+ for(const file of ["20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261018170000_kaec_hq_pathfinder_sessions.sql","20261202123000_kaec_hq_network_governance.sql","20261202134000_kaec_hq_partner_lead_review.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
+ for(const u of [vision,network,lead,guide])await q("insert into auth.users values($1)",[u]);
+ for(const [u,r] of [[vision,"vision_custodian"],[network,"team_member"],[lead,"team_member"],[guide,"school_pathfinder"]])await q("insert into public.kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,$2,$2,$3,$4)",[u,email(u),r,vision]);
+ await q("insert into public.organisations values($1,'Partner','active','active',array['khpos_core']),($2,'KNS','active','active',array['khpos_core']),($3,'Paused partner','active','active',array['khpos_core'])",[school,kns,paused]);
+ await q("insert into public.khpos_ops_campuses values($1,$2,'Igando','active')",[campus,kns]);
+ await govern(vision,{action:"set_leader",network:"kns",personId:network,reference:"Board-KNS"});
+ await govern(vision,{action:"set_leader",network:"partners",personId:lead,reference:"Board-partner"});
+ await govern(vision,{action:"link_campus",campusId:campus,reference:"Board-Igando"});
+ await q("insert into public.kaec_hq_school_engagements(id,organisation_id,engagement_status,agreement_reference,agreed_scope,contract_verified_at,contract_verified_by,representative_user_id,updated_by) values($1,$2,'active','SIGNED-01','Partner agreed supervision scope with measurable implementation',now(),$3,$4,$3),($5,$6,'paused','SIGNED-02','Partner paused supervision scope with measurable implementation',now(),$3,$4,$3)",[eng,school,vision,guide,pausedEng,paused]);
+ await q("insert into public.kaec_hq_school_commitments(id,engagement_id,title,agreed_expectation,agreement_clause,evidence_expected,priority,status,evidence_reference,progress_note,created_by,updated_by) values($1,$2,'HQLS evidence','Document the HQLS implementation process','Plan 1','Redacted record','critical','evidence_submitted','Evidence-1','Evidence recorded for review',$3,$4)",[commitment,eng,vision,guide]);
+ await q("insert into public.kaec_hq_pathfinder_sessions(id,engagement_id,representative_user_id,mode,title,objective,scheduled_start_at,status,outcome_note,created_by,updated_by) values($1,$2,$3,'virtual','HQLS followup','Review agreed implementation evidence',now(),'completed','Reviewed teacher practice and provided feedback.',$4,$3)",[visit,eng,guide,vision]);
+ await assert.rejects(snapshot(network));
+ await assert.rejects(snapshot(guide));
+ await assert.rejects(snapshot(lead,pausedEng));
+ const view=await snapshot(lead);
+ assert.equal(view.schools.length,1);assert.equal(view.commitments.length,1);assert.equal(view.visits.length,1);
+ const c=view.commitments[0],v=view.visits[0];
+ const p={action:"verify",id:c.id,updatedAt:c.updated_at,note:"Independent review accepted the redacted evidence."};
+ await assert.rejects(review(network,p));await assert.rejects(review(guide,p));await assert.rejects(review(lead,p,pausedEng));await assert.rejects(review(lead,p,eng,"aal1"));
+ await review(lead,p);assert.equal((await q("select status from public.kaec_hq_school_commitments where id=$1",[commitment]))[0].status,"verified");
+ await assert.rejects(review(lead,p));
+ const visitReview={action:"review_visit",id:v.id,updatedAt:v.updated_at,note:"Reviewed the outcome and verified the documented follow-up."};
+ await assert.rejects(review(vision,visitReview)); // Creator cannot independently review own session.
+ await review(lead,visitReview);
+ assert.equal((await q("select reviewed_by from public.kaec_hq_pathfinder_sessions where id=$1",[visit]))[0].reviewed_by,lead);
+ await q("update public.kaec_hq_members set status='suspended' where user_id=$1",[lead]);await assert.rejects(snapshot(lead));
+ const grants=(await q("select has_function_privilege('anon','public.kaec_hq_partner_lead_review(uuid,text,uuid,jsonb,text)','EXECUTE') as anon_call,has_function_privilege('service_role','public.kaec_hq_partner_lead_snapshot(uuid,text,uuid)','EXECUTE') as server_call"))[0];
+ assert.deepEqual(grants,{anon_call:false,server_call:true});
+ console.log("Lead Pathfinder: active partner portfolio isolation, existing commitment and session reviews, MFA, creator independence, revocation and RPC grants passed.");
+}finally{await db.close();}
