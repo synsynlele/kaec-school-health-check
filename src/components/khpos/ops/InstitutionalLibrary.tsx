@@ -156,7 +156,8 @@ function PolicyDocument({
             <SectionList title="Escalation & non-compliance" items={version.escalation} />
             <SectionList title="Records & evidence" items={version.recordsEvidence} />
 
-            {!policy.acknowledgedAt && (
+            {!policy.acknowledgedAt && policy.canAcknowledge === false && <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Available for reading. Your current school role is not assigned to acknowledge this version.</p>}
+            {!policy.acknowledgedAt && policy.canAcknowledge !== false && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
                 <p className="font-black text-amber-950">{policy.acknowledgementRequired ? "Acknowledgement required" : "Policy acknowledgement available"}</p>
                 <p className="mt-2 text-sm leading-6 text-amber-900">
