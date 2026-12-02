@@ -6,6 +6,7 @@ import { NetworkPartnerOversight } from "./NetworkPartnerOversight";
 import { CampusLaunchCentre } from "./CampusLaunchCentre";
 import { NetworkIntelligence } from "./NetworkIntelligence";
 import { CampusReportStandard } from "./CampusReportStandard";
+import { NetworkOperationalIndicators } from "./NetworkOperationalIndicators";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 
@@ -26,6 +27,7 @@ export function NetworkGovernanceDesk(){
  const [network,setNetwork]=useState<"kns"|"partners">("kns"),[leader,setLeader]=useState(""),[reference,setReference]=useState("");
  const [campus,setCampus]=useState(""),[campusRef,setCampusRef]=useState("");
  const [drafts,setDrafts]=useState<Record<string,string>>({});
+ const [view,setView]=useState("overview");
  const request=useCallback(async(payload?:Record<string,unknown>)=>{
   if(!client){setError("Sign-in is unavailable.");return false;}
   try{
@@ -67,8 +69,9 @@ export function NetworkGovernanceDesk(){
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
   {loading&&<LoadingScreen />}
-  {snapshot&&<NetworkIntelligence/>}
-  {snapshot&&<>
+  {snapshot&&<nav aria-label="Network workspace" className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-3">{[{key:"overview",label:"Overview",allowed:true},{key:"appointments",label:"Appointments & portfolios",allowed:true},{key:"supervision",label:"School supervision",allowed:snapshot.knsLead||snapshot.kns.length>0||snapshot.partnerLead},{key:"launch",label:"Campus launch",allowed:snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder"},{key:"standard",label:"Campus standards",allowed:snapshot.knsLead},{key:"operations",label:"Operating indicators",allowed:snapshot.knsLead}].filter(t=>t.allowed).map(t=><button type="button" key={t.key} aria-pressed={view===t.key} className={"min-h-11 rounded-lg border px-3 text-sm font-bold "+(view===t.key?"bg-emerald-800 text-white border-emerald-800":"bg-white text-slate-800 border-slate-300")} onClick={()=>setView(t.key)}>{t.label}</button>)}</nav>}
+  {snapshot&&view==="overview"&&<NetworkIntelligence/>}
+  {snapshot&&view==="appointments"&&<>
    {snapshot.vision&&<section className={panel}><h2 className="text-lg font-bold">Network leadership appointments</h2><p className="mt-1 text-sm text-slate-600">Appoint an existing active Team Member to the scoped network role. This does not grant corporate ownership or private school-record access. Verify MFA before changes.</p>
     <div className="my-3 grid gap-2 sm:grid-cols-2">{snapshot.leads.map(l=><div key={l.network} className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold">{networkName(l.network)}</p><p className="font-bold">{l.leaderName??"Not appointed"}</p></div>)}</div>
     <form className="grid gap-3" onSubmit={e=>{e.preventDefault();void act({action:"set_leader",network,personId:leader,reference},"Network appointment updated.");}}>
@@ -89,9 +92,10 @@ export function NetworkGovernanceDesk(){
    {(snapshot.partnerLead||snapshot.partners.length>0)&&<section className={panel}><h2 className="text-lg font-bold">Independent partner schools</h2><p className="my-2 text-sm text-slate-600">Lead Pathfinder → assigned Pathfinders → partner schools. Active verified agreements are the existing source of truth.</p>{portfolio(snapshot.partners,"partners",snapshot.partnerLead)}</section>}
    <p className="text-xs text-slate-600">Network appointments do not change school accounts, financial permissions, contract terms or safeguarding responsibilities.</p>
   </>}
-  {snapshot&&(snapshot.knsLead||snapshot.kns.length>0)&&<NetworkCampusOversight/>}
-  {snapshot?.partnerLead&&<NetworkPartnerOversight/>}
-  {snapshot&&(snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder")&&<CampusLaunchCentre/>}
-  {snapshot?.knsLead&&<CampusReportStandard/>}
+  {snapshot&&view==="supervision"&&(snapshot.knsLead||snapshot.kns.length>0)&&<NetworkCampusOversight/>}
+  {snapshot?.partnerLead&&view==="supervision"&&<NetworkPartnerOversight/>}
+  {snapshot&&view==="launch"&&(snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder")&&<CampusLaunchCentre/>}
+  {snapshot?.knsLead&&view==="standard"&&<CampusReportStandard/>}
+  {snapshot?.knsLead&&view==="operations"&&<NetworkOperationalIndicators/>}
  </main>;
 }
