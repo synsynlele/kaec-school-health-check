@@ -16,6 +16,17 @@ type Revision = {
   principles: string[]; policy_statements: string[]; roles_responsibilities: string[];
   rules: string[]; exceptions: string[]; escalation: string[]; records_evidence: string[];
 };
+type SchoolRole = { id: string; code: string; title: string };
+type PolicyRole = { policy_id: string; role_id: string; requirement_type: "mandatory" | "reference" };
+const categories = [
+  ["GOV", "Governance and decision-making"], ["FIN", "Finance and fees"],
+  ["OPS", "Operations, safety and facilities"], ["PAR", "Parents and partnerships"],
+  ["SAF", "Safeguarding and welfare"], ["CUL", "Learner conduct and culture"],
+  ["EVT", "Events and programmes"], ["ACD", "Academic and assessment"],
+  ["PEO", "Staff and employment"], ["HPD", "Human potential development"],
+  ["LPI", "Learner progress and intervention"], ["IPA", "Institutional performance"],
+] as const;
+
 type Field = "principles" | "policy_statements" | "roles_responsibilities" | "rules" | "exceptions" | "escalation" | "records_evidence";
 function dateForSchool(yearOffset = 0) {
   const date = new Date();
@@ -46,6 +57,14 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const [userId, setUserId] = useState("");
   const [roleCodes, setRoleCodes] = useState<string[]>([]);
   const [selected, setSelected] = useState("");
+  const [schoolRoles, setSchoolRoles] = useState<SchoolRole[]>([]);
+  const [policyRoles, setPolicyRoles] = useState<PolicyRole[]>([]);
+  const [requiredRoleIds, setRequiredRoleIds] = useState<string[]>([]);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newOwner, setNewOwner] = useState("School Guardian");
+  const [newCategory, setNewCategory] = useState("GOV");
+  const [newPriority, setNewPriority] = useState("C1");
   const [purpose, setPurpose] = useState("");
   const [scope, setScope] = useState("");
   const [effectiveDate, setEffectiveDate] = useState("");
@@ -102,6 +121,15 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         ),
     [policies, versions, userId],
   );
+  const canConfigure = roleCodes.some((code) => ["SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN"].includes(code));
+  const isCustom = Boolean(policy?.code.includes("-CUSTOM-"));
+  const history = versions.filter((item) => item.policy_id === selected);
+  const roleConfigurationSaved = policyRoles.some((item) => item.policy_id === selected);
+  const canConfigureCurrent = isCustom && canConfigure && !history.length && policy?.status === "registered";
+  const canDraftCurrent = !isCustom || roleConfigurationSaved;
+  useEffect(() => {
+    setRequiredRoleIds(policyRoles.filter((item) => item.policy_id === selected && item.requirement_type === "mandatory").map((item) => item.role_id));
+  }, [selected, policyRoles]);
   const canReviewCurrent = Boolean(current && policy && canReviewSchoolControl({
     critical: policy.priority === "C0",
     status: current.status,
@@ -128,6 +156,8 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       if (alive) {
         if (response.ok) {
           setVersions(body.versions ?? []);
+          setSchoolRoles(body.roleOptions ?? []);
+          setPolicyRoles(body.customPolicyRoles ?? []);
           setBaselines(body.baselines ?? {});
           setRoleCodes(body.library?.operatingRoleCodes ?? []);
           setUserId(data.session.user.id);
@@ -164,6 +194,38 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     });
   }
 
+  async function configure(action: "register" | "configure_roles") {
+    if (!supabase || busy || !canConfigure) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new Error("Your session ended. Sign in again.");
+      const input = action === "register"
+        ? { name: newName, ownerLabel: newOwner, category: newCategory, priority: newPriority }
+        : { requiredRoleIds };
+      const response = await fetch(`/api/khpos/ops/library/${organisationId}/governance`, {
+        method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action, policyId: selected, input }),
+      });
+      const body = await response.json();
+      if (!response.ok || !body.ok) throw new Error(body.error ?? "Policy configuration failed.");
+      setVersions(body.versions ?? []);
+      setBaselines(body.baselines ?? {});
+      setSchoolRoles(body.roleOptions ?? []);
+      setPolicyRoles(body.customPolicyRoles ?? []);
+      setRoleCodes(body.library?.operatingRoleCodes ?? roleCodes);
+      if (body.library) onPublished(body.library);
+      if (action === "register") {
+        choose(body.registeredPolicyId, body.versions ?? [], body.baselines ?? {});
+        setNewName(""); setRegisterOpen(false);
+        setMessage("Policy registered. Select acknowledgement roles before creating its first draft.");
+      } else {
+        setMessage("Role requirements saved. The policy is still unpublished; draft and submit it for approval.");
+      }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Policy configuration failed."); }
+    finally { setBusy(false); }
+  }
+
   async function act(action: "save" | "submit" | "return" | "approve") {
     if (!supabase || !policy || busy) return;
     setBusy(true); setError(""); setMessage("");
@@ -181,6 +243,8 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "Policy action failed.");
       setVersions(body.versions ?? []);
+      setSchoolRoles(body.roleOptions ?? []);
+      setPolicyRoles(body.customPolicyRoles ?? []);
       setBaselines(body.baselines ?? baselines);
       setRoleCodes(body.library?.operatingRoleCodes ?? roleCodes);
       setBaselineLoaded(false);
@@ -197,6 +261,19 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     <h3 className="text-xl font-black">Policy drafting and approval</h3>
     <p className="mt-2 text-sm text-slate-600">Edit your own saved draft here, or start a new version of an approved policy. Published policy text is preserved until a different authorised leader approves the revision.</p>
     <p className="mt-2 text-sm text-slate-600">School leaders draft and a different authorised leader reviews. If the School Custodian authors a critical C0 policy, the School Guardian becomes the independent co-approver; if another leader authors it, the School Custodian approves. Approval happens here in the School library.</p>
+    {canConfigure && <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50 p-4">
+      <button type="button" onClick={() => setRegisterOpen((value) => !value)} aria-expanded={registerOpen} className="min-h-11 rounded-xl bg-brand-700 px-4 py-2 text-sm font-bold text-white">
+        {registerOpen ? "Close new policy form" : "+ Create a school policy"}
+      </button>
+      {registerOpen && <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-bold sm:col-span-2">Policy title<input maxLength={160} value={newName} onChange={(e) => setNewName(e.target.value)} className="mt-1 w-full rounded-xl border bg-white p-3" placeholder="e.g. Mobile phone policy" /></label>
+        <label className="text-sm font-bold">Category<select value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="mt-1 w-full rounded-xl border bg-white p-3">{categories.map(([key, title]) => <option value={key} key={key}>{title}</option>)}</select></label>
+        <label className="text-sm font-bold">Priority<select value={newPriority} onChange={(e) => setNewPriority(e.target.value)} className="mt-1 w-full rounded-xl border bg-white p-3"><option value="C0">Critical</option><option value="C1">Important</option><option value="C2">Supporting</option></select></label>
+        <label className="text-sm font-bold sm:col-span-2">Responsible role<input maxLength={100} value={newOwner} onChange={(e) => setNewOwner(e.target.value)} className="mt-1 w-full rounded-xl border bg-white p-3" /></label>
+        <p className="text-sm text-slate-600 sm:col-span-2">Registration creates a record only. You can then draft the policy or adapt a KAEC category template; independent approval is required before publication.</p>
+        <button type="button" disabled={busy || newName.trim().length < 3 || newOwner.trim().length < 3} onClick={() => void configure("register")} className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">Register policy</button>
+      </div>}
+    </div>}
     <label className="mt-5 block text-sm font-bold">Policy to work on
       <select className="mt-2 w-full rounded-xl border p-3" value={selected} onChange={(event) => choose(event.target.value)}>
         <option value="">Select a registered policy</option>
@@ -209,6 +286,24 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     </label>
     {policy && <div className="mt-5 space-y-4">
       <p className="text-sm font-semibold">{current ? `Revision v${current.version}: ${current.status.replaceAll("_", " ")}` : policy.activeVersion ? "Approved policy: create a new revision without overwriting the published version" : "Start a new school draft"}</p>
+      {isCustom && !history.length && <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <h4 className="font-bold">Staff acknowledgement</h4>
+        <p className="mt-1 text-sm text-slate-600">Published school policies are readable by school staff. Choose which current roles must acknowledge this policy; other current roles may acknowledge it voluntarily.</p>
+        {canConfigureCurrent ? <>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {schoolRoles.map((role) => <label key={role.id} className="flex min-h-11 items-center gap-2 rounded-xl border bg-white p-2 text-sm">
+              <input type="checkbox" checked={requiredRoleIds.includes(role.id)} onChange={(event) => setRequiredRoleIds((ids) => event.target.checked ? [...new Set([...ids, role.id])] : ids.filter((id) => id !== role.id))} />
+              <span>{role.title}</span>
+            </label>)}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => setRequiredRoleIds(schoolRoles.map((role) => role.id))} className="min-h-11 rounded-xl border bg-white px-3 text-sm font-bold">Select all</button>
+            <button type="button" disabled={busy} onClick={() => setRequiredRoleIds([])} className="min-h-11 rounded-xl border bg-white px-3 text-sm font-bold">Clear selection</button>
+            <button type="button" disabled={busy || !schoolRoles.length} onClick={() => void configure("configure_roles")} className="min-h-11 rounded-xl bg-brand-700 px-3 text-sm font-bold text-white disabled:opacity-50">Save role requirements</button>
+          </div>
+        </> : <p className="mt-2 text-sm font-semibold">{roleConfigurationSaved ? "Requirements configured." : "Ask your School Custodian or School Guardian to configure requirements."}</p>}
+        {!roleConfigurationSaved && <p className="mt-2 text-sm font-semibold text-amber-800">Save the role requirements before creating a draft, even if acknowledgement is optional for everyone.</p>}
+      </section>}
       {!current && !policy.activeVersion && baselines[selected] && !baselineLoaded && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-slate-600">Write your own policy below, or start with the KAEC template.</span>
@@ -245,7 +340,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         </div>
       )}
       {current?.review_note && <p className="rounded-xl bg-amber-50 p-3 text-sm">Review note: {current.review_note}</p>}
-      {(!current || (current.status === "draft" && current.author_id === userId)) && <div className="space-y-4">
+      {canDraftCurrent && (!current || (current.status === "draft" && current.author_id === userId)) && <div className="space-y-4">
         <label className="block text-sm font-bold">Purpose<textarea className="mt-1 w-full rounded-xl border p-3" rows={3} value={purpose} onChange={(e) => setPurpose(e.target.value)} /></label>
         <label className="block text-sm font-bold">Where this applies<textarea className="mt-1 w-full rounded-xl border p-3" rows={3} value={scope} onChange={(e) => setScope(e.target.value)} /></label>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -267,6 +362,18 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         <button type="button" disabled={busy || !note.trim()} onClick={() => void act("return")} className="rounded-full border px-5 py-3 text-sm font-bold disabled:opacity-50">Return with reason</button>
         <button type="button" disabled={busy} onClick={() => void act("approve")} className="ml-2 rounded-full bg-brand-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
       </div>}
+      {history.length > 0 && <details className="rounded-2xl border border-slate-200 p-4">
+        <summary className="cursor-pointer font-bold">Revision history ({history.length})</summary>
+        <div className="mt-3 space-y-2">
+          {history.map((item) => <details key={item.id} className="rounded-xl border p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">Version {item.version} · {item.status.replaceAll("_", " ")} · review {item.review_date ?? "not set"}</summary>
+            <div className="mt-3 space-y-2 break-words"><p><b>Purpose:</b> {item.purpose}</p><p><b>Scope:</b> {item.scope}</p>
+              {fields.map(({key, label}) => <div key={key}><b>{label}</b><ul className="list-disc pl-5">{item[key].map((line, index) => <li key={index}>{line}</li>)}</ul></div>)}
+              {item.review_note && <p><b>Review note:</b> {item.review_note}</p>}
+            </div>
+          </details>)}
+        </div>
+      </details>}
     </div>}
     {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="mt-4 text-sm text-emerald-800">{message}</p>}
