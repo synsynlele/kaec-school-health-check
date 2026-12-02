@@ -1,4 +1,32 @@
 -- Network operating indicators. Exact campus scoping; aggregate only, no individual names or report answers.
+-- The learner register intentionally denies raw access even to service_role.
+-- A narrow server-only aggregate preserves that boundary and rechecks current HQ scope.
+create function khpos_private.kns_learner_register_counts(p_actor uuid,p_email text,p_portfolio uuid)
+returns jsonb language plpgsql stable security definer set search_path='' as $
+declare a record; d date:=(now() at time zone 'Africa/Lagos')::date; result jsonb;
+begin
+ select * into a from public.kaec_hq_kns_access(p_actor,p_email,null) x where x.portfolio_id=p_portfolio and x.network_lead;
+ if not found then raise exception 'KNS network leadership required.' using errcode='42501'; end if;
+ select jsonb_build_object('activeRoster',count(*),
+ 'morningPresent',count(*) filter(where m.mark='present'),
+ 'morningLate',count(*) filter(where m.mark='late'),
+ 'morningAbsent',count(*) filter(where m.mark='absent'),
+ 'morningUnmarked',count(*) filter(where m.mark is null),
+ 'closingPresent',count(*) filter(where c.mark='present'),
+ 'closingUnaccounted',count(*) filter(where c.mark='unaccounted'),
+ 'earlyDepartures',count(*) filter(where r.mark='left_early'))
+ into result
+ from public.khpos_ops_learner_anchors l
+ left join lateral (select e.mark from public.khpos_learner_attendance_events e where e.organisation_id=a.organisation_id and e.campus_id=a.campus_id and e.learner_id=l.id and e.school_day=d and e.phase='morning' order by e.id desc limit 1) m on true
+ left join lateral (select e.mark from public.khpos_learner_attendance_events e where e.organisation_id=a.organisation_id and e.campus_id=a.campus_id and e.learner_id=l.id and e.school_day=d and e.phase='closing' order by e.id desc limit 1) c on true
+ left join lateral (select e.mark from public.khpos_learner_attendance_events e where e.organisation_id=a.organisation_id and e.campus_id=a.campus_id and e.learner_id=l.id and e.school_day=d and e.phase='release' order by e.id desc limit 1) r on true
+ where l.organisation_id=a.organisation_id and l.campus_id=a.campus_id and l.status='active';
+ return result;
+end;
+$;
+revoke all on function khpos_private.kns_learner_register_counts(uuid,text,uuid) from public,anon,authenticated;
+grant execute on function khpos_private.kns_learner_register_counts(uuid,text,uuid) to service_role;
+
 create function public.kaec_hq_operational_indicators(p_actor uuid,p_email text)
 returns jsonb language plpgsql stable set search_path=public,pg_temp as $$
 declare d date:=(now() at time zone 'Africa/Lagos')::date; v_campuses jsonb;
@@ -7,6 +35,7 @@ begin
    raise exception 'KNS network leadership required.' using errcode='42501';
  end if;
  select coalesce(jsonb_agg(jsonb_build_object('portfolioId',a.portfolio_id,'schoolId',a.organisation_id,'school',a.school_name,'campus',a.campus_name,
+ 'learnerRegister',khpos_private.kns_learner_register_counts(p_actor,p_email,a.portfolio_id),
  'staff',jsonb_build_object('checkedInToday',s.in_today,'checkedOutToday',s.out_today,'presenceRecords7d',s.seven_days),
  'lessons',jsonb_build_object('recorded',l.recorded,'completed',l.completed,'partial',l.partial,'notHeld',l.not_held,'other',l.other),
  'targets',jsonb_build_object('due',t.due,'verifiedDelivered',t.verified_delivered,'recovery',t.recovery),
