@@ -41,7 +41,7 @@ export function PolicyMaintenance({organisationId,policy,canArchive,onArchived}:
   </div>}
   {canArchive&&custom&&<details className="rounded-xl border border-amber-200 p-3"><summary className="cursor-pointer text-sm font-bold text-amber-900">Archive independent custom policy</summary>
    <p className="mt-2 text-sm text-slate-600">Protected standards, critical controls, linked policies and policies with open revisions cannot be archived here.</p>
-   <textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} placeholder="Reason for withdrawal" className="mt-2 w-full rounded-xl border p-3 text-sm" rows={3}/>
+   <label className="mt-2 block text-sm font-bold">Reason for withdrawal<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} className="mt-2 w-full rounded-xl border p-3 text-sm" rows={3}/></label>
    <button type="button" disabled={busy||reason.trim().length<10} onClick={()=>void retire()} className="min-h-11 rounded-xl bg-slate-950 px-4 text-sm font-bold text-white disabled:opacity-50">Archive policy</button>
   </details>}
   {message&&<p role="status" className="text-sm font-semibold">{message}</p>}
