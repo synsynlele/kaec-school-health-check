@@ -4,9 +4,9 @@ import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 import type {KhposOpsPolicy} from "@/lib/khpos/ops/library";
 
 type Mode="hidden"|"read"|"acknowledge";
-type Publication={versionId:string;parents:Mode;learners:Mode;parentAcknowledged:number;learnerAcknowledged:number;changedAt:string};
+export type Publication={versionId:string;parents:Mode;learners:Mode;parentAcknowledged:number;learnerAcknowledged:number;changedAt:string};
 const options=[["hidden","Not shared"],["read","Read only"],["acknowledge","Read and acknowledge"]] as const;
-export function FamilyPolicyPublication({organisationId,policy}:{organisationId:string;policy:KhposOpsPolicy}){
+export function FamilyPolicyPublication({organisationId,policy,onSaved}:{organisationId:string;policy:KhposOpsPolicy;onSaved?:(publications:Publication[])=>void}){
  const version=policy.activeVersion;
  const [saved,setSaved]=useState<Publication|null>(null);
  const [parents,setParents]=useState<Mode>("hidden");
@@ -43,6 +43,7 @@ export function FamilyPolicyPublication({organisationId,policy}:{organisationId:
    const data=await response.json();
    if(!response.ok)throw new Error(data?.error??"Publication could not be saved.");
    setSaved(data.publications.find((item:Publication)=>item.versionId===versionId)??null);
+   onSaved?.(data.publications);
    setConfirmed(false);setMessage("Family publication settings saved.");
   }catch(e){setMessage(e instanceof Error?e.message:"Publication could not be saved.");}finally{setBusy(false);}
  }
