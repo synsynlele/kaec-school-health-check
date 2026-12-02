@@ -67,7 +67,7 @@ language sql stable set search_path=public,pg_temp as $$
 $$;
 
 create function public.kaec_hq_kns_supervision_snapshot(p_actor uuid,p_email text,p_org uuid,p_portfolio uuid,p_filter text default 'all',p_page int default 1,p_size int default 20)
-returns jsonb language plpgsql stable set search_path=public,pg_temp as $
+returns jsonb language plpgsql stable set search_path=public,pg_temp as $page$
 declare v_selected uuid; v_total bigint; v_page int; v_size int;
 begin
  select a.portfolio_id into v_selected from public.kaec_hq_kns_access(p_actor,p_email,p_org) a
@@ -89,7 +89,7 @@ begin
  'overdue',(select count(*) from public.kaec_hq_kns_supervision where portfolio_id=v_selected and status in ('open','returned') and due_on<current_date)),
  'capped',false);
 end;
-$;
+$page$;
 
 create function public.kaec_hq_kns_supervision_action(p_actor uuid,p_email text,p_org uuid,p_input jsonb,p_aal text)
 returns void language plpgsql set search_path=public,pg_temp as $$
