@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getKaecPolicyBaseline, getKaecProcessBaseline } from "@/lib/khpos/ops/baselines";
 
@@ -36,6 +37,7 @@ export interface KhposOpsPolicy {
   status: KhposOpsControlStatus;
   requiredForMyRole: boolean;
   acknowledgementRequired: boolean;
+  canAcknowledge?: boolean;
   acknowledgedAt: string | null;
   activeVersion: KhposOpsPolicyVersion | null;
 }
@@ -438,8 +440,30 @@ export async function getKhposOpsLibrary(
     });
   }
 
+  // Custom policies are readable by school staff, but acknowledgement is restricted
+  // to mapped active roles (or the existing authorised executive membership roles).
+  const customPolicyIds = library.policies.filter((policy) => policy.code.includes("-CUSTOM-")).map((policy) => policy.id);
+  const actorRoleIds = [...new Set((actorAssignmentsResult.data ?? []).map((item) => item.role_id))];
+  const executiveMembership = ["executive", "transformation_lead"].includes(library.membershipRole);
+  const acknowledgeableCustom = new Set<string>();
+  if (customPolicyIds.length && actorRoleIds.length && !executiveMembership) {
+    const { data: actorRoles, error: actorRoleError } = await admin().from("khpos_ops_roles")
+      .select("id").eq("organisation_id", organisationId).eq("status", "active").in("id", actorRoleIds);
+    if (actorRoleError) throw new KhposOpsLibraryError("Policy access could not be verified.", 500);
+    const activeIds = (actorRoles ?? []).map((role) => role.id);
+    if (activeIds.length) {
+      const { data: mappings, error: mappingError } = await admin().from("khpos_ops_policy_roles")
+        .select("policy_id").in("policy_id", customPolicyIds).in("role_id", activeIds);
+      if (mappingError) throw new KhposOpsLibraryError("Policy access could not be verified.", 500);
+      for (const mapping of mappings ?? []) acknowledgeableCustom.add(mapping.policy_id);
+    }
+  }
+
   return {
     ...library,
+    policies: library.policies.map((policy) => policy.code.includes("-CUSTOM-")
+      ? { ...policy, canAcknowledge: executiveMembership || acknowledgeableCustom.has(policy.id) || policy.requiredForMyRole }
+      : policy),
     tools: library.tools.map((tool) => ({
       ...tool,
       schemaDefinition: schemaById.get(tool.id) ?? {},
@@ -530,6 +554,88 @@ async function withAuthorRoleCodes<T extends { author_id: string | null }>(
   }));
 }
 
+const CUSTOM_POLICY_CATEGORIES = {
+  GOV: "governance_decision",
+  FIN: "finance_commercial_control",
+  OPS: "campus_daily_operations",
+  PAR: "parent_experience_partnership",
+  SAF: "safeguarding_welfare_emergency",
+  CUL: "student_culture_leadership",
+  EVT: "events_special_programmes",
+  ACD: "academic_execution",
+  PEO: "people_staff",
+  HPD: "human_potential_development",
+  LPI: "learner_progress_intervention",
+  IPA: "institutional_performance_accountability",
+} as const;
+
+export async function registerCustomPolicy(
+  organisationId: string, userId: string, input: Record<string, unknown>,
+) {
+  const library = await getKhposOpsLibrary(organisationId, userId);
+  if (!library.operatingRoleCodes.some((code) => ["SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN"].includes(code))) {
+    throw new KhposOpsLibraryError("Only the School Custodian or School Guardian can register a new school policy.", 403);
+  }
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  const ownerLabel = typeof input.ownerLabel === "string" ? input.ownerLabel.trim() : "";
+  const category = typeof input.category === "string" ? input.category : "";
+  const priority = input.priority;
+  if (name.length < 3 || name.length > 160 || ownerLabel.length < 3 || ownerLabel.length > 100 ||
+      !Object.hasOwn(CUSTOM_POLICY_CATEGORIES, category) ||
+      (priority !== "C0" && priority !== "C1" && priority !== "C2")) {
+    throw new KhposOpsLibraryError("Enter a valid policy title, responsible role, category and priority.");
+  }
+  if (library.policies.some((policy) => policy.name.trim().toLowerCase() === name.toLowerCase())) {
+    throw new KhposOpsLibraryError("A policy with this title already exists. Open it to create a revision.", 409);
+  }
+  // Registration is not adoption: no version, approval or publication is created here.
+  const { data, error } = await admin().from("khpos_ops_policies").insert({
+    organisation_id: organisationId, code: category + "-CUSTOM-" + randomUUID(),
+    name, owner_label: ownerLabel,
+    operating_system: CUSTOM_POLICY_CATEGORIES[category as keyof typeof CUSTOM_POLICY_CATEGORIES],
+    priority, status: "registered", created_by: userId,
+  }).select("id").single();
+  if (error || !data) throw new KhposOpsLibraryError("The new policy could not be registered.", 500);
+  return { ...(await getPolicyGovernance(organisationId, userId)), registeredPolicyId: data.id as string };
+}
+
+// Use only roles verified in this school; existing system policies keep their established mappings.
+export async function configureCustomPolicyRoles(
+  organisationId: string, userId: string, policyId: string, input: Record<string, unknown>,
+) {
+  const library = await getKhposOpsLibrary(organisationId, userId);
+  if (!library.operatingRoleCodes.some((code) => ["SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN"].includes(code))) {
+    throw new KhposOpsLibraryError("Only the School Custodian or School Guardian can configure policy requirements.", 403);
+  }
+  const policy = library.policies.find((item) => item.id === policyId);
+  if (!policy || !policy.code.includes("-CUSTOM-") || policy.status !== "registered" || policy.activeVersion) {
+    throw new KhposOpsLibraryError("Configure acknowledgement roles on a new, unpublished custom policy only.", 400);
+  }
+  const { count, error: versionError } = await admin().from("khpos_ops_policy_versions")
+    .select("id", { count: "exact", head: true }).eq("policy_id", policy.id);
+  if (versionError) throw new KhposOpsLibraryError("Policy revision status could not be verified.", 500);
+  if (count) throw new KhposOpsLibraryError("Acknowledgement roles must be selected before starting the first draft.", 409);
+  const required = input.requiredRoleIds;
+  if (!Array.isArray(required) || required.some((value) => typeof value !== "string") || required.length > 500) {
+    throw new KhposOpsLibraryError("Select valid school roles.");
+  }
+  const { data: roles, error: roleError } = await admin().from("khpos_ops_roles")
+    .select("id,code,title").eq("organisation_id", organisationId).eq("status", "active");
+  if (roleError || !roles?.length) throw new KhposOpsLibraryError("School roles could not be loaded.", 500);
+  const selected = new Set(required as string[]);
+  if ([...selected].some((id) => !roles.some((role) => role.id === id))) {
+    throw new KhposOpsLibraryError("Select active roles from this school only.");
+  }
+  // Reference mappings permit optional acknowledgement; mandatory mappings count towards compliance.
+  const { error } = await admin().from("khpos_ops_policy_roles").upsert(
+    roles.map((role) => ({ policy_id: policy.id, role_id: role.id,
+      requirement_type: selected.has(role.id) ? "mandatory" : "reference" })),
+    { onConflict: "policy_id,role_id" },
+  );
+  if (error) throw new KhposOpsLibraryError("Policy role requirements could not be saved.", 500);
+  return getPolicyGovernance(organisationId, userId);
+}
+
 export async function getPolicyGovernance(organisationId: string, userId: string) {
   const library = await getKhposOpsLibrary(organisationId, userId);
   if (!library.operatingRoleCodes.some((code) => POLICY_EDITORS.includes(code))) {
@@ -541,9 +647,18 @@ export async function getPolicyGovernance(organisationId: string, userId: string
     .order("version", { ascending: false });
   if (error) throw new KhposOpsLibraryError(error.message, 500);
   const versions = await withAuthorRoleCodes(organisationId, data ?? []);
+  const customIds = library.policies.filter((policy) => policy.code.includes("-CUSTOM-")).map((policy) => policy.id);
+  const canConfigure = library.operatingRoleCodes.some((code) => ["SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN"].includes(code));
+  const [roleResult, mappingResult] = await Promise.all([
+    canConfigure ? admin().from("khpos_ops_roles").select("id,code,title").eq("organisation_id", organisationId).eq("status", "active").order("title") : Promise.resolve({ data: [], error: null }),
+    customIds.length ? admin().from("khpos_ops_policy_roles").select("policy_id,role_id,requirement_type").in("policy_id", customIds) : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (roleResult.error || mappingResult.error) throw new KhposOpsLibraryError("Policy role requirements could not be loaded.", 500);
   return {
     library,
     versions,
+    roleOptions: roleResult.data ?? [],
+    customPolicyRoles: mappingResult.data ?? [],
     baselines: Object.fromEntries(
       library.policies.map((policy) => [policy.id, getKaecPolicyBaseline(policy)]),
     ),
@@ -554,6 +669,20 @@ export async function governPolicy(
   organisationId: string, userId: string, policyId: string,
   action: "save" | "submit" | "return" | "approve", input: Record<string, unknown>,
 ) {
+  if (action === "save") {
+    const library = await getKhposOpsLibrary(organisationId, userId);
+    if (!library.operatingRoleCodes.some((code) => POLICY_EDITORS.includes(code))) {
+      throw new KhposOpsLibraryError("An active school leadership assignment is required.", 403);
+    }
+    const policy = library.policies.find((item) => item.id === policyId);
+    if (!policy) throw new KhposOpsLibraryError("Policy not found in this school.", 404);
+    if (policy.code.includes("-CUSTOM-")) {
+      const { count, error: mappingError } = await admin().from("khpos_ops_policy_roles")
+        .select("id", { count: "exact", head: true }).eq("policy_id", policyId);
+      if (mappingError) throw new KhposOpsLibraryError("Policy requirements could not be verified.", 500);
+      if (!count) throw new KhposOpsLibraryError("The School Custodian or School Guardian must configure acknowledgement roles before the first draft.", 409);
+    }
+  }
   const { error } = await admin().rpc("khpos_ops_govern_policy_server", {
     p_actor_user_id: userId, p_organisation_id: organisationId,
     p_policy_id: policyId, p_action: action, p_input: input,

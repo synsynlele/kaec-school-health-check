@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { PolicyGovernance } from "@/components/khpos/ops/PolicyGovernance";
+import { PolicyArchives } from "@/components/khpos/ops/PolicyMaintenance";
 import { ProcessGovernance } from "@/components/khpos/ops/ProcessGovernance";
 import { ToolUsageGuide } from "@/components/khpos/ops/ToolUsageGuide";
 import { ProcessDocument } from "@/components/khpos/ops/ProcessDocument";
@@ -60,11 +61,13 @@ function SectionList({
 }
 
 function PolicyDocument({
+  organisationId,
   policy,
   busyVersionId,
   onAcknowledge,
   initiallyOpen,
 }: {
+  organisationId: string;
   policy: KhposOpsPolicy;
   busyVersionId: string | null;
   onAcknowledge: (policy: KhposOpsPolicy) => void;
@@ -72,6 +75,20 @@ function PolicyDocument({
 }) {
   const [expanded, setExpanded] = useState(initiallyOpen);
   const version = policy.activeVersion;
+  const [downloading,setDownloading]=useState(false);
+  const [downloadError,setDownloadError]=useState("");
+  async function downloadPolicy(){
+    if(!version||downloading)return;
+    setDownloading(true);setDownloadError("");
+    try{
+      const token=(await createBrowserSupabaseClient()?.auth.getSession())?.data.session?.access_token;
+      if(!token)throw new Error("Sign in again.");
+      const response=await fetch(`/api/khpos/ops/policy-pdf/${organisationId}?policy=${encodeURIComponent(policy.id)}&version=${encodeURIComponent(version.id)}`,{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+      if(!response.ok)throw new Error("This approved policy could not be downloaded.");
+      const url=URL.createObjectURL(await response.blob()),anchor=document.createElement("a");
+      anchor.href=url;anchor.download=policy.code+"-v"+version.version+".pdf";document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch(e){setDownloadError(e instanceof Error?e.message:"Download unavailable.");}finally{setDownloading(false);}
+  }
 
   return (
     <details open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)} className="group rounded-[28px] border border-slate-200 bg-white shadow-sm open:shadow-md">
@@ -148,6 +165,8 @@ function PolicyDocument({
               </section>
             </div>
 
+            <button type="button" disabled={downloading} onClick={()=>void downloadPolicy()} className="min-h-11 rounded-xl border border-brand-300 bg-brand-50 px-4 py-2 text-sm font-bold text-brand-900 disabled:opacity-50">{downloading?"Preparing PDF…":"Download approved policy (PDF)"}</button>
+            {downloadError&&<p role="alert" className="text-sm text-red-800">{downloadError}</p>}
             <SectionList title="Principles" items={version.principles} />
             <SectionList title="Policy statements" items={version.policyStatements} />
             <SectionList title="Roles & responsibilities" items={version.rolesResponsibilities} />
@@ -156,7 +175,8 @@ function PolicyDocument({
             <SectionList title="Escalation & non-compliance" items={version.escalation} />
             <SectionList title="Records & evidence" items={version.recordsEvidence} />
 
-            {!policy.acknowledgedAt && (
+            {!policy.acknowledgedAt && policy.canAcknowledge === false && <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Available for reading. Your current school role is not assigned to acknowledge this version.</p>}
+            {!policy.acknowledgedAt && policy.canAcknowledge !== false && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
                 <p className="font-black text-amber-950">{policy.acknowledgementRequired ? "Acknowledgement required" : "Policy acknowledgement available"}</p>
                 <p className="mt-2 text-sm leading-6 text-amber-900">
@@ -206,6 +226,10 @@ export function InstitutionalLibrary({
   const [focusedProcessId, setFocusedProcessId] = useState(initialProcessId);
   const [sortOrder, setSortOrder] = useState<"default" | "name_asc" | "name_desc">("default");
   const [requiredOnly, setRequiredOnly] = useState(false);
+  const [policyStatus, setPolicyStatus] = useState<"all" | "published" | "unpublished" | "review_due" | "unacknowledged">("all");
+  const [category, setCategory] = useState("");
+  const [policyPageSize, setPolicyPageSize] = useState(20);
+  const [policyPage, setPolicyPage] = useState(1);
   const [criticalOnly, setCriticalOnly] = useState(initialCriticalOnly);
   const [busyVersionId, setBusyVersionId] = useState<string | null>(null);
   const [error, setError] = useState(
@@ -327,9 +351,17 @@ export function InstitutionalLibrary({
 
   const canEditDocuments = library.operatingRoleCodes.some((code) => ["SCHOOL_CUSTODIAN", "VISION_CUSTODIAN", "SCHOOL_GUARDIAN", "ACADEMIC_INSPECTOR", "SKILL_INSPECTOR", "SECTIONAL_PROMOTER"].includes(code));
   const needle = query.trim().toLowerCase();
+  const date = new Date();
+  const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+  const reviewDue = (item: KhposOpsPolicy) => Boolean(item.activeVersion?.reviewDate && item.activeVersion.reviewDate <= today);
+  const categoryOptions = [...new Set(library.policies.map((item) => item.operatingSystem))].sort((a,b) => readable(a).localeCompare(readable(b)));
   const policies = library.policies.filter(
     (item) =>
       (!requiredOnly || item.requiredForMyRole) &&
+      (!category || item.operatingSystem === category) &&
+      (policyStatus === "all" || (policyStatus === "published" && Boolean(item.activeVersion)) ||
+        (policyStatus === "unpublished" && !item.activeVersion) || (policyStatus === "review_due" && reviewDue(item)) ||
+        (policyStatus === "unacknowledged" && Boolean(item.activeVersion) && item.acknowledgementRequired && !item.acknowledgedAt)) &&
       (!criticalOnly || (item.priority === "C0" && !item.activeVersion)) &&
       (!needle ||
         `${item.code} ${item.name} ${item.operatingSystem} ${item.ownerLabel}`
@@ -358,6 +390,10 @@ export function InstitutionalLibrary({
     processes.sort((a, b) => direction * a.title.localeCompare(b.title));
     tools.sort((a, b) => direction * a.name.localeCompare(b.name));
   }
+
+  const policyPageCount = Math.max(1, Math.ceil(policies.length / policyPageSize));
+  const visiblePage = Math.min(policyPage, policyPageCount);
+  const visiblePolicies = policies.slice((visiblePage - 1) * policyPageSize, visiblePage * policyPageSize);
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
@@ -464,7 +500,7 @@ export function InstitutionalLibrary({
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input
                 value={query}
-                onChange={(event) => { setQuery(event.target.value); setFocusedProcessId(""); }}
+                onChange={(event) => { setQuery(event.target.value); setFocusedProcessId(""); setPolicyPage(1); }}
                 placeholder="Search code, title, system or owner"
                 className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm outline-none focus:border-brand-400 focus:ring-4 focus:ring-brand-100"
               />
@@ -485,18 +521,44 @@ export function InstitutionalLibrary({
           <section className="space-y-4">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.18em] text-brand-700">Policy Register</p>
-              <h2 className="mt-2 text-2xl font-black">What your school requires</h2>
+              <h2 className="mt-2 text-2xl font-black">Policy Centre</h2>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
                 Only an approved active version is authoritative. Open an active policy, read it and select “Acknowledge policy” at the bottom. Teachers can acknowledge published policies while an additional position is pending. Unpublished policies must first be approved by school leadership.
               </p>
             </div>
 
             {library.operatingRoleCodes.some((code) => ["VISION_CUSTODIAN", "SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN", "ACADEMIC_INSPECTOR", "SKILL_INSPECTOR", "SECTIONAL_PROMOTER"].includes(code)) && (
-              <PolicyGovernance organisationId={organisationId} policies={policies} onPublished={setLibrary} initialEditId={initialEditId} />
+              <PolicyGovernance organisationId={organisationId} policies={library.policies} onPublished={setLibrary} initialEditId={initialEditId} />
             )}
+            {library.operatingRoleCodes.some(code => ["SCHOOL_CUSTODIAN","SCHOOL_GUARDIAN"].includes(code)) && <PolicyArchives organisationId={organisationId} />}
 
-            {policies.map((policy) => (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="text-sm font-bold">Policy status
+                  <select value={policyStatus} onChange={(e) => {setPolicyStatus(e.target.value as typeof policyStatus); setPolicyPage(1);}} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                    <option value="all">All policies</option><option value="published">Published</option><option value="unpublished">Not yet published</option><option value="review_due">Review due ({library.policies.filter(reviewDue).length})</option><option value="unacknowledged">My required acknowledgements</option>
+                  </select>
+                </label>
+                <label className="text-sm font-bold">Category
+                  <select value={category} onChange={(e) => {setCategory(e.target.value); setPolicyPage(1);}} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                    <option value="">All categories</option>{categoryOptions.map((item) => <option value={item} key={item}>{readable(item)}</option>)}
+                  </select>
+                </label>
+                <label className="text-sm font-bold">Show per page
+                  <select value={policyPageSize} onChange={(e) => {setPolicyPageSize(Number(e.target.value)); setPolicyPage(1);}} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                    {[20,50,100].map((size) => <option value={size} key={size}>{size}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
+                <span>{policies.length} matching policies · {library.summary.activePolicyDocuments} published in school</span>
+                <button type="button" onClick={() => { setQuery(""); setRequiredOnly(false); setCriticalOnly(false); setCategory(""); setPolicyStatus("all"); setPolicyPage(1); }} className="min-h-11 rounded-xl border border-slate-200 px-3 font-bold text-brand-800">Clear filters</button>
+              </div>
+            </div>
+            {!policies.length && <p className="rounded-2xl border border-dashed bg-white p-5 text-sm text-slate-600">No policies match these filters.</p>}
+            {visiblePolicies.map((policy) => (
               <div key={policy.id} className="space-y-2">
+                {reviewDue(policy) && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">Policy review due · {policy.activeVersion?.reviewDate}</p>}
                 {canEditDocuments && (
                   <div className="flex justify-end">
                     <Link href={`/khpos/${organisationId}/library?tab=policies&q=${encodeURIComponent(policy.code)}&edit=${policy.id}`} className="rounded-full border border-brand-300 bg-brand-50 px-4 py-2 text-xs font-black text-brand-800">
@@ -505,6 +567,7 @@ export function InstitutionalLibrary({
                   </div>
                 )}
                 <PolicyDocument
+                  organisationId={organisationId}
                   policy={policy}
                   busyVersionId={busyVersionId}
                   onAcknowledge={acknowledge}
@@ -512,6 +575,11 @@ export function InstitutionalLibrary({
                 />
               </div>
             ))}
+            {policyPageCount > 1 && <nav aria-label="Policy pages" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border bg-white p-3 text-sm">
+              <button type="button" disabled={visiblePage === 1} onClick={() => setPolicyPage(visiblePage - 1)} className="min-h-11 rounded-xl border px-4 font-bold disabled:opacity-50">Previous</button>
+              <span>Page {visiblePage} of {policyPageCount}</span>
+              <button type="button" disabled={visiblePage === policyPageCount} onClick={() => setPolicyPage(visiblePage + 1)} className="min-h-11 rounded-xl border px-4 font-bold disabled:opacity-50">Next</button>
+            </nav>}
           </section>
         )}
 
