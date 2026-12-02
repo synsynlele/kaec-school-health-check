@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { UUID_RE } from "@/lib/http";
 import { bearerTokenFromRequest, verifyKhposAccessToken } from "@/lib/khpos/auth";
-import { getPolicyGovernance, governPolicy } from "@/lib/khpos/ops/library";
+import { getPolicyGovernance, governPolicy, registerCustomPolicy } from "@/lib/khpos/ops/library";
 
 export const runtime = "nodejs";
 
@@ -34,6 +34,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     const user = await identity(request);
     const body = await request.json() as { policyId?: string; action?: string; input?: Record<string, unknown> };
+    if (body.action === "register") {
+      if (!body.input || typeof body.input !== "object" || Array.isArray(body.input)) {
+        return NextResponse.json({ ok: false, error: "Invalid policy registration." }, { status: 400 });
+      }
+      return NextResponse.json({ ok: true, ...(await registerCustomPolicy(id, user.id, body.input)) },
+        { headers: { "Cache-Control": "private, no-store" } });
+    }
     if (!body.policyId || !UUID_RE.test(body.policyId) ||
       !["save", "submit", "return", "approve"].includes(body.action ?? "") ||
       !body.input || typeof body.input !== "object" || Array.isArray(body.input)) {
