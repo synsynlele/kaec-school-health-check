@@ -30,7 +30,7 @@ export function NetworkPartnerOversight({initialEngagement}:{initialEngagement?:
   }}finally{setBusy(false);}
  }
  const reason=(id:string)=><label className="block space-y-1 text-sm font-semibold">Independent review reason<textarea rows={3} maxLength={1500} className={field} value={notes[id]??""} onChange={e=>setNotes(old=>({...old,[id]:e.target.value}))}/></label>;
- return <section className="khpos-interface-card space-y-4 p-4 sm:p-6">
+ return <section className="khpos-network-panel khpos-interface-card space-y-4 p-3 sm:p-5 lg:p-6">
   <div className="flex flex-wrap justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-brand-700">Independent partner network</p><h2 className="text-lg font-bold">Lead Pathfinder review desk</h2><p className="mt-1 text-sm text-slate-600">Review existing school commitments and visit records. This does not alter partnership agreements.</p></div><button className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold" disabled={busy} onClick={()=>{setBusy(true);void request(snapshot?.selected??undefined).finally(()=>setBusy(false));}}>Refresh</button></div>
   {busy&&<p role="status" className="text-sm text-slate-600">Fetching or saving partner records.</p>}
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -42,17 +42,17 @@ export function NetworkPartnerOversight({initialEngagement}:{initialEngagement?:
    {snapshot.capped&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Only the latest 100 commitments and 100 visits are shown.</p>}
    <h3 className="font-bold">Blocked work & evidence awaiting review</h3>
    {!snapshot.commitments.length&&<p className="text-sm text-slate-600">No blocked or submitted commitments.</p>}
-   {snapshot.commitments.map(r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
+   <div className="khpos-network-card-grid">{snapshot.commitments.map(r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
     <div className="flex flex-wrap justify-between gap-2"><h4 className="break-words font-bold">{r.title}</h4><span className="text-xs font-semibold">{r.status==="blocked"?"Blocked":"Awaiting review"} · {r.priority}</span></div>
     <p className="text-sm break-words">{r.agreed_expectation}</p><p className="text-xs text-slate-600">Due: {r.due_on??"Not set"}</p>
     <p className="text-sm break-words"><strong>Evidence expected:</strong> {r.evidence_expected}</p>
     {r.progress_note&&<p className="text-sm break-words"><strong>Progress:</strong> {r.progress_note}</p>}
     {r.evidence_reference&&<p className="text-sm break-words"><strong>Evidence reference:</strong> {r.evidence_reference}</p>}
     {r.status==="evidence_submitted"&&<div className="space-y-2">{reason(r.id)}<div className="flex flex-wrap gap-2">{(["verify","return"] as const).map(a=><button type="button" key={a} className={button} disabled={busy||(notes[r.id]??"").trim().length<15} onClick={()=>void review(a,r)}>{a==="verify"?"Verify":"Return for correction"}</button>)}</div></div>}
-   </article>)}
+   </article>)}</div>
    <h3 className="font-bold">Pathfinder visits and outcomes</h3>
    {!snapshot.visits.length&&<p className="text-sm text-slate-600">No scheduled or completed visits.</p>}
-   {snapshot.visits.map(r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
+   <div className="khpos-network-card-grid">{snapshot.visits.map(r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
     <div className="flex flex-wrap justify-between gap-2"><h4 className="break-words font-bold">{r.title}</h4><span className="text-xs font-semibold">{r.reviewed_at?"Reviewed":r.status.replaceAll("_"," ")} · {r.mode}</span></div>
     <p className="text-xs text-slate-600">{new Date(r.scheduled_start_at).toLocaleString()}</p>
     {[["Outcome",r.outcome_note],["Issues",r.issues_note],["Resolution",r.resolution_note],["Evidence",r.evidence_reference],["Next action",r.next_action],["Review",r.review_note]].filter(([,value])=>value).map(([label,value])=><p key={label} className="text-sm break-words"><strong>{label}:</strong> {value}</p>)}

@@ -612,3 +612,84 @@ body:has(.khpos-platform-ui) [data-app-boot] { display: none !important; }
 .khpos-platform-ui [data-khpos-destination] {
   scroll-margin-block-start: 7rem;
 }
+
+/* Network governance: use actual available panel width, including when embedded
+   in the School Guardian workspace. No viewport-wide overflow masking. */
+.khpos-network-workspace {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  container: network-workspace / inline-size;
+}
+.khpos-network-panel {
+  container: network-panel / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.khpos-network-workspace :where(div, article, section, form, label, details, button, nav),
+.khpos-network-panel :where(div, article, section, form, label, details, button, nav) {
+  min-width: 0;
+  max-width: 100%;
+}
+.khpos-network-workspace :where(h1, h2, h3, h4, p, span, label, summary, button, a, strong),
+.khpos-network-panel :where(h1, h2, h3, h4, p, span, label, summary, button, a, strong) {
+  overflow-wrap: anywhere;
+}
+.khpos-network-workspace :where(button, a[href]),
+.khpos-network-panel :where(button, a[href]) {
+  white-space: normal;
+}
+.khpos-network-workspace :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+.khpos-network-panel :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.khpos-network-tabs, .khpos-network-card-grid, .khpos-network-kpi-grid,
+.khpos-network-metric-grid, .khpos-network-form {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.khpos-network-tabs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.khpos-network-tabs > button { width: 100%; }
+.khpos-network-kpi-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.khpos-network-card-grid > *, .khpos-network-form > *, .khpos-network-metric-grid > * {
+  min-width: 0;
+}
+.khpos-network-form > :where(label:has(textarea), button[type="submit"]) {
+  grid-column: 1 / -1;
+}
+@container network-workspace (min-width: 42rem) {
+  .khpos-network-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .khpos-network-workspace .khpos-network-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container network-workspace (min-width: 65rem) {
+  .khpos-network-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .khpos-network-workspace .khpos-network-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@container network-panel (min-width: 36rem) {
+  .khpos-network-kpi-grid { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+  .khpos-network-panel .khpos-network-form, .khpos-network-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container network-panel (min-width: 55rem) {
+  .khpos-network-panel .khpos-network-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .khpos-network-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container network-panel (min-width: 80rem) {
+  .khpos-network-template-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 639px) {
+  .khpos-network-workspace :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
+  .khpos-network-panel :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+    font-size: max(16px, 1em);
+  }
+  .khpos-network-form > button[type="submit"] { width: 100%; }
+}
