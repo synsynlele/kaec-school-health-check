@@ -11,7 +11,7 @@ const button="inline-flex min-h-11 items-center justify-center rounded-xl bg-bra
 const types={visit:"Pathfinder visit",improvement:"Improvement action",escalation:"Guardian escalation"};
 const statuses={open:"Open",submitted:"Awaiting review",returned:"Returned",verified:"Verified"};
 const initial={kind:"visit",title:"",expectation:"",dueOn:"",priority:"normal",mode:"virtual"};
-export function NetworkCampusOversight({organisationId}:{organisationId?:string}){
+export function NetworkCampusOversight({organisationId,initialPortfolio}:{organisationId?:string;initialPortfolio?:string}){
  const client=useMemo(()=>createBrowserSupabaseClient(),[]);
  const [snapshot,setSnapshot]=useState<Snapshot|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[viewer,setViewer]=useState("");
@@ -33,7 +33,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
    setSnapshot(result.snapshot);setError("");return true;
   }catch{setError("Campus supervision is unreachable. Please retry.");return false;}
  },[client,organisationId]);
- useEffect(()=>{const timer=window.setTimeout(()=>{void request().finally(()=>setLoading(false));},0);return()=>window.clearTimeout(timer);},[request]);
+ useEffect(()=>{const timer=window.setTimeout(()=>{void request(initialPortfolio).finally(()=>setLoading(false));},0);return()=>window.clearTimeout(timer);},[request,initialPortfolio]);
  const paging={filter,page:snapshot?.page??1,size:snapshot?.pageSize??20};
  const campus=snapshot?.campuses.find(c=>c.portfolio_id===snapshot.selected);
  const canPlan=Boolean(campus&&(campus.network_lead||campus.pathfinder)&&!organisationId);
