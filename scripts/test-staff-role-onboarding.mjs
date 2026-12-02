@@ -60,7 +60,9 @@ assert.deepEqual(result.requiredPolicies.map(policy=>({code:policy.code,publishe
  {code:'DRAFT',published:false,acknowledged:false},
 ],'Pending role onboarding must distinguish unread active policies from unpublished policies');
 const libraryUi=fs.readFileSync('src/components/khpos/ops/InstitutionalLibrary.tsx','utf8');
-assert.match(libraryUi,/\{!policy\.acknowledgedAt && \(/,'The library must offer self acknowledgement for active policies regardless of pending role status');
+assert.match(libraryUi,/\{!policy\.acknowledgedAt && policy\.canAcknowledge !== false && \(/,'The library must offer self acknowledgement for active policies unless the scoped server explicitly denies it');
+const libraryService=fs.readFileSync('src/lib/khpos/ops/library.ts','utf8');
+assert.match(libraryService,/policies: library\.policies\.map\(\(policy\) => policy\.code\.includes\("-CUSTOM-"\)/,'Custom role restrictions must not change the established pending-role policy onboarding path');
 assert.doesNotMatch(libraryUi,/\{policy\.acknowledgementRequired && !policy\.acknowledgedAt && \(/,'A pending additional role must not hide acknowledgement');
 for(const role of ['foreign','other-person','ended','unknown']) await assert.rejects(getKhposMyOnboarding('school','person',role),error=>error.status===403);
 await assert.rejects(getKhposMyOnboarding('school','colleague'),error=>error.status===403);
