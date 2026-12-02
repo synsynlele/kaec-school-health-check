@@ -501,7 +501,7 @@ export function InstitutionalLibrary({
         {tab === "policies" && (
           <section className="space-y-4">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-brand-700">School governance</p>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-brand-700">Policy Register</p>
               <h2 className="mt-2 text-2xl font-black">Policy Centre</h2>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
                 Only an approved active version is authoritative. Open an active policy, read it and select “Acknowledge policy” at the bottom. Teachers can acknowledge published policies while an additional position is pending. Unpublished policies must first be approved by school leadership.
