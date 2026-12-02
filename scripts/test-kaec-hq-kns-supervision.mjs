@@ -110,7 +110,14 @@ try{
  await act(vision,{...verify,id:review.id,updatedAt:review.updated_at});
  await q("update public.khpos_ops_role_assignments set status='ended' where user_id=$1",[guardian]);
  assert.equal((await snapshot(guardian,kns)).campuses.length,0);
- const grants=(await q("select has_table_privilege('authenticated','public.kaec_hq_kns_supervision','SELECT') as client_read,has_function_privilege('anon','public.kaec_hq_kns_supervision_action(uuid,text,uuid,jsonb,text)','EXECUTE') as anon_call,has_function_privilege('service_role','public.kaec_hq_kns_supervision_snapshot(uuid,text,uuid,uuid)','EXECUTE') as server_call,(select relrowsecurity from pg_class where oid='public.kaec_hq_kns_supervision'::regclass) as rls"))[0];
+ const paged=async(u,filter,page,size)=> (await q("select public.kaec_hq_kns_supervision_snapshot($1,$2,null,$3,$4,$5,$6) as v",[u,email(u),first.id,filter,page,size]))[0].v;
+ await q("insert into public.kaec_hq_kns_supervision(portfolio_id,kind,title,expectation,due_on,created_by,updated_by) select $1,'improvement','History '||g,'Review operational standards and evidence',current_date,$2,$2 from generate_series(1,105) g",[first.id,vision]);
+ const page1=await paged(vision,"active",1,20),page2=await paged(vision,"active",2,20),last=await paged(vision,"active",100,50);
+ assert.equal(page1.records.length,20);assert.equal(page2.records.length,20);assert(page1.total>=105);assert.equal(last.page,Math.ceil(last.total/50));
+ assert(!page2.records.some(x=>page1.records.some(y=>y.id===x.id)));
+ assert.equal((await paged(vision,"verified",1,100)).records.every(x=>x.status==="verified"),true);
+ await assert.rejects(paged(lead,"all",1,20));await assert.rejects(paged(vision,"all",1,21));
+ const grants=(await q("select has_table_privilege('authenticated','public.kaec_hq_kns_supervision','SELECT') as client_read,has_function_privilege('anon','public.kaec_hq_kns_supervision_action(uuid,text,uuid,jsonb,text)','EXECUTE') as anon_call,has_function_privilege('service_role','public.kaec_hq_kns_supervision_snapshot(uuid,text,uuid,uuid,text,int,int)','EXECUTE') as server_call,(select relrowsecurity from pg_class where oid='public.kaec_hq_kns_supervision'::regclass) as rls"))[0];
  assert.deepEqual(grants,{client_read:false,anon_call:false,server_call:true,rls:true});
  assert((await q("select count(*)::int as n from public.kaec_hq_school_events where entity_kind='kaec_hq_kns_supervision'"))[0].n>=9);
  console.log("KNS campus supervision: campus and network isolation, role-specific evidence, direct escalation, independent review, dual-role restriction and audit passed.");
