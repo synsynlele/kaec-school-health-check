@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {PGlite} from "@electric-sql/pglite";
+const db=new PGlite();
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [vision,network,lead,guardian,academic,custodian,outsider,school,otherSchool,campus,otherCampus,guardRole,academicRole,custodianRole,skillRole]=Array.from({length:15},(_,i)=>id(i+1));
+const q=(sql,args=[])=>db.query(sql,args).then(r=>r.rows);
+const email=u=>u+"@test.invalid";
+const snap=async(u,org=null)=>(await q("select public.kaec_hq_report_standard_snapshot($1,$2,$3) as v",[u,email(u),org]))[0].v;
+const act=(u,p,org=null,aal="aal2")=>q("select public.kaec_hq_report_standard_action($1,$2,$3,$4::jsonb,$5)",[u,email(u),org,JSON.stringify(p),aal]);
+const govern=(u,p)=>q("select public.kaec_hq_network_action($1,$2,$3::jsonb)",[u,email(u),JSON.stringify(p)]);
+try{
+ await db.exec("create schema auth; create schema khpos_private; create role anon; create role authenticated; create role service_role; create table auth.users(id uuid primary key);");
+ await db.exec(fs.readFileSync("scripts/fixtures/staff-positions-schema.sql","utf8"));
+ await db.exec("create table public.khpos_platform_admins(user_id uuid,status text,platform_role text);create table public.khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,campus_id uuid,start_date date,end_date date,status text);");
+ for(const file of ["20261016085446_staff_announcements.sql","20261016155432_reporting_centre.sql","20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261019165907_report_audience_privacy.sql","20261202123000_kaec_hq_network_governance.sql","20261202133000_kaec_hq_kns_campus_supervision.sql","20261202140000_kaec_hq_campus_launch.sql","20261202150000_kaec_hq_report_standard.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
+ for(const u of [vision,network,lead,guardian,academic,custodian,outsider])await q("insert into auth.users values($1)",[u]);
+ for(const [u,r] of [[vision,"vision_custodian"],[network,"team_member"],[lead,"team_member"]])await q("insert into public.kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,$2,$2,$3,$4)",[u,email(u),r,vision]);
+ await govern(vision,{action:"set_leader",network:"kns",personId:network,reference:"Board-KNS"});
+ await govern(vision,{action:"set_leader",network:"partners",personId:lead,reference:"Board-partners"});
+ for(const [o,n] of [[school,"KNS"],[otherSchool,"Other school"]])await q("insert into public.organisations(id,name,status,partner_status,partner_entitlements) values($1,$2,'active','active',array['khpos_core'])",[o,n]);
+ for(const [c,o] of [[campus,school],[otherCampus,otherSchool]])await q("insert into public.khpos_ops_campuses(id,organisation_id,name,status) values($1,$2,$3,'active')",[c,o,c]);
+ for(const [r,code] of [[guardRole,"SCHOOL_GUARDIAN"],[academicRole,"ACADEMIC_INSPECTOR"],[custodianRole,"SCHOOL_CUSTODIAN"],[skillRole,"SKILL_INSPECTOR"]])await q("insert into public.khpos_ops_roles(id,organisation_id,code,title,status) values($1,$2,$3,$3,'active')",[r,school,code]);
+ for(const [u,r,c] of [[guardian,guardRole,campus],[academic,academicRole,campus],[custodian,custodianRole,null]]){
+   await q("insert into public.organisation_memberships(organisation_id,user_id,status) values($1,$2,'active')",[school,u]);
+   await q("insert into public.khpos_ops_role_assignments(role_id,user_id,campus_id,status) values($1,$2,$3,'active')",[r,u,c]);
+   if(u!==custodian)await q("insert into public.khpos_ops_staff(organisation_id,user_id,display_name,status,campus_id) values($1,$2,$3,'active',$4)",[school,u,u,c]);
+ }
+ await govern(vision,{action:"link_campus",campusId:campus,reference:"Board-campus"});
+ const p=(await q("select id from public.kaec_hq_kns_portfolios where campus_id=$1",[campus]))[0].id;
+ const v=await snap(vision),date=(await q("select ((now() at time zone 'Africa/Lagos')::date+7)::text as d"))[0].d;
+ assert.equal(v.standard.status,"draft");assert.equal(v.templates.length,3);
+ await assert.rejects(snap(lead));
+ const adopt={action:"adopt",portfolioId:p,templateCode:"academic_weekly",startDate:date};
+ await assert.rejects(act(guardian,adopt,school));
+ await assert.rejects(act(network,{action:"approve",reference:"Board-approved",updatedAt:v.standard.updatedAt}));
+ await assert.rejects(act(vision,{action:"approve",reference:"Board-approved",updatedAt:v.standard.updatedAt},null,"aal1"));
+ await act(vision,{action:"approve",reference:"Board-approved",updatedAt:v.standard.updatedAt});
+ assert.equal((await snap(guardian,school)).campuses.length,1);
+ assert.equal((await snap(outsider,school)).campuses.length,0);
+ await assert.rejects(act(outsider,adopt,school));await assert.rejects(act(guardian,adopt,otherSchool));
+ await assert.rejects(act(guardian,{...adopt,templateCode:"skills_weekly"},school));
+ await act(guardian,adopt,school);
+ assert.equal((await snap(guardian,school)).campuses[0].adoptions.length,1);
+ const rows=await q("select title,campus_id,owner_role_id,reviewer_role_id,cadence,status from public.khpos_report_types");
+ assert.deepEqual(rows,[{title:"KNS Weekly Academic Exception Review",campus_id:campus,owner_role_id:academicRole,reviewer_role_id:guardRole,cadence:"weekly",status:"active"}]);
+ assert.equal((await q("select count(*)::int as n from public.khpos_reports"))[0].n,0);
+ assert.equal((await q("select count(*)::int as n from public.khpos_report_events where action='type_save'"))[0].n,1);
+ await assert.rejects(act(guardian,adopt,school));
+ await act(guardian,{...adopt,templateCode:"guardian_weekly"},school);
+ const approved=await snap(vision);
+ await act(vision,{action:"withdraw",reference:"Board-withdrawn",updatedAt:approved.standard.updatedAt});
+ assert.equal((await snap(vision)).standard.status,"withdrawn");
+ assert.equal((await q("select count(*)::int as n from public.khpos_report_types"))[0].n,2);
+ assert.equal((await q("select has_function_privilege('authenticated','public.kaec_hq_report_standard_action(uuid,text,uuid,jsonb,text)','EXECUTE') as client"))[0].client,false);
+ console.log("KNS report standard: explicit HQ approval, native report schedules, local role mapping, cross-school isolation, missing reviewer/submitter guard, duplicate prevention and no historical data replication passed.");
+}finally{await db.close();}
