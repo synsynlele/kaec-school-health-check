@@ -3,7 +3,8 @@ import {useCallback,useEffect,useMemo,useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 import {captureAttendanceLocation,LOCATION_LABELS,type AttendanceLocation} from "@/lib/khpos/attendance-location";
 type Campus={portfolio_id:string;organisation_id:string;campus_name:string;school_name:string;network_lead:boolean;pathfinder:boolean;school_guardian:boolean};
-type RecordRow={id:string;kind:"visit"|"improvement"|"escalation";title:string;expectation:string;due_on:string;priority:string;visit_mode:string|null;status:"open"|"submitted"|"returned"|"verified";response_note:string;evidence_reference:string;review_note:string;updated_at:string;submitted_by:string|null;visit_check_in_at:string|null;visit_check_out_at:string|null;visit_attendee:string|null;visit_check_in_evidence:AttendanceLocation|null;visit_check_out_evidence:AttendanceLocation|null;visit_reset_reason:string};
+type VisitEvidence=AttendanceLocation&{exceptionReason?:string};
+type RecordRow={id:string;kind:"visit"|"improvement"|"escalation";title:string;expectation:string;due_on:string;priority:string;visit_mode:string|null;status:"open"|"submitted"|"returned"|"verified";response_note:string;evidence_reference:string;review_note:string;updated_at:string;submitted_by:string|null;visit_check_in_at:string|null;visit_check_out_at:string|null;visit_attendee:string|null;visit_check_in_evidence:VisitEvidence|null;visit_check_out_evidence:VisitEvidence|null;visit_reset_reason:string};
 type Snapshot={campuses:Campus[];selected:string|null;records:RecordRow[];counts:{open:number;awaitingReview:number;overdue:number};capped:boolean};
 const field="block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-950";
 const button="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50";
@@ -50,7 +51,7 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
   try{
    let location=await captureAttendanceLocation();
    if(location.status!=="captured"){
-    const reason=window.prompt("Location could not be captured. Explain the exception for leadership review (at least 5 characters). You may cancel and retry.");
+    const reason=window.prompt("Location could not be captured. Explain the technical exception for leadership review (at least 5 characters; no personal information). You may cancel and retry.");
     if(!reason||reason.trim().length<5){setError("Location exception not recorded. Retry location capture or provide a reason.");return;}
     location={...location,reason:reason.trim().slice(0,500)};
    }
@@ -96,6 +97,8 @@ export function NetworkCampusOversight({organisationId}:{organisationId?:string}
       <p className="text-sm font-semibold">Visit attendance</p>
       <p className="text-xs text-slate-600">Check-in: {r.visit_check_in_at?new Date(r.visit_check_in_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"}):"Not recorded"}{r.visit_check_in_evidence?" · "+(LOCATION_LABELS[r.visit_check_in_evidence.status]??r.visit_check_in_evidence.status):""}</p>
       <p className="text-xs text-slate-600">Check-out: {r.visit_check_out_at?new Date(r.visit_check_out_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"}):"Not recorded"}{r.visit_check_out_evidence?" · "+(LOCATION_LABELS[r.visit_check_out_evidence.status]??r.visit_check_out_evidence.status):""}</p>
+      {r.visit_check_in_evidence?.exceptionReason&&<p className="text-xs break-words">Check-in exception: {r.visit_check_in_evidence.exceptionReason}</p>}
+      {r.visit_check_out_evidence?.exceptionReason&&<p className="text-xs break-words">Check-out exception: {r.visit_check_out_evidence.exceptionReason}</p>}
       {r.visit_reset_reason&&<p className="text-xs break-words">Rescheduling reason: {r.visit_reset_reason}</p>}
       {canAttend&&!r.visit_check_in_at&&<button type="button" className={button} disabled={busy} onClick={()=>void recordAttendance(r,"check_in")}>Check in with location</button>}
       {canAttend&&r.visit_check_in_at&&!r.visit_check_out_at&&r.visit_attendee===viewer&&<button type="button" className={button} disabled={busy} onClick={()=>void recordAttendance(r,"check_out")}>Check out with location</button>}
