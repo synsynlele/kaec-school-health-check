@@ -239,6 +239,8 @@ grant execute on function public.khpos_policy_alerts_server(uuid,uuid,date) to s
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values('khpos-policy-sources','khpos-policy-sources',false,2097152,array['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document'])
 on conflict(id) do nothing;
+create policy khpos_policy_source_privacy on storage.objects as restrictive for all to anon,authenticated
+using (bucket_id<>'khpos-policy-sources') with check (bucket_id<>'khpos-policy-sources');
 create table public.khpos_ops_policy_sources (
  id uuid primary key default gen_random_uuid(),
  organisation_id uuid not null references public.organisations(id) on delete cascade,
