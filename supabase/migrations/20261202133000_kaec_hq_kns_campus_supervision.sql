@@ -130,10 +130,10 @@ begin
        if v_action='check_out' and (v_record.visit_check_in_at is null or v_record.visit_check_out_at is not null or v_record.visit_attendee is distinct from p_actor) then raise exception 'Check out only from your own active visit.'; end if;
        if jsonb_typeof(p_input->'location') is distinct from 'object' then raise exception 'Capture location or provide a location exception reason.'; end if;
        -- Reuse the server-side campus boundary evaluator. Retain only the result and accuracy,
-       -- never precise coordinates, campus coordinates or location-exception free text.
+       -- never precise coordinates or campus coordinates. Keep a bounded exception explanation.
        v_location:=public.khpos_attendance_location_evaluate_server(p_input->'location',v_access.campus_id);
        if v_location->>'status' is null or v_location->>'status'='not_recorded' then raise exception 'Capture location evidence first.'; end if;
-       v_location:=jsonb_strip_nulls(jsonb_build_object('status',v_location->'status','accuracy',v_location->'accuracy','distance',v_location->'distance','radius',v_location->'radius','receivedAt',v_location->'receivedAt','capturedAt',v_location->'capturedAt','exceptionExplained',coalesce(length(v_location->>'reason')>=5,false)));
+       v_location:=jsonb_strip_nulls(jsonb_build_object('status',v_location->'status','accuracy',v_location->'accuracy','distance',v_location->'distance','radius',v_location->'radius','receivedAt',v_location->'receivedAt','capturedAt',v_location->'capturedAt','exceptionExplained',coalesce(length(v_location->>'reason')>=5,false),'exceptionReason',case when v_location->>'status' in ('denied','unavailable','timeout','unsupported') then v_location->'reason' end));
        if v_action='check_in' then
          update public.kaec_hq_kns_supervision set visit_check_in_at=clock_timestamp(),visit_attendee=p_actor,visit_check_in_evidence=v_location,updated_by=p_actor,updated_at=clock_timestamp() where id=v_record.id;
        else
