@@ -3,7 +3,10 @@ import type {
   KhposOpsProcess,
 } from "@/lib/khpos/ops/library";
 
+import { getHandbookPolicy } from "./handbook-policy-baselines";
+
 export type PolicyBaseline = {
+  source?: string;
   purpose: string;
   scope: string;
   principles: string[];
@@ -575,7 +578,7 @@ export function getKaecPolicyBaseline(
         ? "This control is reviewed by the relevant school leader and escalated when material risk emerges."
         : "This enabling control is reviewed on the school's normal institutional review cycle.";
 
-  return {
+  const baseline: PolicyBaseline = {
     purpose: `To establish the school-wide rules and responsibilities for ${focus.toLowerCase()} so that the school can ${domain.purpose}.`,
     scope: `This policy applies to ${domain.scope}. It governs every school activity materially connected to ${focus.toLowerCase()}.`,
     principles: [...domain.principles],
@@ -599,6 +602,9 @@ export function getKaecPolicyBaseline(
       ...domain.evidence,
     ],
   };
+  const handbook = getHandbookPolicy(policy.code);
+  if (!handbook) return baseline;
+  return { ...baseline, ...handbook };
 }
 
 const PROCESS_DOMAINS: Record<string, ProcessDomainBlueprint> = {
