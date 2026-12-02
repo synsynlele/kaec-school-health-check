@@ -24,7 +24,7 @@ export function HqSectionNavigation() {
 
   return (
     <header className="khpos-nav-panel border-b border-slate-800 bg-slate-950 text-white">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+      <div className={`mx-auto flex ${pathname==="/khpos/hq/networks"?"w-full":"max-w-7xl"} min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6`}>
         <Link href="/khpos/hq" className="inline-flex min-h-11 items-center gap-2.5 rounded-lg focus-visible:outline-offset-4">
           <span className="grid size-9 place-items-center rounded-xl bg-emerald-300 text-slate-950">
             <Image src="/khpos-icon-192.png" alt="" width={36} height={36} className="size-9 rounded-lg" />
@@ -38,7 +38,7 @@ export function HqSectionNavigation() {
           <ArrowLeft aria-hidden="true" className="size-4" /> Account
         </Link>
       </div>
-      <nav ref={navRef} aria-label="KAEC HQ workspace" className="mx-auto max-w-7xl overflow-x-auto px-4 pb-2 sm:px-6">
+      <nav ref={navRef} aria-label="KAEC HQ workspace" className={`mx-auto ${pathname==="/khpos/hq/networks"?"w-full":"max-w-7xl"} min-w-0 overflow-x-auto px-4 pb-2 sm:px-6`}>
         <div className="flex w-max min-w-full items-center gap-2">
           {routes.map((route) => {
             const active = pathname === route.href || (route.href !== "/khpos/hq" && pathname.startsWith(route.href + "/"));
