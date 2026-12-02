@@ -76,7 +76,7 @@ begin
     where e.engagement_status='active' and e.contract_verified_at is not null and o.status='active' and o.partner_status='active'
       and 'khpos_core'=any(o.partner_entitlements)
       and not exists(select 1 from public.kaec_hq_kns_portfolios p where p.organisation_id=o.id and p.active)
-      and (v_partners or (v_role='school_pathfinder' and m.user_id=p_actor)))),'[]'::jsonb),
+      and (v_partners or (v_role='school_pathfinder' and m.user_id=p_actor))),'[]'::jsonb),
   'people',case when v_kns or v_partners then coalesce((select jsonb_agg(jsonb_build_object('id',user_id,'name',display_name,'role',role) order by display_name)
       from public.kaec_hq_members where status='active' and (role='school_pathfinder' or (v_vision and role='team_member'))),'[]'::jsonb) else '[]'::jsonb end,
   'campuses',case when v_vision then coalesce((select jsonb_agg(jsonb_build_object('id',c.id,'name',c.name,'school',o.name) order by o.name,c.name)
