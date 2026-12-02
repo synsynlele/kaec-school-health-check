@@ -6,7 +6,7 @@ export async function getNetworkImprovementAlerts(organisationId:string,userId:s
  if(!url||!key)return [];
  const {data,error}=await createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}}).rpc("kaec_hq_school_improvement_alerts",{p_actor:userId,p_org:organisationId});
  if(error)throw new Error("Network improvement reminders unavailable.");
- return (data as Row[]??[]).map(r=>({
+ return (data as Row[]??[]).map<KhposAlert>(r=>({
   id:"network-improvement:"+r.id+":"+r.status+":"+r.updatedAt,
   title:r.status==="returned"?"Campus improvement returned for correction":r.priority==="critical"?"Critical campus improvement requires attention":"Campus improvement action due",
   detail:"Open Campus Readiness to view your assigned KNS network improvement action.",
