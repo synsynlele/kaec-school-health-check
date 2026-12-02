@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {PGlite} from "@electric-sql/pglite";
+const db=new PGlite();
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [vision,network,lead,guide,other,kns,campus]=[1,2,3,4,5,10,11].map(id);
+const q=(sql,args=[])=>db.query(sql,args).then(r=>r.rows);
+const email=u=>u+"@test.invalid";
+const snapshot=async(u,p=null)=>(await q("select public.kaec_hq_launch_snapshot($1,$2,$3) as v",[u,email(u),p]))[0].v;
+const govern=(u,p)=>q("select public.kaec_hq_network_action($1,$2,$3::jsonb)",[u,email(u),JSON.stringify(p)]);
+const act=async(u,p,aal="aal2")=>(await q("select public.kaec_hq_launch_action($1,$2,$3::jsonb,$4) as v",[u,email(u),JSON.stringify(p),aal]))[0].v;
+try{
+ await db.exec("create schema auth; create role anon; create role authenticated; create role service_role; create table auth.users(id uuid primary key); create table public.organisations(id uuid primary key,name text not null,status text not null,partner_status text,partner_entitlements text[]); create table public.khpos_ops_campuses(id uuid primary key,organisation_id uuid not null references public.organisations(id),name text not null,status text not null);");
+ for(const file of ["20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261202123000_kaec_hq_network_governance.sql","20261202140000_kaec_hq_campus_launch.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
+ for(const u of [vision,network,lead,guide,other])await q("insert into auth.users values($1)",[u]);
+ for(const [u,r] of [[vision,"vision_custodian"],[network,"team_member"],[lead,"team_member"],[guide,"school_pathfinder"],[other,"school_pathfinder"]])await q("insert into public.kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,$2,$2,$3,$4)",[u,email(u),r,vision]);
+ await govern(vision,{action:"set_leader",network:"kns",personId:network,reference:"Board-KNS"});
+ await govern(vision,{action:"set_leader",network:"partners",personId:lead,reference:"Board-partners"});
+ const create={action:"create",name:"KNS Ojo fixture",targetDate:"2027-09-06",reference:"Board-launch"};
+ await assert.rejects(act(network,create));
+ await assert.rejects(act(vision,create,"aal1"));
+ const project=await act(vision,create);
+ assert.equal((await snapshot(network)).projects.length,1);
+ await assert.rejects(snapshot(lead));
+ await assert.rejects(snapshot(guide,project));
+ assert.equal((await snapshot(vision,project)).gates.length,12);
+ assert.equal((await q("select count(*)::int as n from public.organisations"))[0].n,0);
+ await assert.rejects(act(vision,create));
+ const state=()=>snapshot(vision,project);
+ const current=async()=>(await state()).projects.find(p=>p.id===project);
+ const projectAction=async(u,action,extra={},aal="aal2")=>act(u,{action,projectId:project,updatedAt:(await current()).updated_at,...extra},aal);
+ await projectAction(network,"assign",{personId:guide});
+ assert.equal((await snapshot(guide,project)).gates.length,12);
+ await assert.rejects(snapshot(other,project));
+ await assert.rejects(projectAction(guide,"retarget",{targetDate:"2027-10-01"}));
+ await assert.rejects(projectAction(vision,"certify",{note:"Opening decision with verified board authority."}));
+ const gateAction=async(u,action,g,extra={},aal="aal2")=>act(u,{action,projectId:project,gateId:g.id,updatedAt:g.updated_at,...extra},aal);
+ const first=(await state()).gates[0];
+ await gateAction(network,"set_due",first,{dueOn:"2027-02-28"});
+ await assert.rejects(gateAction(guide,"submit",first,{note:"Documented evidence of completed readiness.",evidence:"Evidence-01"}));
+ for(const g of (await state()).gates){
+   const evidence={note:"Documented evidence of completed readiness.",evidence:"Evidence-"+g.sequence_no};
+   await gateAction(guide,"submit",g,evidence);
+   const sub=(await state()).gates.find(x=>x.id===g.id);
+   await assert.rejects(gateAction(guide,"verify",sub,{note:"Independent review of submitted evidence."}));
+   await assert.rejects(gateAction(network,"verify",sub,{note:"Independent review of submitted evidence."},"aal1"));
+   if(g.sequence_no===1){
+     await gateAction(network,"return",sub,{note:"Further detail required before approval."});
+     const returned=(await state()).gates.find(x=>x.id===g.id);
+     await gateAction(guide,"submit",returned,evidence);
+   }
+   const ready=(await state()).gates.find(x=>x.id===g.id);
+   await gateAction(network,"verify",ready,{note:"Independent review of submitted evidence."});
+ }
+ assert.equal((await current()).verified,12);
+ await assert.rejects(projectAction(vision,"certify",{note:"Opening decision with verified board authority."}));
+ await q("insert into public.organisations values($1,'KNS fixture','active','active',array['khpos_core'])",[kns]);
+ await q("insert into public.khpos_ops_campuses values($1,$2,'Ojo fixture','active')",[campus,kns]);
+ await govern(vision,{action:"link_campus",campusId:campus,reference:"Board-campus"});
+ const portfolio=(await q("select id from public.kaec_hq_kns_portfolios where campus_id=$1",[campus]))[0].id;
+ await assert.rejects(projectAction(network,"link",{portfolioId:portfolio}));
+ await projectAction(vision,"link",{portfolioId:portfolio});
+ await assert.rejects(projectAction(network,"certify",{note:"Opening decision with verified board authority."}));
+ await projectAction(vision,"certify",{note:"Opening decision with verified board authority."});
+ assert.equal((await current()).status,"certified");
+ await projectAction(network,"pause",{note:"A regulatory change requires a fresh review."});
+ assert.equal((await current()).status,"paused");
+ await assert.rejects(projectAction(network,"resume"));
+ await projectAction(vision,"resume");
+ assert.equal((await current()).verified,0);
+ assert.equal((await state()).gates.filter(g=>g.status==="submitted").length,12);
+ await assert.rejects(projectAction(vision,"certify",{note:"Opening decision with verified board authority."}));
+ await q("update public.kaec_hq_members set status='suspended' where user_id=$1",[guide]);
+ await assert.rejects(snapshot(guide,project));
+ const grants=(await q("select has_table_privilege('authenticated','public.kaec_hq_launch_gates','SELECT') as client_read,has_function_privilege('anon','public.kaec_hq_launch_action(uuid,text,jsonb,text)','EXECUTE') as anon_call,has_function_privilege('service_role','public.kaec_hq_launch_snapshot(uuid,text,uuid)','EXECUTE') as server_call,(select relrowsecurity from pg_class where oid='public.kaec_hq_launch_projects'::regclass) as rls"))[0];
+ assert.deepEqual(grants,{client_read:false,anon_call:false,server_call:true,rls:true});
+ console.log("KNS launch: 12-gate template, scope, independent verification, MFA, pre-registration planning, certification blockers, pause/reverification and RLS passed.");
+}finally{await db.close();}
