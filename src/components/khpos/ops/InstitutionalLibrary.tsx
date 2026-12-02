@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { PolicyGovernance } from "@/components/khpos/ops/PolicyGovernance";
+import { PolicyArchives } from "@/components/khpos/ops/PolicyMaintenance";
 import { ProcessGovernance } from "@/components/khpos/ops/ProcessGovernance";
 import { ToolUsageGuide } from "@/components/khpos/ops/ToolUsageGuide";
 import { ProcessDocument } from "@/components/khpos/ops/ProcessDocument";
@@ -510,6 +511,7 @@ export function InstitutionalLibrary({
 
             {library.operatingRoleCodes.some((code) => ["VISION_CUSTODIAN", "SCHOOL_CUSTODIAN", "SCHOOL_GUARDIAN", "ACADEMIC_INSPECTOR", "SKILL_INSPECTOR", "SECTIONAL_PROMOTER"].includes(code)) && (
               <PolicyGovernance organisationId={organisationId} policies={library.policies} onPublished={setLibrary} initialEditId={initialEditId} />
+              {library.operatingRoleCodes.some(code => ["SCHOOL_CUSTODIAN","SCHOOL_GUARDIAN"].includes(code)) && <PolicyArchives organisationId={organisationId} />}
             )}
 
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
