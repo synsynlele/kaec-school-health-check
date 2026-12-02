@@ -2,7 +2,7 @@
 -- The learner register intentionally denies raw access even to service_role.
 -- A narrow server-only aggregate preserves that boundary and rechecks current HQ scope.
 create function khpos_private.kns_learner_register_counts(p_actor uuid,p_email text,p_portfolio uuid)
-returns jsonb language plpgsql stable security definer set search_path='' as $
+returns jsonb language plpgsql stable security definer set search_path='' as $learner$
 declare a record; d date:=(now() at time zone 'Africa/Lagos')::date; result jsonb;
 begin
  select * into a from public.kaec_hq_kns_access(p_actor,p_email,null) x where x.portfolio_id=p_portfolio and x.network_lead;
@@ -23,7 +23,7 @@ begin
  where l.organisation_id=a.organisation_id and l.campus_id=a.campus_id and l.status='active';
  return result;
 end;
-$;
+$learner$;
 revoke all on function khpos_private.kns_learner_register_counts(uuid,text,uuid) from public,anon,authenticated;
 grant execute on function khpos_private.kns_learner_register_counts(uuid,text,uuid) to service_role;
 
