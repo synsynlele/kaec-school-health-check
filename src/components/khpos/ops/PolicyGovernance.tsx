@@ -59,7 +59,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const [selected, setSelected] = useState("");
   const [schoolRoles, setSchoolRoles] = useState<SchoolRole[]>([]);
   const [policyRoles, setPolicyRoles] = useState<PolicyRole[]>([]);
-  const [requiredRoleIds, setRequiredRoleIds] = useState<string[]>([]);
+  const [roleSelection, setRoleSelection] = useState<{ policyId: string; ids: string[] } | null>(null);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newOwner, setNewOwner] = useState("School Guardian");
@@ -126,10 +126,13 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const history = versions.filter((item) => item.policy_id === selected);
   const roleConfigurationSaved = policyRoles.some((item) => item.policy_id === selected);
   const canConfigureCurrent = isCustom && canConfigure && !history.length && policy?.status === "registered";
-  const canDraftCurrent = !isCustom || roleConfigurationSaved;
-  useEffect(() => {
-    setRequiredRoleIds(policyRoles.filter((item) => item.policy_id === selected && item.requirement_type === "mandatory").map((item) => item.role_id));
-  }, [selected, policyRoles]);
+  const savedRequiredRoleIds = policyRoles.filter((item) => item.policy_id === selected && item.requirement_type === "mandatory").map((item) => item.role_id);
+  const requiredRoleIds = roleSelection?.policyId === selected ? roleSelection.ids : savedRequiredRoleIds;
+  const rolesDirty = requiredRoleIds.length !== savedRequiredRoleIds.length || requiredRoleIds.some((id) => !savedRequiredRoleIds.includes(id));
+  const canDraftCurrent = !isCustom || (roleConfigurationSaved && !rolesDirty);
+  function setRequiredRoleIds(next: string[] | ((ids: string[]) => string[])) {
+    setRoleSelection({ policyId: selected, ids: typeof next === "function" ? next(requiredRoleIds) : next });
+  }
   const canReviewCurrent = Boolean(current && policy && canReviewSchoolControl({
     critical: policy.priority === "C0",
     status: current.status,
@@ -172,7 +175,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   }, [organisationId, supabase, initialEditId]);
 
   function choose(id: string, availableVersions = versions, availableBaselines = baselines, useTemplate = false) {
-    setSelected(id); setError(""); setMessage("");
+    setSelected(id); setRoleSelection(null); setError(""); setMessage("");
     const revision = availableVersions.find((item) => item.policy_id === id && ["draft", "in_review"].includes(item.status));
     const active = policies.find((item) => item.id === id)?.activeVersion;
     const baseline = useTemplate ? availableBaselines[id] : undefined;
@@ -220,6 +223,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         setNewName(""); setRegisterOpen(false);
         setMessage("Policy registered. Select acknowledgement roles before creating its first draft.");
       } else {
+        setRoleSelection(null);
         setMessage("Role requirements saved. The policy is still unpublished; draft and submit it for approval.");
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Policy configuration failed."); }
@@ -302,7 +306,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
             <button type="button" disabled={busy || !schoolRoles.length} onClick={() => void configure("configure_roles")} className="min-h-11 rounded-xl bg-brand-700 px-3 text-sm font-bold text-white disabled:opacity-50">Save role requirements</button>
           </div>
         </> : <p className="mt-2 text-sm font-semibold">{roleConfigurationSaved ? "Requirements configured." : "Ask your School Custodian or School Guardian to configure requirements."}</p>}
-        {!roleConfigurationSaved && <p className="mt-2 text-sm font-semibold text-amber-800">Save the role requirements before creating a draft, even if acknowledgement is optional for everyone.</p>}
+        {(!roleConfigurationSaved || rolesDirty) && <p className="mt-2 text-sm font-semibold text-amber-800">Save the role requirements before creating a draft, even if acknowledgement is optional for everyone.</p>}
       </section>}
       {!current && !policy.activeVersion && baselines[selected] && !baselineLoaded && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
