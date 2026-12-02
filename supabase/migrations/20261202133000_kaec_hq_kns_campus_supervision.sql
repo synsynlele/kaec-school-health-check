@@ -119,10 +119,11 @@ begin
    if not found then raise exception 'Record is unavailable.' using errcode='42501'; end if;
    if v_record.updated_at is distinct from (p_input->>'updatedAt')::timestamptz then raise exception 'Record changed; refresh and retry.'; end if;
    if v_action in ('check_in','check_out','reset_visit') then
-     if v_record.kind<>'visit' or v_record.visit_mode<>'onsite' or v_record.status<>'open' or p_org is not null then raise exception 'Only open on-site visits accept attendance actions.' using errcode='42501'; end if;
+     if v_record.kind<>'visit' or v_record.visit_mode<>'onsite' or (v_record.status<>'open' and not (v_action='reset_visit' and v_record.status='returned')) or p_org is not null then raise exception 'Only open on-site visits accept attendance actions.' using errcode='42501'; end if;
      if v_action='reset_visit' then
        if not v_access.network_lead or p_aal is distinct from 'aal2' or v_record.visit_check_in_at is null or length(v_note) not between 15 and 1000 then raise exception 'KNS leadership with MFA must document why attendance is being reset.' using errcode='42501'; end if;
-       update public.kaec_hq_kns_supervision set visit_check_in_at=null,visit_check_out_at=null,visit_attendee=null,visit_check_in_evidence=null,visit_check_out_evidence=null,visit_reset_reason=v_note,updated_by=p_actor,updated_at=clock_timestamp() where id=v_record.id;
+       if (p_input->>'dueOn') is null or (p_input->>'dueOn')::date<(now() at time zone 'Africa/Lagos')::date then raise exception 'Choose today or a future visit date.'; end if;
+       update public.kaec_hq_kns_supervision set due_on=(p_input->>'dueOn')::date,status='open',response_note='',evidence_reference='',submitted_by=null,submitted_at=null,review_note='',reviewed_by=null,reviewed_at=null,visit_check_in_at=null,visit_check_out_at=null,visit_attendee=null,visit_check_in_evidence=null,visit_check_out_evidence=null,visit_reset_reason=v_note,updated_by=p_actor,updated_at=clock_timestamp() where id=v_record.id;
      else
        if not v_access.pathfinder then raise exception 'Only the currently assigned Pathfinder may record visit attendance.' using errcode='42501'; end if;
        if v_action='check_in' and (v_record.visit_check_in_at is not null or v_record.due_on<>(now() at time zone 'Africa/Lagos')::date) then raise exception 'Check in once on the scheduled Nigeria school date.'; end if;
