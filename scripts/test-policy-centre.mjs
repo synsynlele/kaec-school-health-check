@@ -131,4 +131,15 @@ const editor=fs.readFileSync("src/components/khpos/ops/PolicyGovernance.tsx","ut
 assert.match(editor,/Revision history/);
 assert.match(editor,/Save role requirements/);
 assert.match(editor,/Approve and publish/);
+for (const label of ["KAEC Policy Templates","My School Policies","Awaiting Approval","Published to Parents & Learners","Adopt template","Show recovered KAEC handbook templates only"]) assert(editor.includes(label),label+" missing");
+assert.match(editor,/useState\(true\);[\s\S]*recoveredOnly && recovered\.length/);
+assert.match(editor,/versions\.some\(v => v\.policy_id === item\.id && v\.status === "in_review"\)/);
+assert.match(editor,/p\.versionId === item\.activeVersion\?\.id/);
+assert.match(editor,/p\.parents !== "hidden" \|\| p\.learners !== "hidden"/);
+assert.match(editor,/openPolicy\(item,view==="templates"&&!revision\)/);
+assert.match(editor,/onSaved=\{setPublications\}/);
+assert.match(ui,/initialEditId \|\| initialQuery \|\| initialCriticalOnly \? "school" : "templates"/);
+assert.match(ui,/!canEditDocuments \|\| policyView==="school"/);
+const family=fs.readFileSync("src/components/khpos/ops/FamilyPolicyPublication.tsx","utf8");
+assert.match(family,/onSaved\?\.\(data\.publications\)/);
 console.log("Policy Centre passed: custom registration, role authorization, school isolation, mandatory/reference selection, draft gate, frozen revision requirements and responsive discovery controls.");
