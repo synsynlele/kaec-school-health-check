@@ -13,6 +13,7 @@ try{
  await db.exec("create schema auth; create schema khpos_private; create role anon; create role authenticated; create role service_role; create table auth.users(id uuid primary key);");
  await db.exec(fs.readFileSync("scripts/fixtures/staff-positions-schema.sql","utf8"));
  await db.exec("create table public.khpos_platform_admins(user_id uuid,status text,platform_role text);create table public.khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,campus_id uuid,start_date date,end_date date,status text);");
+ await db.exec("create table public.khpos_standard_releases(id uuid primary key,code text,version int,name text,status text,source_organisation_id uuid);create table public.khpos_standard_installations(id uuid primary key,organisation_id uuid,release_id uuid,status text,adopted_at timestamptz);");
  for(const file of ["20261016085446_staff_announcements.sql","20261016155432_reporting_centre.sql","20261018100000_kaec_hq_corporate_foundation.sql","20261018113000_kaec_hq_operational_workflows.sql","20261018140000_kaec_hq_school_execution.sql","20261019165907_report_audience_privacy.sql","20261202123000_kaec_hq_network_governance.sql","20261202133000_kaec_hq_kns_campus_supervision.sql","20261202140000_kaec_hq_campus_launch.sql","20261202150000_kaec_hq_report_standard.sql"])await db.exec(fs.readFileSync("supabase/migrations/"+file,"utf8"));
  for(const u of [vision,network,lead,guardian,academic,custodian,outsider])await q("insert into auth.users values($1)",[u]);
  for(const [u,r] of [[vision,"vision_custodian"],[network,"team_member"],[lead,"team_member"]])await q("insert into public.kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,$2,$2,$3,$4)",[u,email(u),r,vision]);
@@ -28,6 +29,13 @@ try{
  }
  await govern(vision,{action:"link_campus",campusId:campus,reference:"Board-campus"});
  const p=(await q("select id from public.kaec_hq_kns_portfolios where campus_id=$1",[campus]))[0].id;
+ await q("insert into public.khpos_standard_releases values($1,'KAEC-V1',1,'KAEC Standard','active',$2)",[id(90),school]);
+ await q("insert into public.khpos_standard_installations values($1,$2,$3,'pending_adoption',null)",[id(91),school,id(90)]);
+ assert.equal((await snap(network)).institutionalStandards[0].installation.status,"pending_adoption");
+ assert.equal((await snap(guardian,school)).institutionalStandards[0].release.version,1);
+ assert.equal((await snap(outsider,otherSchool)).institutionalStandards.length,0);
+ await q("update public.khpos_standard_installations set status='active',adopted_at=now() where id=$1",[id(91)]);
+ assert.equal((await snap(network)).institutionalStandards[0].installation.status,"active");
  const v=await snap(vision),date=(await q("select ((now() at time zone 'Africa/Lagos')::date+7)::text as d"))[0].d;
  assert.equal(v.standard.status,"draft");assert.equal(v.templates.length,3);
  await assert.rejects(snap(lead));
