@@ -7,7 +7,10 @@ import { canReviewSchoolControl, schoolControlReviewer } from "@/lib/khpos/ops/s
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import type { KhposOpsLibrary, KhposOpsPolicy } from "@/lib/khpos/ops/library";
 import type { PolicyBaseline } from "@/lib/khpos/ops/baselines";
-import { FamilyPolicyPublication } from "./FamilyPolicyPublication";
+import { FamilyPolicyPublication, type Publication } from "./FamilyPolicyPublication";
+import { BookOpen, FileCheck2, Files, Users } from "lucide-react";
+
+export type PolicyCentreView = "templates" | "school" | "approval" | "family";
 import { PolicyMaintenance } from "./PolicyMaintenance";
 import { PolicySourceFiles } from "./PolicySourceFiles";
 
@@ -50,9 +53,12 @@ const fields: { key: Field; label: string; api: string }[] = [
   { key: "records_evidence", label: "Records and evidence", api: "recordsEvidence" },
 ];
 
-export function PolicyGovernance({ organisationId, policies, onPublished, initialEditId = "" }: {
+export function PolicyGovernance({ organisationId, policies, onPublished, initialEditId = "", view, onViewChange, query = "" }: {
   organisationId: string; policies: KhposOpsPolicy[]; onPublished: (library: KhposOpsLibrary) => void;
   initialEditId?: string;
+  view: PolicyCentreView;
+  onViewChange: (view: PolicyCentreView) => void;
+  query?: string;
 }) {
   const supabase = useMemo(() => createBrowserSupabaseClient(), []);
   const [versions, setVersions] = useState<Revision[]>([]);
@@ -81,6 +87,12 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [baselineLoaded, setBaselineLoaded] = useState(false);
+  const [catalogueReady, setCatalogueReady] = useState(false);
+  const [publications, setPublications] = useState<Publication[] | null>(null);
+  const [publicationError, setPublicationError] = useState(false);
+  const [catalogueLimit, setCatalogueLimit] = useState(20);
+  const [catalogueCategory, setCatalogueCategory] = useState("");
+  const [recoveredOnly,setRecoveredOnly] = useState(true);
   const policy = policies.find((item) => item.id === selected);
   const current = versions.find((item) => item.policy_id === selected && ["draft", "in_review"].includes(item.status));
   const policyOptions = useMemo(
@@ -167,6 +179,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
           setBaselines(body.baselines ?? {});
           setRoleCodes(body.library?.operatingRoleCodes ?? []);
           setUserId(data.session.user.id);
+          setCatalogueReady(true);
           if (initialEditId && policies.some((item) => item.id === initialEditId)) {
             choose(initialEditId, body.versions ?? [], body.baselines ?? {});
           }
@@ -176,6 +189,19 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     }).catch(() => { if (alive) setError("Policy revisions could not be loaded."); });
     return () => { alive = false; };
   }, [organisationId, supabase, initialEditId]);
+
+  useEffect(() => {
+    if (!canConfigure || !supabase) return;
+    let alive = true;
+    void supabase.auth.getSession().then(async ({data}) => {
+      if (!data.session) throw new Error("Session ended");
+      const response = await fetch(`/api/khpos/ops/family-policies/${organisationId}`, {headers:{Authorization:`Bearer ${data.session.access_token}`},cache:"no-store"});
+      if (!response.ok) throw new Error("Publication unavailable");
+      const result = await response.json() as {publications: Publication[]};
+      if (alive) {setPublications(result.publications);setPublicationError(false);}
+    }).catch(() => {if(alive)setPublicationError(true);});
+    return () => {alive=false;};
+  }, [canConfigure, supabase, organisationId]);
 
   function choose(id: string, availableVersions = versions, availableBaselines = baselines, useTemplate = false) {
     setSelected(id); setRoleSelection(null); setError(""); setMessage("");
@@ -224,6 +250,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       if (action === "register") {
         choose(body.registeredPolicyId, body.versions ?? [], body.baselines ?? {});
         setNewName(""); setRegisterOpen(false);
+        onViewChange("school");
         setMessage("Policy registered. Select acknowledgement roles before creating its first draft.");
       } else {
         setRoleSelection(null);
@@ -259,16 +286,83 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       setMessage(action === "approve" ? "Approved and published. Staff acknowledgement now applies to this version." :
         action === "submit" ? "Submitted for independent review." : action === "return" ? "Returned to the author with your note." : "Draft saved.");
       setNote("");
+      if (action === "approve" || action === "return") onViewChange("school");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Policy action failed."); }
     finally { setBusy(false); }
   }
 
-  return <section className="rounded-3xl border border-brand-200 bg-white p-5 shadow-sm sm:p-7">
+  const matching = (item: KhposOpsPolicy) => (!query.trim() || `${item.code} ${item.name} ${item.operatingSystem} ${item.ownerLabel}`.toLowerCase().includes(query.trim().toLowerCase())) && (!catalogueCategory || item.operatingSystem === catalogueCategory);
+  const templateOrder = ["CUL","SAF","ACD","LPI","HPD","PAR","FIN","PEO","GOV","OPS","IPA","EVT"];
+  const rankTemplate = (item: KhposOpsPolicy) => {const rank=templateOrder.indexOf(item.code.split("-")[0]);return rank<0?templateOrder.length:rank;};
+  const templates = policies.filter(item => !item.code.includes("-CUSTOM-") && Boolean(baselines[item.id])).sort((a,b)=>Number(Boolean(baselines[b.id]?.source))-Number(Boolean(baselines[a.id]?.source)) || rankTemplate(a)-rankTemplate(b) || a.code.localeCompare(b.code));
+  const recovered = templates.filter(item=>Boolean(baselines[item.id]?.source));
+  const pending = policies.filter(item => versions.some(v => v.policy_id === item.id && v.status === "in_review"));
+  const publicationFor = (item: KhposOpsPolicy) => publications?.find(p => p.versionId === item.activeVersion?.id);
+  const isShared = (item: KhposOpsPolicy) => {const p=publicationFor(item);return Boolean(p && (p.parents !== "hidden" || p.learners !== "hidden"));};
+  const approved = policies.filter(item => item.activeVersion && item.status === "active");
+  const shared = approved.filter(isShared);
+  const familyItems = [...approved].sort((a,b)=>Number(isShared(b))-Number(isShared(a)) || a.name.localeCompare(b.name));
+  const catalogue = (view === "templates" ? (recoveredOnly && recovered.length ? recovered : templates) : view === "approval" ? pending : view === "family" ? familyItems : []).filter(matching);
+  const modes = {hidden:"Not shared",read:"Read only",acknowledge:"Read and acknowledge"};
+  const categoriesInSchool = [...new Set(policies.map(item=>item.operatingSystem))].sort();
+  const sectionsNav = [
+    {id:"templates" as const,label:"KAEC Policy Templates",hint:"Adopt a ready-to-edit template",icon:BookOpen,count:catalogueReady?recovered.length||templates.length:null},
+    {id:"school" as const,label:"My School Policies",hint:"Drafts, approved policies and archive",icon:Files,count:policies.length},
+    {id:"approval" as const,label:"Awaiting Approval",hint:"Review submitted revisions",icon:FileCheck2,count:catalogueReady?pending.length:null},
+    ...(canConfigure?[{id:"family" as const,label:"Published to Parents & Learners",hint:"Share approved versions on KSI",icon:Users,count:publications?shared.length:null}]:[]),
+  ];
+  function openPolicy(item: KhposOpsPolicy, useTemplate = false) {
+    if(busy)return;
+    if(selected && view!=="family" && !window.confirm("Open another policy? Unsaved edits will not be kept."))return;
+    choose(item.id,versions,baselines,useTemplate);
+    window.requestAnimationFrame(()=>document.getElementById("policy-centre-editor")?.scrollIntoView({behavior:"smooth",block:"start"}));
+  }
+  function changeView(next: PolicyCentreView) {
+    if(busy||view===next)return;
+    if(selected && view!==next && !window.confirm("Switch sections? Unsaved edits will not be kept."))return;
+    choose("");
+    setCatalogueLimit(20);setCatalogueCategory("");onViewChange(next);
+  }
+
+  return <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm sm:p-7">
       <ActionFeedback busy={Boolean(busy)} error={error ?? ""} notice={""} onDismiss={() => { setError(""); }} />
-    <h3 className="text-xl font-black">Policy drafting and approval</h3>
+    <h3 className="text-xl font-black">Policy Centre workspace</h3>
+    <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" aria-label="Policy Centre sections">
+      {sectionsNav.map(({id,label,hint,icon:Icon,count})=><button key={id} type="button" aria-pressed={view===id} disabled={busy} onClick={()=>changeView(id)} className={`min-w-0 rounded-2xl border p-4 text-left transition ${view===id?"border-brand-700 bg-brand-50 ring-1 ring-brand-700":"border-slate-200 bg-white hover:border-brand-400"}`}><div className="flex items-center justify-between gap-2"><Icon className="size-5 shrink-0 text-brand-700"/>{count!==null&&<span className="text-xl font-black tabular-nums">{count}</span>}</div><p className="mt-2 break-words text-sm font-black">{label}</p><p className="mt-1 text-xs text-slate-600">{hint}</p></button>)}
+    </div>
+    {view!=="school" && <section className="mt-5 space-y-3" aria-label="Policy catalogue">
+      <h4 className="text-lg font-black">{sectionsNav.find(item=>item.id===view)?.label}</h4>
+      <p className="text-sm text-slate-600">{view==="templates"?"Choose a template to prefill a school draft. Existing approved versions remain unchanged until independent approval. Recovered handbook templates show their source.":view==="approval"?"Review the submitted revision. Only its designated independent approver may approve or return it.":"Choose an approved policy to preview and manage its parent and learner audiences. Only the School Custodian can save publication settings."}</p>
+      {view==="family"&&publicationError&&<p role="alert" className="text-sm font-bold text-red-700">Sharing status could not be loaded. Open an approved policy to retry its settings.</p>}
+      {!catalogueReady?<p role="status" aria-live="polite" className="text-sm text-slate-600">Retrieving policy records.</p>:<>
+        <label className="block text-sm font-bold">Filter by category<select value={catalogueCategory} onChange={e=>{setCatalogueCategory(e.target.value);setCatalogueLimit(20);}} className="mt-1 w-full rounded-xl border bg-white p-3 sm:max-w-sm"><option value="">All categories</option>{categoriesInSchool.map(category=><option key={category} value={category}>{category.replaceAll("_"," ")}</option>)}</select></label>
+        {view==="templates"&&recovered.length>0&&<label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={recoveredOnly} onChange={e=>{setRecoveredOnly(e.target.checked);setCatalogueLimit(20);}}/>Show recovered KAEC handbook templates only</label>}
+        <p className="text-xs font-bold text-slate-600">{catalogue.length} matching policies{view==="templates"&&` · ${templates.filter(item=>baselines[item.id]?.source).length} recovered handbook templates`}</p>
+        {!catalogue.length&&<p className="rounded-xl border border-dashed p-4 text-sm text-slate-600">{view==="approval"?"No submitted revisions match this filter.":view==="family"?"No approved policies match this filter. Approve a school draft first.":"No templates match this filter."}</p>}
+        <div className="grid gap-3 lg:grid-cols-2">
+          {catalogue.slice(0,catalogueLimit).map(item=>{
+            const revision=versions.find(v=>v.policy_id===item.id&&["draft","in_review"].includes(v.status));
+            const publication=publicationFor(item);
+            const baseline=baselines[item.id];
+            return <article key={item.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 p-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600"><span>{item.code}</span>{view==="templates"&&baseline?.source&&<span className="rounded-full bg-brand-50 px-2 py-1 text-brand-800">Recovered handbook</span>}<span>{revision?.status==="in_review"?"Awaiting approval":revision?.status==="draft"?"Draft in progress":item.activeVersion?"Approved":"Not yet adopted"}</span></div>
+              <h5 className="break-words font-black">{item.name}</h5>
+              {view==="templates"&&<><p className="text-sm text-slate-700">{baseline?.purpose}</p>{baseline?.source&&<p className="text-xs text-slate-600">Source: {baseline.source}</p>}</>}
+              {view==="approval"&&revision&&<p className="text-sm text-slate-600">Version {revision.version} · {schoolControlReviewer(item.priority==="C0",revision.author_role_codes)} review required</p>}
+              {view==="family"&&<p className="text-sm text-slate-700">{publications?`Parents: ${modes[publication?.parents??"hidden"]} · Learners: ${modes[publication?.learners??"hidden"]}`:"Sharing status unavailable"}</p>}
+              <button type="button" disabled={busy} onClick={()=>openPolicy(item,view==="templates"&&!revision)} className="mt-auto min-h-11 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white disabled:opacity-50">{view==="templates"?(revision?"Open existing revision":item.activeVersion?"Use template for new revision":"Adopt template"):view==="approval"?"Review revision":isShared(item)?"Manage family publication":"Share with families"}</button>
+            </article>;
+          })}
+        </div>
+        {catalogue.length>catalogueLimit&&<button type="button" onClick={()=>setCatalogueLimit(n=>n+20)} className="min-h-11 rounded-xl border px-4 text-sm font-bold">Show more policies</button>}
+      </>}
+    </section>}
+    {view==="family"&&policy?.activeVersion&&canConfigure&&<div id="policy-centre-editor" className="mt-5 scroll-mt-24 space-y-3"><h4 className="font-black">{policy.name}</h4><FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} onSaved={setPublications}/></div>}
+    {view!=="family"&&(view==="school"||policy)&&<div id="policy-centre-editor" className="mt-5 scroll-mt-24 space-y-2">
+    <h3 className="text-lg font-black">Policy drafting and approval</h3>
     <p className="mt-2 text-sm text-slate-600">Edit your own saved draft here, or start a new version of an approved policy. Published policy text is preserved until a different authorised leader approves the revision.</p>
     <p className="mt-2 text-sm text-slate-600">School leaders draft and a different authorised leader reviews. If the School Custodian authors a critical C0 policy, the School Guardian becomes the independent co-approver; if another leader authors it, the School Custodian approves. Approval happens here in the School library.</p>
-    {canConfigure && <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50 p-4">
+    {canConfigure && view==="school" && <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50 p-4">
       <button type="button" onClick={() => setRegisterOpen((value) => !value)} aria-expanded={registerOpen} className="min-h-11 rounded-xl bg-brand-700 px-4 py-2 text-sm font-bold text-white">
         {registerOpen ? "Close new policy form" : "+ Create a school policy"}
       </button>
@@ -281,7 +375,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         <button type="button" disabled={busy || newName.trim().length < 3 || newOwner.trim().length < 3} onClick={() => void configure("register")} className="min-h-11 rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2">Register policy</button>
       </div>}
     </div>}
-    <label className="mt-5 block text-sm font-bold">Policy to work on
+    {view==="school"&&<label className="mt-5 block text-sm font-bold">Policy to work on
       <select className="mt-2 w-full rounded-xl border p-3" value={selected} onChange={(event) => choose(event.target.value)}>
         <option value="">Select a registered policy</option>
         {policyOptions.map(({ item, state }) => (
@@ -290,7 +384,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
           </option>
         ))}
       </select>
-    </label>
+    </label>}
     {policy && <div className="mt-5 space-y-4">
       <p className="text-sm font-semibold">{current ? `Revision v${current.version}: ${current.status.replaceAll("_", " ")}` : policy.activeVersion ? "Approved policy: create a new revision without overwriting the published version" : "Start a new school draft"}</p>
       {isCustom && !history.length && <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -374,7 +468,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       {current && <PolicySourceFiles key={current.id} organisationId={organisationId} versionId={current.id} canUpload={current.status === "draft" && current.author_id === userId} />}
       {policy.activeVersion && !current && <PolicySourceFiles key={policy.activeVersion.id} organisationId={organisationId} versionId={policy.activeVersion.id} canUpload={false} />}
       {canConfigure && !current && <PolicyMaintenance key={policy.activeVersion?.id ?? policy.id} organisationId={organisationId} policy={policy} canArchive={roleCodes.includes("SCHOOL_CUSTODIAN")} onArchived={() => window.location.reload()} />}
-      {policy.activeVersion && canConfigure && <FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} />}
+      {policy.activeVersion && canConfigure && <FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} onSaved={setPublications} />}
       {history.length > 0 && <details className="rounded-2xl border border-slate-200 p-4">
         <summary className="cursor-pointer font-bold">Revision history ({history.length})</summary>
         <div className="mt-3 space-y-2">
@@ -387,6 +481,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
           </details>)}
         </div>
       </details>}
+    </div>}
     </div>}
     {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="mt-4 text-sm text-emerald-800">{message}</p>}
