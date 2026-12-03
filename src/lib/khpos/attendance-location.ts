@@ -44,12 +44,13 @@ export async function captureAttendanceLocation({ timeoutMs = 12000 }: { timeout
       } catch {finish({status:"unavailable"});}
     });
   }
+  const fresh=(value:LocationCapture)=>value.status==="captured"&&Boolean(value.capturedAt)&&Math.abs(Date.now()-Date.parse(value.capturedAt!))<=60000;
   let best=await read(budget);
   if(best.status!=="captured")return best;
   for(let attempt=0;attempt<2&&Date.now()+1000<deadline;attempt++){
-    if(best.status==="captured"&&(best.accuracy??Infinity)<=25)break;
+    if(fresh(best)&&(best.accuracy??Infinity)<=25)break;
     const next=await read(Math.max(1000,deadline-Date.now()));
-    if(next.status==="captured"&&(best.status!=="captured"||(next.accuracy??Infinity)<=(best.accuracy??Infinity)))best=next;
+    if(next.status==="captured"&&((fresh(next)&&!fresh(best))||(fresh(next)===fresh(best)&&(next.accuracy??Infinity)<=(best.accuracy??Infinity))))best=next;
     if(next.status==="denied")break;
   }
   return best;
