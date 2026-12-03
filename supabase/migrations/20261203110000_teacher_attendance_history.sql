@@ -23,28 +23,28 @@ create index on public.khpos_teacher_class_days(school_id,staff_id,school_day);
 create or replace function khpos_private.capture_teacher_attendance_day(p_school uuid default null)
 returns void language sql security definer set search_path='' as $$
  insert into public.khpos_teacher_attendance_days(school_id,campus_id,staff_id,school_day,staff_name,expected,reporting_at,late_after)
- select s.organisation_id,c.id,s.id,d.day,s.display_name,
-   extract(isodow from d.day)::smallint=any(coalesce(o.workdays,p.workdays)),
-   (d.day+coalesce(o.reporting_time,p.reporting_time)) at time zone 'Africa/Lagos',
-   ((d.day+coalesce(o.reporting_time,p.reporting_time)) at time zone 'Africa/Lagos')+make_interval(mins=>p.grace_minutes)
+ select s.organisation_id,c.id,s.id,d.capture_day,s.display_name,
+   extract(isodow from d.capture_day)::smallint=any(coalesce(o.workdays,p.workdays)),
+   (d.capture_day+coalesce(o.reporting_time,p.reporting_time)) at time zone 'Africa/Lagos',
+   ((d.capture_day+coalesce(o.reporting_time,p.reporting_time)) at time zone 'Africa/Lagos')+make_interval(mins=>p.grace_minutes)
  from public.khpos_ops_staff s
  join public.khpos_ops_campuses c on c.id=s.campus_id and c.organisation_id=s.organisation_id and c.status='active'
  join public.khpos_teacher_attendance_policies p on p.campus_id=c.id
  left join public.khpos_teacher_attendance_overrides o on o.campus_id=c.id and o.staff_id=s.id
- cross join lateral (select (now() at time zone 'Africa/Lagos')::date day) d
- where (p_school is null or s.organisation_id=p_school) and s.status in ('ready','active') and s.start_date<=d.day
+ cross join lateral (select (now() at time zone 'Africa/Lagos')::date as capture_day) d
+ where (p_school is null or s.organisation_id=p_school) and s.status in ('ready','active') and s.start_date<=d.capture_day
    and khpos_private.learner_register_role(s.user_id,s.organisation_id,c.id,array['TEACHER'])
  on conflict(school_id,staff_id,school_day) do nothing;
  insert into public.khpos_teacher_class_days(school_id,campus_id,staff_id,teacher_user_id,period_id,school_day,staff_name,subject,class_name,starts_at,ends_at)
- select p.organisation_id,s.campus_id,st.id,a.user_id,p.id,d.day,st.display_name,s.subject_label,s.class_label,(d.day+p.starts_at) at time zone 'Africa/Lagos',(d.day+p.ends_at) at time zone 'Africa/Lagos'
+ select p.organisation_id,s.campus_id,st.id,a.user_id,p.id,d.capture_day,st.display_name,s.subject_label,s.class_label,(d.capture_day+p.starts_at) at time zone 'Africa/Lagos',(d.capture_day+p.ends_at) at time zone 'Africa/Lagos'
  from public.khpos_ops_class_periods p join public.khpos_ops_academic_delivery_streams s on s.id=p.stream_id and s.organisation_id=p.organisation_id
  join public.khpos_ops_academic_terms t on t.id=s.term_id and t.organisation_id=p.organisation_id
  join public.khpos_ops_role_assignments a on a.id=s.teacher_assignment_id and a.status='active'
  join public.khpos_ops_staff st on st.organisation_id=p.organisation_id and st.user_id=a.user_id and st.status in ('ready','active')
  join public.khpos_ops_campuses c on c.id=s.campus_id and c.organisation_id=p.organisation_id and c.status='active'
- cross join lateral (select (now() at time zone 'Africa/Lagos')::date day) d
- where (p_school is null or p.organisation_id=p_school) and p.is_active and s.status='active' and t.status='active' and d.day between t.start_date and t.end_date
-   and extract(isodow from d.day)::integer=p.weekday and a.start_date<=d.day and (a.end_date is null or a.end_date>=d.day) and st.start_date<=d.day
+ cross join lateral (select (now() at time zone 'Africa/Lagos')::date as capture_day) d
+ where (p_school is null or p.organisation_id=p_school) and p.is_active and s.status='active' and t.status='active' and d.capture_day between t.start_date and t.end_date
+   and extract(isodow from d.capture_day)::integer=p.weekday and a.start_date<=d.capture_day and (a.end_date is null or a.end_date>=d.capture_day) and st.start_date<=d.capture_day
  on conflict(school_id,period_id,school_day) do nothing;
 $$;
 revoke all on function khpos_private.capture_teacher_attendance_day(uuid) from public,anon,authenticated,service_role;
