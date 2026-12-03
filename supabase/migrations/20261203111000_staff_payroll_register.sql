@@ -43,6 +43,7 @@ alter table public.khpos_staff_payroll_audit enable row level security;
 revoke all on public.khpos_staff_payroll_months,public.khpos_staff_payroll_payments,public.khpos_staff_payroll_audit from public,anon,authenticated,service_role;
 create index on public.khpos_staff_payroll_months(school_id,campus_id,pay_month);
 create index on public.khpos_staff_payroll_payments(payroll_id);
+create unique index khpos_payroll_actual_reference on public.khpos_staff_payroll_payments(school_id,payroll_id,lower(btrim(input->>'reference')));
 
 create or replace function khpos_private.payroll_payment_status(p_school uuid,p_reference text,p_key uuid)
 returns text language sql stable set search_path='' as $$
