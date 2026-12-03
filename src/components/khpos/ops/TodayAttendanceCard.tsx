@@ -255,6 +255,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
         <>
           <p className="mt-4 text-base font-black text-slate-950">Staff member: {presence.staff.name || "Your staff profile"}</p>
           <p className="mt-2 text-xs leading-5 text-slate-600">Arrival and departure request one location reading with your permission. Only you and authorised attendance leaders can view it. No background tracking. If unavailable, explain why to record attendance.</p>
+          {!!presence.previousOpenSchoolAttendance?.length&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm"><p className="font-bold">Previous school check-out is unfinished.</p><Link href={`/khpos/${organisationId}/teaching-presence`} className="font-bold text-brand-800 underline">Close the previous school day in My School Day</Link></div>}
           {presence.todayPresence && <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
             <p><strong>{presence.todayPresence.out ? "School attendance completed" : "Checked in — record check-out when you leave"}</strong></p>
             <p className="mt-1">Check-in: {recordedAt(presence.todayPresence.in)}</p>
@@ -276,7 +277,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
                 </label>}
               <div className="grid gap-3 lg:grid-cols-2">
                 {schoolSteps.map((step) => <AttendanceRow key={step.id} step={step} organisationId={organisationId}
-                  busy={busy || (step.kind === "school_in" && !campusId)} onRecord={record} />)}
+                  busy={busy || (step.kind === "school_in" && (!campusId || Boolean(presence.previousOpenSchoolAttendance?.length)))} onRecord={record} />)}
               </div>
             </div>}
           <div className="mt-6">
