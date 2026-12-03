@@ -40,6 +40,7 @@ export interface KhposPresenceWorkspace {
   periods: KhposPresencePeriod[]; observations: KhposHqlsObservation[];
   teamPresence: Array<{ checkInLocation?: AttendanceLocation | null; checkOutLocation?: AttendanceLocation | null; name: string; campusId: string; in: string; out: string | null; administrativelyClosed: boolean }>;
   openClassSessions: Array<{ id: string; date: string; class: string; subject: string; teacher: string; in: string }>;
+  previousOpenSchoolAttendance?: Array<{id:string;date:string;in:string}>;
   openSchoolAttendance: Array<{ id: string; date: string; teacher: string; campusId: string; in: string }>;
 }
 export interface KhposPresenceHistory {
@@ -102,9 +103,16 @@ export async function getPresenceWorkspace(org: string, actor: string): Promise<
     .select("campus_id,kind,title,start_day,end_day").eq("organisation_id", org).eq("published", true)
     .in("kind", ["closure", "no_lessons"]).lte("start_day", to).gte("end_day", from);
   if (closureError) fail(closureError.message);
-  return { ...workspace, calendarClosures: closures as SchoolClosure[] };
+  const {data:previous,error:previousError}=await service().rpc("khpos_previous_school_attendance_server",{p_actor:actor,p_org:org,p_input:{}});
+  if(previousError)fail(previousError.message);
+  return { ...workspace, previousOpenSchoolAttendance:previous, calendarClosures: closures as SchoolClosure[] };
 }
 export async function actOnPresence(org: string, actor: string, mode: string, input: Record<string, unknown>) {
+  if(mode==="school_previous_out"){
+    const {error}=await service().rpc("khpos_previous_school_attendance_server",{p_actor:actor,p_org:org,p_input:input});
+    if(error)fail(error.message);
+    return;
+  }
   const { error } = await service().rpc("khpos_ops_presence_action_server", {
     p_actor: actor, p_org: org, p_mode: mode, p_input: input
   });
