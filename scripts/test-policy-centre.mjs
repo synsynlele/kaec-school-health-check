@@ -10,6 +10,7 @@ const guardian = "guardian";
 const policies = [];
 const mappings = [];
 const versions = [];
+const policyEvents = [];
 const roleRows = [
   { id: "custodian-role", organisation_id: organisation, status: "active", code: "SCHOOL_CUSTODIAN", title: "Custodian" },
   { id: "guardian-role", organisation_id: organisation, status: "active", code: "SCHOOL_GUARDIAN", title: "Guardian" },
@@ -19,7 +20,7 @@ const roleRows = [
 ];
 const actorRoles = { [owner]: "SCHOOL_CUSTODIAN", [guardian]: "SCHOOL_GUARDIAN", [teacher]: "TEACHER" };
 const governanceCalls = [];
-const tables = { khpos_ops_policies: policies, khpos_ops_policy_roles: mappings, khpos_ops_roles: roleRows, khpos_ops_policy_versions: versions };
+const tables = { khpos_ops_policies: policies, khpos_ops_policy_roles: mappings, khpos_ops_roles: roleRows, khpos_ops_policy_versions: versions, khpos_ops_policy_events: policyEvents };
 let sequence = 0;
 function query(table) {
   const rows = tables[table] ?? [];
@@ -79,6 +80,7 @@ vm.runInNewContext(compiled,{
   require(name) {
     if(name==="node:crypto") return {randomUUID:()=>"test-random-"+sequence};
     if(name==="@supabase/supabase-js") return {createClient:()=>admin};
+    if(name.includes("master-policy-library")) return {KAEC_MASTER_POLICIES:{"SAF-P05":{purpose:"Master attendance policy"}}};
     if(name.includes("baselines")) return {getKaecPolicyBaseline:()=>({}),getKaecProcessBaseline:()=>({})};
     throw new Error("Unexpected import "+name);
   },
@@ -114,6 +116,11 @@ assert.equal(governanceCalls[0].p_policy_id,id);
 assert.equal(governanceCalls[0].p_action,"save");
 versions.push({id:"draft",policy_id:id,status:"draft",author_id:null});
 await assert.rejects(exports.configureCustomPolicyRoles(organisation,guardian,id,{requiredRoleIds:[]}),/before starting the first draft/);
+policies.push({id:"starter",organisation_id:organisation,code:"SAF-P05",name:"Arrival",owner_label:"School Guardian",operating_system:"safeguarding",priority:"C0",status:"registered"});
+versions.push({id:"inherited-draft",policy_id:"starter",status:"draft",author_id:owner,standard_release_id:"release-1"});
+assert.equal((await exports.getKhposOpsLibrary(organisation,owner)).policies.find(p=>p.id==="starter").adopted,false,"Untouched inherited starter is not an adopted policy");
+policyEvents.push({organisation_id:organisation,policy_version_id:"inherited-draft",action:"edited"});
+assert.equal((await exports.getKhposOpsLibrary(organisation,owner)).policies.find(p=>p.id==="starter").adopted,true,"School-authored change counts as adoption");
 for (const path of [
   "src/components/khpos/ops/InstitutionalLibrary.tsx",
   "src/components/khpos/ops/PolicyGovernance.tsx",
@@ -131,15 +138,26 @@ const editor=fs.readFileSync("src/components/khpos/ops/PolicyGovernance.tsx","ut
 assert.match(editor,/Revision history/);
 assert.match(editor,/Save role requirements/);
 assert.match(editor,/Approve and publish/);
-for (const label of ["KAEC Policy Templates","My School Policies","Awaiting Approval","Published to Parents & Learners","Adopt template","Show recovered KAEC handbook templates only"]) assert(editor.includes(label),label+" missing");
-assert.match(editor,/useState\(true\);[\s\S]*recoveredOnly && recovered\.length/);
+for (const label of ["KAEC Policy Library","My School Policies","Awaiting Approval","Published to Parents & Learners","Adopt template","Available templates","Master library","Read master policy"]) assert(editor.includes(label),label+" missing");
+assert.match(editor,/const available = templates\.filter\(item=>!adopted\(item\)\)/);
+assert.match(editor,/libraryMode === "reference" \? templates : available/);
+assert.match(editor,/Adopt and save school draft/);
 assert.match(editor,/versions\.some\(v => v\.policy_id === item\.id && v\.status === "in_review"\)/);
 assert.match(editor,/p\.versionId === item\.activeVersion\?\.id/);
 assert.match(editor,/p\.parents !== "hidden" \|\| p\.learners !== "hidden"/);
-assert.match(editor,/openPolicy\(item,view==="templates"&&!revision\)/);
+assert.match(editor,/openPolicy\(item,view==="templates"&&!adopted\(item\)\)/);
 assert.match(editor,/onSaved=\{setPublications\}/);
 assert.match(ui,/initialEditId \|\| initialQuery \|\| initialCriticalOnly \? "school" : "templates"/);
 assert.match(ui,/!canEditDocuments \|\| policyView==="school"/);
 const family=fs.readFileSync("src/components/khpos/ops/FamilyPolicyPublication.tsx","utf8");
 assert.match(family,/onSaved\?\.\(data\.publications\)/);
 console.log("Policy Centre passed: custom registration, role authorization, school isolation, mandatory/reference selection, draft gate, frozen revision requirements and responsive discovery controls.");
+
+const master = fs.readFileSync("src/lib/khpos/ops/master-policy-library.ts","utf8");
+assert.equal((master.match(/^  "[A-Z]+-P\d+": \{/gm)||[]).length,56,"Master reference must contain 56 approved KNS policies");
+const adoptionSql=fs.readFileSync("supabase/migrations/20261203100000_explicit_policy_template_adoption.sql","utf8");
+assert.match(adoptionSql,/status in \('active','in_review'\)/);
+assert.match(adoptionSql,/standard_release_id is null/);
+assert.match(adoptionSql,/khpos_ops_policy_sources/);
+assert.match(adoptionSql,/revoke all on function public\.khpos_ops_adopt_policy_template_server/);
+assert.doesNotMatch(adoptionSql,/set status=\x27active\x27/);
