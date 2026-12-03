@@ -42,22 +42,25 @@ export function AccountAccess() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [busy, setBusy] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [assessmentStatus, setAssessmentStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [emailSent, setEmailSent] = useState(false);
   const [error, setError] = useState(supabase ? "" : "Account sign-in is not configured.");
 
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    void supabase.auth.getSession().then(async ({ data }) => {
+    void supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!active) return;
       const token = data.session?.access_token;
       if (!token) {
+        if (sessionError && (!sessionError.status || sessionError.status >= 500 || sessionError.status === 429)) throw sessionError;
         setState("signed_out");
         return;
       }
-      const response = await fetch("/api/account", {
+      const response = await fetch("/api/account?view=schools", {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
+        signal: AbortSignal.timeout(12000),
       });
       const body = (await response.json()) as {
         ok?: boolean;
@@ -80,20 +83,6 @@ export function AccountAccess() {
       }
       setAccountEmail(body.account.email);
       setPartnerships(body.partnerships ?? []);
-      setAssessments(body.assessments ?? []);
-      setSharedReports(body.sharedReports ?? []);
-      const sessionResponse = await fetch("/api/kshc/session", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-      if (!sessionResponse.ok) {
-        if (!active) return;
-        if (sessionResponse.status === 503) {
-          setLoadFailed(true);
-          setError("Sign-in is temporarily unavailable. Please try again shortly.");
-        } else {
-          setError("Could not establish your session. Please sign in again.");
-        }
-        setState("ready");
-        return;
-      }
       const next = new URLSearchParams(window.location.search).get("next");
       if (next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")) {
         window.location.replace(next);
@@ -110,6 +99,28 @@ export function AccountAccess() {
       active = false;
     };
   }, [supabase]);
+
+  async function loadAssessments() {
+    if (!supabase || assessmentStatus === "loading") return;
+    setAssessmentStatus("loading");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error("Session unavailable");
+      const response = await fetch("/api/account", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error("Assessment history unavailable");
+      const body = await response.json();
+      setAssessments(body.assessments ?? []);
+      setSharedReports(body.sharedReports ?? []);
+      setAssessmentStatus("ready");
+    } catch {
+      setAssessmentStatus("error");
+    }
+  }
 
   async function continueWithGoogle() {
     if (!supabase || busy) return;
@@ -285,9 +296,17 @@ export function AccountAccess() {
 
         <section className="mt-10">
           <div><p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">School Health Check</p><h2 className="mt-2 text-2xl font-black text-slate-950">Your assessments</h2></div>
-          {assessments.length === 0 ? <p className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No assessments created under {accountEmail} yet. School reports shared with your leadership role appear below.</p> : (
-            <div className="mt-4 grid gap-3">{assessments.map((item) => <Link key={item.id} href={item.completed ? `/report/${item.id}` : `/assessment?resume=${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 hover:border-brand-300"><span><strong className="block text-slate-950">{item.schoolName}</strong><span className="text-sm text-slate-500">{new Date(item.createdAt).toLocaleDateString()} · {item.completed ? "Report ready" : "Continue assessment"}</span></span><ArrowRight className="size-5 text-brand-700" /></Link>)}</div>
+          {assessmentStatus !== "ready" && (
+            <div className="mt-4">
+              {assessmentStatus === "error" && <p role="alert" className="mb-2 text-sm text-red-700">Assessment history is temporarily unavailable.</p>}
+              <button type="button" disabled={assessmentStatus === "loading"} onClick={() => void loadAssessments()} className="min-h-11 rounded-xl border px-4 text-sm font-bold text-brand-700">
+                {assessmentStatus === "loading" ? "Loading assessments…" : assessmentStatus === "error" ? "Try again" : "Show assessment history"}
+              </button>
+            </div>
           )}
+          {assessmentStatus === "ready" && (assessments.length === 0 ? <p className="mt-4 rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No assessments created under {accountEmail} yet. School reports shared with your leadership role appear below.</p> : (
+            <div className="mt-4 grid gap-3">{assessments.map((item) => <Link key={item.id} href={item.completed ? `/report/${item.id}` : `/assessment?resume=${item.id}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 hover:border-brand-300"><span><strong className="block text-slate-950">{item.schoolName}</strong><span className="text-sm text-slate-500">{new Date(item.createdAt).toLocaleDateString()} · {item.completed ? "Report ready" : "Continue assessment"}</span></span><ArrowRight className="size-5 text-brand-700" /></Link>)}</div>
+          ))}
           {sharedReports.length > 0 && <div className="mt-7"><h3 className="text-lg font-black text-slate-950">School reports shared with leadership</h3><p className="mt-1 text-sm text-slate-600">You can read these completed reports through your active school leadership role.</p><div className="mt-3 grid gap-3">{sharedReports.map((report) => <Link key={report.id} href={`/report/${report.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 hover:border-brand-300"><span><strong className="block text-slate-950">{report.schoolName}</strong><span className="text-sm text-slate-500">{report.completedAt ? new Date(report.completedAt).toLocaleDateString() : "Completed"} · View report</span></span><ArrowRight className="size-5 text-brand-700" /></Link>)}</div></div>}
         </section>
 

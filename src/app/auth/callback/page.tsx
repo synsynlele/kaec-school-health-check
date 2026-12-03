@@ -47,9 +47,10 @@ export default function AuthCallbackPage() {
 
         if (token) {
           try {
-            const response = await fetch("/api/account", {
+            const response = await fetch("/api/account?view=admin", {
               headers: { Authorization: `Bearer ${token}` },
               cache: "no-store",
+              signal: AbortSignal.timeout(2500),
             });
             const body = (await response.json()) as {
               ok?: boolean;

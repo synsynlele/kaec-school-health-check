@@ -130,7 +130,7 @@ console.log("Navigation contract validated.");
 const authCallback = read("src/app/auth/callback/page.tsx");
 for (const expected of [
   'next === "/account"',
-  'fetch("/api/account"',
+  'fetch("/api/account?view=admin"',
   'body.platformAdmin?.status === "active"',
   'router.replace("/khpos/admin")',
 ]) {

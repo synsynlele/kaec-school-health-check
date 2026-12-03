@@ -170,8 +170,10 @@ export function MyWorkWorkspace({
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
+    let lastRefresh = 0;
     const refresh = async () => {
-      if (pending || document.visibilityState !== "visible") return;
+      if (pending || document.visibilityState !== "visible" || Date.now() - lastRefresh < 60_000) return;
+      lastRefresh = Date.now();
       pending = true;
       try {
         const session = await supabase?.auth.getSession();
@@ -188,7 +190,7 @@ export function MyWorkWorkspace({
     };
     const resume = () => { void refresh(); };
     resume();
-    const timer = window.setInterval(resume, 30000);
+    const timer = window.setInterval(resume, 120000);
     window.addEventListener("focus", resume);
     document.addEventListener("visibilitychange", resume);
     return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", resume); document.removeEventListener("visibilitychange", resume); };
