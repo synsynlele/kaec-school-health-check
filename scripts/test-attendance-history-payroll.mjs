@@ -71,7 +71,7 @@ assert.equal((await prior())[0].id,oldPresence);
 const arrive=()=>db.query("insert into khpos_ops_staff_day_presence(organisation_id,campus_id,staff_id,local_day,checked_in_at) values ($1,$2,$3,$4,$5)",[school,campus,staff,today,today+"T07:40+01"]);
 await assert.rejects(arrive(),/Close your previous/);
 await assert.rejects(prior(teacher,school,{presenceId:oldPresence,departureTime:"06:00",confirmed:true,reason:"Forgot to sign out yesterday."}),/actual departure/);
-await assert.rejects(prior(guardian,school,{presenceId:oldPresence,departureTime:"16:00",confirmed:true,reason:"Not my attendance record."}),/./).catch(()=>{});
+await assert.rejects(prior(guardian,school,{presenceId:oldPresence,departureTime:"16:00",confirmed:true,reason:"Not my attendance record."}),/active staff identity/);
 assert.deepEqual(await prior(teacher,school,{presenceId:oldPresence,departureTime:"16:00",confirmed:true,reason:"Forgot to sign out yesterday."}),[]);
 assert.equal(await scalar("select count(*)::int as value from khpos_school_checkout_corrections"),1);
 await arrive();
