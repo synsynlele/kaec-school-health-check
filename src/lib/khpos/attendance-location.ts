@@ -44,8 +44,8 @@ export async function captureAttendanceLocation({ timeoutMs = 12000 }: { timeout
       } catch {finish({status:"unavailable"});}
     });
   }
-  let best=await read(Math.min(5000,budget));
-  if(best.status==="denied"||best.status==="unsupported")return best;
+  let best=await read(budget);
+  if(best.status!=="captured")return best;
   for(let attempt=0;attempt<2&&Date.now()+1000<deadline;attempt++){
     if(best.status==="captured"&&(best.accuracy??Infinity)<=25)break;
     const next=await read(Math.max(1000,deadline-Date.now()));
