@@ -6,6 +6,7 @@ import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { calendarPauses, calendarPauseForDay, nextRegularLessonDay, openClassToday, missedClassCheckouts } from "@/lib/khpos/ops/attendance-guidance";
 
 import { TeacherAttendanceSettings } from "./TeacherAttendanceSettings";
+import { TeacherAttendanceHistory } from "./TeacherAttendanceHistory";
 import { PublishLearnerSchedule } from "./PublishLearnerSchedule";
 import { ActionFeedback } from "./ActionFeedback";
 
@@ -480,6 +481,8 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
           </section>
         </div>}
 
+        {tab==="day"&&data.staff&&<TeacherAttendanceHistory organisationId={organisationId} refresh={attendanceRevision}/>}
+
         {tab==="lessons"&&<div className="space-y-4">
           {canPublishTimetable && <section className={box} aria-label="Weekly timetable publishing">
             <h2 className="text-xl font-black text-slate-900">Publish weekly timetable</h2>
@@ -775,6 +778,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
         </div>}
         {tab==="leaders"&&<div className="space-y-5">
           <TeacherAttendanceSettings organisationId={organisationId} />
+          <TeacherAttendanceHistory organisationId={organisationId} leadership refresh={attendanceRevision}/>
           <section className={box}>
             <h2 className="text-xl font-black text-slate-900">School Day — leadership overview</h2>
             <p className="mt-2 text-sm text-slate-600">School attendance and class lesson attendance are separate events. Times below show when they were actually recorded in Nigeria (Africa/Lagos); they are not scheduled arrival or departure times.</p>
