@@ -696,6 +696,12 @@ export async function governPolicy(
     }
     const policy = library.policies.find((item) => item.id === policyId);
     if (!policy) throw new KhposOpsLibraryError("Policy not found in this school.", 404);
+    if (input.adoptTemplate === true) {
+      if (policy.adopted || !Object.hasOwn(KAEC_MASTER_POLICIES, policy.code)) throw new KhposOpsLibraryError("Select an available KAEC master policy.", 409);
+      const {error} = await admin().rpc("khpos_ops_adopt_policy_template_server", {p_actor:userId,p_school:organisationId,p_policy:policyId,p_input:input});
+      if (error) throw new KhposOpsLibraryError(error.message,error.code === "42501" ? 403 : 409);
+      return getPolicyGovernance(organisationId,userId);
+    }
     if (policy.code.includes("-CUSTOM-")) {
       const { count, error: mappingError } = await admin().from("khpos_ops_policy_roles")
         .select("id", { count: "exact", head: true }).eq("policy_id", policyId);
