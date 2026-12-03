@@ -3,10 +3,11 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { ChevronDown } from "lucide-react";
+import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 const CustodianSuccessionPanel = dynamic(
   () => import("./CustodianSuccessionPanel").then(module => module.CustodianSuccessionPanel),
-  { loading: () => <p role="status">Loading invitation options…</p> },
+  { loading: () => <LoadingScreen inline message="Loading invitation options…" /> },
 );
 
 export function CustodianInvitationDisclosure() {
