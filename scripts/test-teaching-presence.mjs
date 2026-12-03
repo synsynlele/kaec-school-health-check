@@ -273,6 +273,7 @@ const presenceClient = {
       writes++;
       return { error: writeError };
     }
+    if (name === "khpos_previous_school_attendance_server") return {data:[]};
     assert.equal(name, "khpos_ops_presence_workspace_server");
     return { data: { localDay: "2026-11-12", periods: [{ id: periodId, teacherUserId: teacher, session: visibleSession }] } };
   },

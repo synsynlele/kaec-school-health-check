@@ -283,5 +283,34 @@ assert.equal((await sync([{...newKsi,id:id(114),name:"Conflicting name"}]))[0].r
 await assert.rejects(sync([newKsi],teacher),/appointment/);
 await assert.rejects(sync([newKsi],officer,id(115)),/Connect this school/);
 await assert.rejects(sync([newKsi],officer,ksiSchool,"2024/2025"),/Choose a class/);
+// Staff payroll remains a separate monthly register, with actual cash payments recorded only once in the existing ledger.
+await db.exec(`
+ create table public.khpos_ops_staff(id uuid primary key,organisation_id uuid,campus_id uuid,display_name text,status text,start_date date);
+ insert into khpos_ops_staff values ('${id(120)}','${school}','${campus}','Payroll teacher','active','2025-01-01');
+`);
+await migrate("20261203111000_staff_payroll_register");
+const payroll=(action,input={},actor=officer,org=school,scope=campus)=>call("payroll",action,{month:"2026-01-01",...input},actor,org,scope);
+assert.equal((await payroll("list"))[0].name,"Payroll teacher");
+await assert.rejects(payroll("list",{},teacher),/appointment/);
+await assert.rejects(payroll("list",{},officer,school,otherCampus),/appointment/);
+const monthly=(await payroll("save",{staff:id(120),salary:"10000000",otherPay:"500000",otherDescription:"Transport allowance"})).id;
+let monthlyRow=(await payroll("list"))[0];
+assert.equal(Number(monthlyRow.salary),10000000);
+assert.equal(Number(monthlyRow.paid),0);
+const salaryPayment={payroll:monthly,period:newPeriod,key:id(121),date:"2026-01-20",account:bank,amount:"2000000",reference:"STAFF-JAN-001",confirmed:"yes"};
+const salaryResult=await payroll("pay",salaryPayment);
+assert.equal((await payroll("pay",salaryPayment)).id,salaryResult.id);
+monthlyRow=(await payroll("list"))[0];
+assert.equal(Number(monthlyRow.paid)+Number(monthlyRow.pending),2000000);
+await assert.rejects(payroll("pay",{...salaryPayment,key:id(122),amount:"10000000",reference:"OVERPAY"}),/outstanding/);
+await assert.rejects(payroll("pay",{...salaryPayment,key:id(123)}),/unique|duplicate/i);
+await assert.rejects(payroll("save",{staff:id(120),salary:"1",otherPay:"0"}),/paid or pending/);
+const linkedEntries=await db.query("select count(*)::int as count from public.khpos_finance_entries where school_id=$1 and reference=$2",[school,"PAYROLL-"+id(121)]);
+const linkedRequests=await db.query("select count(*)::int as count from public.khpos_finance_requests where school_id=$1 and request_key=$2",[school,id(121)]);
+assert.equal(linkedEntries.rows[0].count+linkedRequests.rows[0].count,1);
+await db.exec("set role authenticated");
+await assert.rejects(db.query("select * from public.khpos_staff_payroll_months"),/permission denied/);
+await db.exec("reset role");
+console.log("Payroll: school-scoped access, manual posting, approval reservation, retry idempotence, duplicate reference and overpayment prevention.");
 await db.close();
 console.log("Phase 6: finance tables deny direct access and use service-only, role-scoped database operations");

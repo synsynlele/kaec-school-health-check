@@ -40,8 +40,12 @@ assert.match(policy(headers.find(x => x.source === "/khpos/:path*")), /geolocati
 assert.match(policy(headers.find(x => x.source === "/api/khpos/:path*")), /geolocation=\(\)/);
 console.log("Attendance location browser capture passed: user-triggered single reading, fresh high-accuracy request, all permission/error paths, timeout cleanup and exception classification.");
 
-const longCapture = environment({ getCurrentPosition(success, _failure, options) { assert.equal(options.timeout, 30000); success({coords:{latitude:6.55,longitude:3.25,accuracy:500},timestamp:Date.now()}); } });
+const longCapture = environment({ getCurrentPosition(success, _failure, options) { assert(options.timeout >= 1000 && options.timeout <= 30000); success({coords:{latitude:6.55,longitude:3.25,accuracy:500},timestamp:Date.now()}); } });
 assert.equal((await longCapture.api.captureAttendanceLocation({timeoutMs:30000})).accuracy,500);
+let weakCalls=0;
+const improving=environment({getCurrentPosition(success){weakCalls++;success({coords:{latitude:6.55,longitude:3.25,accuracy:weakCalls===1?250:12},timestamp:Date.now()});}});
+assert.equal((await improving.api.captureAttendanceLocation()).accuracy,12);
+assert.equal(weakCalls,2);
 for (const status of ["denied","timeout","unavailable","unsupported"])
  assert.match(ok.api.locationCaptureHelp(status),/coordinates manually/);
 assert.match(ok.api.locationCaptureHelp("denied"),/permission was blocked/);

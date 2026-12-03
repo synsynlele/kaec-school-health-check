@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {PGlite} from "@electric-sql/pglite";
+const db=new PGlite();
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [school,other,campus,foreignCampus,teacher,guardian,otherTeacher,staff,otherStaff,assignment,role,stream,term,period,period2,period3,oldPresence]=Array.from({length:17},(_,i)=>id(i+1));
+const scalar=async(sql,args=[])=>(await db.query(sql,args)).rows[0].value;
+const today=await scalar("select (now() at time zone 'Africa/Lagos')::date::text as value");
+const yesterday=await scalar("select ((now() at time zone 'Africa/Lagos')::date-1)::text as value");
+const earlier=await scalar("select ((now() at time zone 'Africa/Lagos')::date-2)::text as value");
+await db.exec(`
+ create role anon;create role authenticated;create role service_role;
+ create schema auth;create schema khpos_private;create schema cron;
+ create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+ create table auth.users(id uuid primary key);
+ create table organisations(id uuid primary key,status text,partner_status text,partner_entitlements text[]);
+ create table organisation_memberships(organisation_id uuid,user_id uuid,status text);
+ create table khpos_ops_campuses(id uuid primary key,organisation_id uuid,status text);
+ create table khpos_ops_staff(id uuid primary key,organisation_id uuid,campus_id uuid,user_id uuid,status text,display_name text,start_date date);
+ create table khpos_teacher_attendance_policies(campus_id uuid primary key,workdays smallint[],reporting_time time,grace_minutes integer);
+ create table khpos_teacher_attendance_overrides(campus_id uuid,staff_id uuid,workdays smallint[],reporting_time time);
+ create table khpos_teacher_attendance_reviews(campus_id uuid,staff_id uuid,school_day date,outcome text);
+ create table khpos_school_plan_entries(organisation_id uuid,campus_id uuid,kind text,published boolean,archived_at timestamptz,deleted_at timestamptz,start_day date,end_day date);
+ create table khpos_ops_staff_availability_cases(organisation_id uuid,staff_id uuid,status text,case_type text,reason_category text,start_at timestamptz,end_at timestamptz,actual_return_at timestamptz,coverage_confirmed_at timestamptz);
+ create table khpos_ops_role_assignments(id uuid primary key,user_id uuid,status text,start_date date,end_date date);
+ create table khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,status text,start_date date,end_date date);
+ create table khpos_ops_academic_delivery_streams(id uuid primary key,organisation_id uuid,campus_id uuid,term_id uuid,teacher_assignment_id uuid,status text,subject_label text,class_label text);
+ create table khpos_ops_class_periods(id uuid primary key,organisation_id uuid,stream_id uuid,weekday int,starts_at time,ends_at time,is_active boolean);
+ create table khpos_ops_class_sessions(organisation_id uuid,period_id uuid,teacher_user_id uuid,local_day date,checked_out_at timestamptz,closed_by uuid);
+ create table khpos_ops_staff_day_presence(id uuid primary key default gen_random_uuid(),organisation_id uuid,campus_id uuid,staff_id uuid,local_day date,checked_in_at timestamptz,checked_out_at timestamptz,closed_by uuid,close_reason text,unique(organisation_id,staff_id,local_day),check(checked_out_at is null or checked_out_at>=checked_in_at));
+ create function khpos_private.learner_register_role(actor uuid,school uuid,campus uuid,roles text[]) returns boolean language sql as $$select school='${school}' and campus='${campus}' and ((actor='${teacher}' and 'TEACHER'=any(roles)) or (actor='${guardian}' and 'SCHOOL_GUARDIAN'=any(roles)))$$;
+ create function khpos_private.finance_access(actor uuid,school uuid,campus uuid,custodian boolean) returns boolean language sql as $$select false$$;
+ create function khpos_private.ops_academic_has_membership(actor uuid,school uuid) returns boolean language sql as $$select exists(select 1 from public.organisation_memberships m where m.user_id=actor and m.organisation_id=school and m.status='active')$$;
+ insert into auth.users values ('${teacher}'),('${guardian}'),('${otherTeacher}');
+ insert into organisations values ('${school}','active','active',array['khpos_core']),('${other}','active','active',array['khpos_core']);
+ insert into organisation_memberships values ('${school}','${teacher}','active'),('${school}','${guardian}','active'),('${other}','${otherTeacher}','active');
+ insert into khpos_ops_campuses values ('${campus}','${school}','active'),('${foreignCampus}','${other}','active');
+ insert into khpos_ops_staff values ('${staff}','${school}','${campus}','${teacher}','active','Teacher A','2020-01-01'),('${otherStaff}','${other}','${foreignCampus}','${otherTeacher}','active','Other teacher','2020-01-01');
+ insert into khpos_teacher_attendance_policies values ('${campus}',array[1,2,3,4,5,6,7]::smallint[],'07:40',0);
+ insert into khpos_ops_role_assignments values ('${assignment}','${teacher}','active','2020-01-01',null);
+ insert into khpos_ops_academic_terms values ('${term}','${school}','active','2020-01-01','2099-01-01');
+ insert into khpos_ops_academic_delivery_streams values ('${stream}','${school}','${campus}','${term}','${assignment}','active','Mathematics','JSS 1');
+ insert into khpos_ops_class_periods values ('${period}','${school}','${stream}',1,'08:00','09:30',true),('${period2}','${school}','${stream}',1,'10:00','11:30',true),('${period3}','${school}','${stream}',1,'12:00','13:00',true);
+ insert into khpos_ops_staff_day_presence(id,organisation_id,campus_id,staff_id,local_day,checked_in_at) values ('${oldPresence}','${school}','${campus}','${staff}','${yesterday}','${yesterday}T07:41:05+01');
+ `);
+const migrate=name=>db.exec(readFileSync(new URL("../supabase/migrations/"+name+".sql",import.meta.url),"utf8"));
+await migrate("20261203110000_teacher_attendance_history");
+await db.exec(`
+ insert into khpos_teacher_attendance_days(school_id,campus_id,staff_id,school_day,staff_name,expected,reporting_at,late_after) values
+ ('${school}','${campus}','${staff}','${yesterday}','Teacher A',true,'${yesterday}T07:40+01','${yesterday}T07:40+01'),
+ ('${school}','${campus}','${staff}','${earlier}','Teacher A',true,'${earlier}T07:40+01','${earlier}T07:40+01');
+ insert into khpos_teacher_class_days(school_id,campus_id,staff_id,teacher_user_id,period_id,school_day,staff_name,subject,class_name,starts_at,ends_at) values
+ ('${school}','${campus}','${staff}','${teacher}','${period}','${yesterday}','Teacher A','Mathematics','JSS 1','${yesterday}T08:00+01','${yesterday}T09:30+01'),
+ ('${school}','${campus}','${staff}','${teacher}','${period2}','${yesterday}','Teacher A','Mathematics','JSS 1','${yesterday}T10:00+01','${yesterday}T11:30+01'),
+ ('${school}','${campus}','${staff}','${teacher}','${period3}','${yesterday}','Teacher A','Mathematics','JSS 1','${yesterday}T12:00+01','${yesterday}T13:00+01');
+ insert into khpos_ops_class_sessions values ('${school}','${period}','${teacher}','${yesterday}','${yesterday}T09:30+01',null);
+ insert into khpos_ops_staff_availability_cases values ('${school}','${staff}','approved','planned_leave','personal','${yesterday}T12:00+01','${yesterday}T13:00+01',null,null);
+ `);
+const history=(actor=teacher,org=school,leadership=false)=>scalar("select public.khpos_teacher_attendance_history_server($1,$2,$3) as value",[actor,org,JSON.stringify({from:earlier,to:yesterday,leadership})]);
+let row=(await history())[0];
+assert.equal(row.present,1);assert.equal(row.late,1);assert.equal(row.unresolved,1);assert.equal(row.absent,0);
+assert.equal(row.classesScheduled,2);assert.equal(row.classesCheckedIn,1);assert.equal(row.classesMissed,1);assert.equal(row.missedClasses[0].id,period2);
+assert.equal((await history(guardian,school,true))[0].staff_id,staff);
+await assert.rejects(history(teacher,school,true),/Leadership/);
+await assert.rejects(history(otherTeacher,school),/membership/);
+await db.exec(`insert into khpos_teacher_attendance_reviews values ('${campus}','${staff}','${earlier}','absent')`);
+row=(await history())[0];assert.equal(row.absent,1);assert.equal(row.unresolved,0);
+await migrate("20261203112000_school_checkout_gate");
+const prior=(actor=teacher,org=school,input={})=>scalar("select public.khpos_previous_school_attendance_server($1,$2,$3) as value",[actor,org,JSON.stringify(input)]);
+assert.equal((await prior())[0].id,oldPresence);
+const arrive=()=>db.query("insert into khpos_ops_staff_day_presence(organisation_id,campus_id,staff_id,local_day,checked_in_at) values ($1,$2,$3,$4,$5)",[school,campus,staff,today,today+"T07:40+01"]);
+await assert.rejects(arrive(),/Close your previous/);
+await assert.rejects(prior(teacher,school,{presenceId:oldPresence,departureTime:"06:00",confirmed:true,reason:"Forgot to sign out yesterday."}),/actual departure/);
+await assert.rejects(prior(guardian,school,{presenceId:oldPresence,departureTime:"16:00",confirmed:true,reason:"Not my attendance record."}),/active staff identity/);
+assert.deepEqual(await prior(teacher,school,{presenceId:oldPresence,departureTime:"16:00",confirmed:true,reason:"Forgot to sign out yesterday."}),[]);
+assert.equal(await scalar("select count(*)::int as value from khpos_school_checkout_corrections"),1);
+await arrive();
+await db.exec("set role authenticated");
+await assert.rejects(db.query("select * from khpos_teacher_attendance_days"),/permission denied/);
+await assert.rejects(db.query("select * from khpos_school_checkout_corrections"),/permission denied/);
+await db.exec("reset role");
+await db.close();
+console.log("Attendance history, timetable-based missed check-ins, excused leave, role isolation, prior check-out gate and audited self correction passed.");
