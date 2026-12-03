@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { CustodianSuccessionPanel } from "@/components/khpos/CustodianSuccessionPanel";
+import { CustodianInvitationDisclosure } from "@/components/khpos/CustodianInvitationDisclosure";
 import Link from "next/link";
 import { ArrowRight, BookOpenCheck, Building2, CalendarDays, ClipboardCheck, ChevronDown } from "lucide-react";
 
@@ -139,12 +139,7 @@ export default function KhposAccessPage() {
           <p className="text-xs text-slate-400 sm:text-sm">Account access and KHP-OS access are intentionally different.</p>
 
           <div className="grid w-full grid-cols-1 items-start gap-3">
-            <details className="group min-w-0 rounded-2xl border border-white/15 bg-white/5 px-4 text-sm text-white sm:px-5">
-              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 font-bold text-mint-300 [&::-webkit-details-marker]:hidden">
-                Accept a School Custodian invitation <ChevronDown aria-hidden="true" className="size-5 shrink-0 transition-transform group-open:rotate-180" />
-              </summary>
-              <div className="border-t border-white/10 py-4"><CustodianSuccessionPanel scope="candidate" /></div>
-            </details>
+            <CustodianInvitationDisclosure />
             <details className="group min-w-0 rounded-2xl border border-white/15 bg-white/5 px-4 text-sm text-slate-300 sm:px-5">
               <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 py-3 font-bold text-white [&::-webkit-details-marker]:hidden">
                 KAEC HQ and platform administration <ChevronDown aria-hidden="true" className="size-5 shrink-0 transition-transform group-open:rotate-180" />

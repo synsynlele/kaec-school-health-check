@@ -83,7 +83,17 @@ export function AccountAccess() {
       setAssessments(body.assessments ?? []);
       setSharedReports(body.sharedReports ?? []);
       const sessionResponse = await fetch("/api/kshc/session", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
-      if (!sessionResponse.ok) { setError("Could not establish your assessment session. Please sign in again."); setState("ready"); return; }
+      if (!sessionResponse.ok) {
+        if (!active) return;
+        if (sessionResponse.status === 503) {
+          setLoadFailed(true);
+          setError("Sign-in is temporarily unavailable. Please try again shortly.");
+        } else {
+          setError("Could not establish your session. Please sign in again.");
+        }
+        setState("ready");
+        return;
+      }
       const next = new URLSearchParams(window.location.search).get("next");
       if (next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")) {
         window.location.replace(next);
