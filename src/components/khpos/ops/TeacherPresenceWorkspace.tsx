@@ -443,6 +443,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
             :<div className="space-y-3">
               <p className="text-sm"><b>Staff member:</b> {data.staff.name}</p>
               <p className="text-sm"><b>School day:</b> {data.localDay}</p>
+              {!!data.previousOpenSchoolAttendance?.length&&<div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-slate-900"><h3 className="font-bold">Finish previous school attendance</h3><p className="text-sm">Report your actual departure. This is an auditable correction, not a verified GPS check-out. Complete any unfinished class with your school leader first.</p>{data.previousOpenSchoolAttendance.map(previous=><form key={previous.id} className="space-y-2 rounded-lg border p-3" onSubmit={event=>{event.preventDefault();const values=new FormData(event.currentTarget);void act("school_previous_out",{presenceId:previous.id,departureTime:values.get("departureTime"),reason:values.get("reason"),confirmed:values.has("confirmed")},"Previous school attendance closed with your self-reported departure.");}}><p className="font-bold">{previous.date} · Arrival {dateTime(previous.in)}</p><label className="block text-sm font-semibold">Actual departure time<input name="departureTime" type="time" required className={field}/></label><label className="block text-sm font-semibold">Why did you miss check-out?<textarea name="reason" minLength={15} maxLength={500} required className={field}/></label><label className="flex gap-2 text-sm"><input type="checkbox" name="confirmed" required/>I confirm this is my actual departure time.</label><button disabled={Boolean(busy)} className="rounded-xl bg-slate-900 px-4 py-2 font-bold text-white disabled:opacity-50">Close previous school day</button></form>)}</div>}
               {data.todayPresence?<>
                 <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><b>School check-in recorded:</b> {dateTime(data.todayPresence.in)}<br/><b>School check-out recorded:</b> {dateTime(data.todayPresence.out)}{data.todayPresence.administrativelyClosed?" (administratively closed)":""}</p>
                 <AttendanceLocationEvidence location={data.todayPresence.checkInLocation} label="Arrival location"/>
@@ -457,7 +458,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
                 <select id="schoolCampus" className={field} value={campusId} onChange={e=>setCampusId(e.target.value)}>
                   {data.campuses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                <button disabled={!campusId||Boolean(busy)} onClick={()=>void act("school_in",{campusId},"School check-in recorded.")}
+                <button disabled={!campusId||Boolean(busy)||Boolean(data.previousOpenSchoolAttendance?.length)} onClick={()=>void act("school_in",{campusId},"School check-in recorded.")}
                   className="w-full rounded-xl bg-brand-700 px-4 py-3 font-bold text-white disabled:opacity-50">Record School Check-in</button>
               </>}
             </div>}
