@@ -3,6 +3,7 @@ create index if not exists khpos_staff_open_attendance_lookup on public.khpos_op
 create or replace function khpos_private.require_closed_school_attendance()
 returns trigger language plpgsql security definer set search_path='' as $$
 begin
+ if new.checked_out_at is not null then return new; end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('school-attendance:'||new.organisation_id::text||':'||new.staff_id::text,0));
  if exists(select 1 from public.khpos_ops_staff_day_presence p where p.organisation_id=new.organisation_id and p.staff_id=new.staff_id and p.checked_out_at is null and p.local_day<new.local_day) then
    raise exception 'Close your previous school attendance before signing in today.' using errcode='22023';
