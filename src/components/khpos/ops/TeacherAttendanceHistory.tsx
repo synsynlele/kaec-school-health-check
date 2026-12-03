@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
-import { lagosLocalDay } from "@/lib/khpos/ops/attendance-guidance";
 
 type Day={day:string;status:string;arrival:string|null;departure:string|null;reportingAt:string|null;scheduleKnown:boolean};
 type Teacher={staff_id:string;name:string;present:number;punctual:number;late:number;absent:number;excused:number;unresolved:number;unclassified:number;classesScheduled:number;classesCheckedIn:number;classesMissed:number;missedClasses:{id:string;day:string;subject:string;className:string;start:string;end:string}[];days:Day[]};
@@ -37,8 +36,7 @@ function TeacherRecord({teacher,leadership}:{teacher:Teacher;leadership:boolean}
     </details>
   </article>;
 }
-export function TeacherAttendanceHistory({organisationId,leadership=false,refresh=0}:{organisationId:string;leadership?:boolean;refresh?:number}){
-  const today=lagosLocalDay(Date.now());
+export function TeacherAttendanceHistory({organisationId,today,leadership=false,refresh=0}:{organisationId:string;today:string;leadership?:boolean;refresh?:number}){
   const [mode,setMode]=useState<"week"|"month">("month");
   const [month,setMonth]=useState(today.slice(0,7));
   const [day,setDay]=useState(today);
