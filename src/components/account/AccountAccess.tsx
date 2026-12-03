@@ -60,7 +60,7 @@ export function AccountAccess() {
       const response = await fetch("/api/account?view=schools", {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(32000),
       });
       const body = (await response.json()) as {
         ok?: boolean;

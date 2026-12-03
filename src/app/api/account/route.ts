@@ -17,8 +17,8 @@ export async function GET(request: Request) {
   try {
     const token = bearerTokenFromRequest(request);
     if (!token) throw new KhposAuthError("Sign in to continue.", 401);
-    const user = await verifyKhposAccessToken(token);
     const view = new URL(request.url).searchParams.get("view");
+    const user = await verifyKhposAccessToken(token, { retryTemporaryFailure: view === "schools" });
     const { partnerships, platformAdmin, visibleAssessments, sharedReports } =
       await retryFutureIssuedJwtTask(async () => {
         if (view === "admin") return { partnerships: [], platformAdmin: await getKhposPlatformAccess(user.id), visibleAssessments: [], sharedReports: [] };

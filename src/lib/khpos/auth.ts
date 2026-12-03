@@ -41,32 +41,39 @@ function assuranceLevelFromVerifiedToken(
   }
 }
 
+async function fetchVerifiedUser(accessToken: string, serviceKey: string, retryTemporaryFailure: boolean): Promise<Response> {
+  const maxAttempts = retryTemporaryFailure ? 2 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 500));
+
+    try {
+      const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(11000),
+      });
+      if (response.status === 429) break;
+      if (response.status < 500) return response;
+    } catch {
+      // Network failures are retried only on the account entry path.
+    }
+  }
+
+  throw new KhposAuthError("Sign-in is temporarily unavailable. Please try again shortly.", 503);
+}
+
 export async function verifyKhposAccessToken(
   accessToken: string,
+  { retryTemporaryFailure = false }: { retryTemporaryFailure?: boolean } = {},
 ): Promise<VerifiedKhposUser> {
   if (!SUPABASE_URL || !SUPABASE_SERVER_KEY) {
     throw new KhposAuthError("KHP-OS authentication is not configured.", 503);
   }
 
-  let response: Response;
-  const temporarilyUnavailable = () => new KhposAuthError(
-    "Sign-in is temporarily unavailable. Please try again shortly.", 503,
-  );
-  try {
-    response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-      headers: {
-        apikey: SUPABASE_SERVER_KEY,
-        Authorization: `Bearer ${accessToken}`,
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(6500),
-    });
-  } catch {
-    throw temporarilyUnavailable();
-  }
-  if (response.status >= 500 || response.status === 429) {
-    throw temporarilyUnavailable();
-  }
+  const response = await fetchVerifiedUser(accessToken, SUPABASE_SERVER_KEY, retryTemporaryFailure);
 
   if (!response.ok) {
     throw new KhposAuthError("Your session has expired. Sign in again.", 401);
