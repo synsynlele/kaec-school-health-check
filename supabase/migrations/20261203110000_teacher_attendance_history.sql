@@ -57,7 +57,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare today date:=(now() at time zone 'Africa/Lagos')::date;
  from_day date:=(p_input->>'from')::date; to_day date:=(p_input->>'to')::date;
  campus uuid:=nullif(p_input->>'campus','')::uuid;
- subject uuid:=nullif(p_input->>'staff','')::uuid;
+ v_subject uuid:=nullif(p_input->>'staff','')::uuid;
  leader boolean:=coalesce((p_input->>'leadership')::boolean,false);
  page_offset integer:=greatest(0,least(coalesce((p_input->>'offset')::int,0),100000));
  result jsonb;
@@ -81,7 +81,7 @@ begin
  else 'scheduled' end status
  from public.khpos_teacher_class_days d join public.khpos_ops_staff s on s.id=d.staff_id and s.organisation_id=p_school
  where d.school_id=p_school and d.school_day between from_day and least(to_day,today)
- and (campus is null or d.campus_id=campus) and (subject is null or d.staff_id=subject)
+ and (campus is null or d.campus_id=campus) and (v_subject is null or d.staff_id=v_subject)
  and ((not leader and s.user_id=p_actor) or (leader and (khpos_private.learner_register_role(p_actor,p_school,d.campus_id,array['SCHOOL_GUARDIAN']) or khpos_private.finance_access(p_actor,p_school,d.campus_id,true))))
  ), evidence as (
    select d.staff_id,d.campus_id,d.school_day,d.staff_name,d.expected,d.reporting_at,d.late_after
@@ -115,7 +115,7 @@ begin
    from evidence e join public.khpos_ops_staff s on s.id=e.staff_id and s.organisation_id=p_school
    left join public.khpos_ops_staff_day_presence p on p.organisation_id=p_school and p.staff_id=e.staff_id and p.local_day=e.school_day
    left join public.khpos_teacher_attendance_reviews r on r.campus_id=e.campus_id and r.staff_id=e.staff_id and r.school_day=e.school_day
-   where (campus is null or e.campus_id=campus) and (subject is null or e.staff_id=subject)
+   where (campus is null or e.campus_id=campus) and (v_subject is null or e.staff_id=v_subject)
      and ((not leader and s.user_id=p_actor) or (leader and (khpos_private.learner_register_role(p_actor,p_school,e.campus_id,array['SCHOOL_GUARDIAN']) or khpos_private.finance_access(p_actor,p_school,e.campus_id,true))))
  ), classified as (
    select *,case
