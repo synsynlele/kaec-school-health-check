@@ -266,13 +266,14 @@ export function InstitutionalLibrary({
       }
 
       setLibrary(body.library);
+      if (!initialEditId && !initialQuery && !initialCriticalOnly) setPolicyView(body.library.policies.some(p=>p.adopted ?? Boolean(p.activeVersion)) ? "school" : "templates");
       setError("");
     });
 
     return () => {
       active = false;
     };
-  }, [organisationId, supabase]);
+  }, [organisationId, supabase, initialEditId, initialQuery, initialCriticalOnly]);
 
   useEffect(() => {
     if (!library || !focusedProcessId || tab !== "processes") return;
@@ -355,8 +356,9 @@ export function InstitutionalLibrary({
   const date = new Date();
   const today = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
   const reviewDue = (item: KhposOpsPolicy) => Boolean(item.activeVersion?.reviewDate && item.activeVersion.reviewDate <= today);
-  const categoryOptions = [...new Set(library.policies.map((item) => item.operatingSystem))].sort((a,b) => readable(a).localeCompare(readable(b)));
-  const policies = library.policies.filter(
+  const schoolPolicies = library.policies.filter(item => (item.adopted ?? Boolean(item.activeVersion || item.code.includes("-CUSTOM-"))) || ((requiredOnly || criticalOnly) && item.requiredForMyRole));
+  const categoryOptions = [...new Set(schoolPolicies.map((item) => item.operatingSystem))].sort((a,b) => readable(a).localeCompare(readable(b)));
+  const policies = schoolPolicies.filter(
     (item) =>
       (!requiredOnly || item.requiredForMyRole) &&
       (!category || item.operatingSystem === category) &&
@@ -418,15 +420,15 @@ export function InstitutionalLibrary({
             School library
           </h1>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-brand-100 sm:text-base">
-            One controlled source for what your school requires, how work should happen and the tools people use to execute it. Registered items are visible without being falsely treated as adopted documents.
+            One controlled source for what your school requires, how work should happen and the tools people use to execute it. Your school policies are separate from available KAEC master standards.
           </p>
 
           <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Link href={`/khpos/${organisationId}/library?tab=policies#library-records`}
               onClick={() => { setFocusedProcessId(""); setQuery(""); setCriticalOnly(false); setRequiredOnly(false); }}
               className="rounded-2xl border border-white/10 bg-white/10 p-4 hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white">
-              <p className="text-xs font-bold text-brand-100">Policy register</p>
-              <p className="mt-1 text-3xl font-black">{library.summary.policyCount}</p>
+              <p className="text-xs font-bold text-brand-100">My school policies</p>
+              <p className="mt-1 text-3xl font-black">{library.policies.filter(item=>item.adopted ?? Boolean(item.activeVersion)).length}</p>
               <p className="mt-1 text-xs text-brand-100">{library.summary.activePolicyDocuments} approved documents</p>
             </Link>
             <Link href={`/khpos/${organisationId}/library?tab=policies#library-records`}
@@ -558,7 +560,7 @@ export function InstitutionalLibrary({
                 <button type="button" onClick={() => { setQuery(""); setRequiredOnly(false); setCriticalOnly(false); setCategory(""); setPolicyStatus("all"); setPolicyPage(1); }} className="min-h-11 rounded-xl border border-slate-200 px-3 font-bold text-brand-800">Clear filters</button>
               </div>
             </div>
-            {!policies.length && <p className="rounded-2xl border border-dashed bg-white p-5 text-sm text-slate-600">No policies match these filters.</p>}
+            {!policies.length && <p className="rounded-2xl border border-dashed bg-white p-5 text-sm text-slate-600">{schoolPolicies.length ? "No policies match these filters." : "No adopted policies yet. Choose a template from the KAEC Policy Library or create your own."}</p>}
             {visiblePolicies.map((policy) => (
               <div key={policy.id} className="space-y-2">
                 {reviewDue(policy) && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">Policy review due · {policy.activeVersion?.reviewDate}</p>}
