@@ -46,7 +46,7 @@ returns void language sql security definer set search_path='' as $$
  where (p_school is null or p.organisation_id=p_school) and p.is_active and s.status='active' and t.status='active' and d.day between t.start_date and t.end_date
    and extract(isodow from d.day)::integer=p.weekday and a.start_date<=d.day and (a.end_date is null or a.end_date>=d.day) and st.start_date<=d.day
  on conflict(school_id,period_id,school_day) do nothing;
-$;
+$$;
 revoke all on function khpos_private.capture_teacher_attendance_day(uuid) from public,anon,authenticated,service_role;
 -- Two captures ensure new staff are included, while the day's original cutoff is retained.
 select khpos_private.capture_teacher_attendance_day();
