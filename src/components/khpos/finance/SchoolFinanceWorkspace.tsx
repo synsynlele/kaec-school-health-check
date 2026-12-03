@@ -8,6 +8,7 @@ import { SchoolFinancialHealthWorkspace } from "@/components/khpos/ops/SchoolFin
 import { FinanceOversight } from "./FinanceOversight";
 import { FinanceCollection } from "./FinanceCollection";
 import { FinanceLearners } from "./FinanceLearners";
+import { StaffPayroll } from "./StaffPayroll";
 import { Approvals, FinanceAccounts, FinanceBilling, FinanceTransactions, type OperationProps } from "./FinanceOperations";
 import { FinanceAudit, FinanceBudgets, FinanceObligations, FinanceOverview, FinanceReports, OfficialSnapshot } from "./FinanceReporting";
 import { Expand, Field, FinanceForm, LoadingState, card, financeFetch, primary, secondary, selectClass, str, useFinanceData,
@@ -15,7 +16,7 @@ import { Expand, Field, FinanceForm, LoadingState, card, financeFetch, primary, 
 
 const tabs = [
   ["Overview",LayoutDashboard],["Learners",BookOpen],["Billing",ReceiptText],["Income & Expenses",CircleDollarSign],
-  ["Budgets",ClipboardList],["Reports & Financial Health",BarChart3],["Settings",Settings2],
+  ["Salaries",CircleDollarSign],["Budgets",ClipboardList],["Reports & Financial Health",BarChart3],["Settings",Settings2],
 ] as const;
 
 type Context = { campuses: { id: string; name: string; canApprove: boolean; canManage?: boolean }[]; school: string; schoolWide: boolean };
@@ -126,7 +127,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
     {directory && campus && oversightOnly && <p role="status">Ask an authorised School Custodian or Finance/Admin Officer to manage learner records.</p>}
     {!directory && campus && oversightOnly && <FinanceOversight key={campusKey} call={call} />}
     {campus && !oversightOnly && <>
-      {!directory && !collection && <nav aria-label="School Finance sections" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 sm:grid-cols-3 xl:grid-cols-7">
+      {!directory && !collection && <nav aria-label="School Finance sections" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 sm:grid-cols-3 xl:grid-cols-4">
         {tabs.map(([name,Icon])=><button key={name} type="button" aria-current={tab===name?"page":undefined} disabled={busy}
           onClick={()=>changeTab(name)}
           className={"flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm font-semibold leading-snug "+
@@ -163,6 +164,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
         {tab==="Billing" && period && <FinanceBilling key={period+learner} p={p} classes={catalog.data?.classes??[]} initialLearner={learner} reload={reload} />}
         {tab==="Overview" && period && <FinanceOverview key={period} p={p} open={changeTab} />}
         {tab==="Income & Expenses" && period && <FinanceTransactions key={period} p={p} />}
+        {tab==="Salaries" && <StaffPayroll key={campusKey} p={p} />}
         {tab==="Budgets" && period && <div key={period} className="space-y-4"><FinanceBudgets p={p} /><FinanceObligations p={p} /></div>}
         {tab==="Reports & Financial Health" && <>
           {period && <FinanceReports key={period} p={p} />}
