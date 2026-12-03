@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getKaecPolicyBaseline, getKaecProcessBaseline } from "@/lib/khpos/ops/baselines";
+import { KAEC_MASTER_POLICIES } from "@/lib/khpos/ops/master-policy-library";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -38,6 +39,8 @@ export interface KhposOpsPolicy {
   requiredForMyRole: boolean;
   acknowledgementRequired: boolean;
   canAcknowledge?: boolean;
+  /** An actual school document, not an untouched installed standard starter. */
+  adopted?: boolean;
   acknowledgedAt: string | null;
   activeVersion: KhposOpsPolicyVersion | null;
 }
@@ -459,11 +462,28 @@ export async function getKhposOpsLibrary(
     }
   }
 
+  const adoptedIds = new Set(library.policies.filter(policy => Boolean(policy.activeVersion) || policy.code.includes("-CUSTOM-")).map(policy => policy.id));
+  const candidateIds = library.policies.filter(policy => !adoptedIds.has(policy.id)).map(policy => policy.id);
+  if (candidateIds.length) {
+    const { data: revisions, error: revisionError } = await admin().from("khpos_ops_policy_versions")
+      .select("id,policy_id,status,standard_release_id").in("policy_id", candidateIds).in("status", ["draft","in_review","active"]);
+    if (revisionError) throw new KhposOpsLibraryError("Policy adoption status could not be verified.", 500);
+    const untouchedCandidates = (revisions ?? []).filter(row => row.status === "draft" && row.standard_release_id);
+    for (const row of revisions ?? []) if (row.status !== "draft" || !row.standard_release_id) adoptedIds.add(row.policy_id);
+    if (untouchedCandidates.length) {
+      const { data: events, error: eventError } = await admin().from("khpos_ops_policy_events").select("policy_version_id")
+        .eq("organisation_id",organisationId).in("policy_version_id",untouchedCandidates.map(row=>row.id)).in("action",["edited","submitted","approved"]);
+      if (eventError) throw new KhposOpsLibraryError("Policy adoption history could not be verified.", 500);
+      const workedOn = new Set((events ?? []).map(row=>row.policy_version_id));
+      for (const row of untouchedCandidates) if (workedOn.has(row.id)) adoptedIds.add(row.policy_id);
+    }
+  }
+
   return {
     ...library,
     policies: library.policies.map((policy) => policy.code.includes("-CUSTOM-")
       ? { ...policy, canAcknowledge: executiveMembership || acknowledgeableCustom.has(policy.id) || policy.requiredForMyRole }
-      : policy),
+      : policy).map(policy => ({...policy, adopted: adoptedIds.has(policy.id)})),
     tools: library.tools.map((tool) => ({
       ...tool,
       schemaDefinition: schemaById.get(tool.id) ?? {},
@@ -660,7 +680,7 @@ export async function getPolicyGovernance(organisationId: string, userId: string
     roleOptions: roleResult.data ?? [],
     customPolicyRoles: mappingResult.data ?? [],
     baselines: Object.fromEntries(
-      library.policies.map((policy) => [policy.id, getKaecPolicyBaseline(policy)]),
+      library.policies.map((policy) => [policy.id, KAEC_MASTER_POLICIES[policy.code] ?? getKaecPolicyBaseline(policy)]),
     ),
   };
 }
@@ -676,6 +696,12 @@ export async function governPolicy(
     }
     const policy = library.policies.find((item) => item.id === policyId);
     if (!policy) throw new KhposOpsLibraryError("Policy not found in this school.", 404);
+    if (input.adoptTemplate === true) {
+      if (policy.adopted || !Object.hasOwn(KAEC_MASTER_POLICIES, policy.code)) throw new KhposOpsLibraryError("Select an available KAEC master policy.", 409);
+      const {error} = await admin().rpc("khpos_ops_adopt_policy_template_server", {p_actor:userId,p_school:organisationId,p_policy:policyId,p_input:input});
+      if (error) throw new KhposOpsLibraryError(error.message,error.code === "42501" ? 403 : 409);
+      return getPolicyGovernance(organisationId,userId);
+    }
     if (policy.code.includes("-CUSTOM-")) {
       const { count, error: mappingError } = await admin().from("khpos_ops_policy_roles")
         .select("id", { count: "exact", head: true }).eq("policy_id", policyId);
