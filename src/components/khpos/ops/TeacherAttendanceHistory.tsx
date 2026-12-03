@@ -5,7 +5,7 @@ import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { lagosLocalDay } from "@/lib/khpos/ops/attendance-guidance";
 
 type Day={day:string;status:string;arrival:string|null;departure:string|null;reportingAt:string|null;scheduleKnown:boolean};
-type Teacher={staff_id:string;name:string;present:number;punctual:number;late:number;absent:number;excused:number;unresolved:number;unclassified:number;days:Day[]};
+type Teacher={staff_id:string;name:string;present:number;punctual:number;late:number;absent:number;excused:number;unresolved:number;unclassified:number;classesScheduled:number;classesCheckedIn:number;classesMissed:number;missedClasses:{id:string;day:string;subject:string;className:string;start:string;end:string}[];days:Day[]};
 const labels:Record<string,string>={punctual:"Punctual",late:"Late",absent:"Confirmed absence",excused:"Not expected / excused",expected:"Expected",unresolved:"Awaiting review",present_unclassified:"Present · punctuality unverified",unclassified:"Not classified"};
 function bounds(mode:"week"|"month",selected:string){
   if(mode==="month"){
@@ -27,6 +27,8 @@ function TeacherRecord({teacher,leadership}:{teacher:Teacher;leadership:boolean}
       <p className="text-xs font-semibold text-slate-600 break-words">{label}</p><p className="mt-1 text-2xl font-black tabular-nums">{count}</p>
     </div>)}</div>
     {teacher.unclassified>0&&<p className="text-xs text-slate-600">{teacher.unclassified} present day(s) have no verified arrival time or historical schedule. They are not counted as punctual or late.</p>}
+    <div className="grid grid-cols-3 gap-2">{[["Scheduled classes",teacher.classesScheduled],["Class check-ins",teacher.classesCheckedIn],["Missed class check-ins",teacher.classesMissed]].map(([label,value])=><div className="min-w-0 rounded-xl border border-slate-200 p-2" key={label}><p className="text-xs text-slate-600 break-words">{label}</p><p className="font-black text-xl">{value}</p></div>)}</div>
+    {!!teacher.missedClasses?.length&&<details className="rounded-xl border border-amber-200 p-3"><summary className="cursor-pointer font-bold text-sm">Missed class check-ins ({teacher.classesMissed})</summary><div className="mt-2 space-y-2">{teacher.missedClasses.map(lesson=><div key={lesson.id+lesson.day} className="rounded-lg bg-slate-50 p-2 text-sm"><b>{lesson.subject} · {lesson.className}</b><p>{lesson.day} · {time(lesson.start)}–{time(lesson.end)}</p></div>)}</div></details>}
     <details className="rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-bold">Daily records ({teacher.days.length})</summary>
       <div className="mt-3 space-y-2">{teacher.days.map(day=><div key={day.day} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-slate-100 p-2 text-sm">
         <div><b>{day.day}</b><p className={day.status==="late"||day.status==="unresolved"?"text-amber-800":day.status==="absent"?"text-rose-800":"text-slate-700"}>{labels[day.status]??day.status}</p></div>
@@ -62,7 +64,7 @@ export function TeacherAttendanceHistory({organisationId,leadership=false,refres
   const current=state?.key===requestKey?state:undefined;
   return <section className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
     <h2 className="text-lg font-black">{leadership?"Teacher attendance history":"My attendance record"}</h2>
-    <p className="text-sm text-slate-600">School clock-in records, not class check-ins. Late days are included in days present. Historical schedules are not inferred; unresolved clock-ins require review. No salary deduction is calculated.</p>
+    <p className="text-sm text-slate-600">School clock-in records, not class check-ins. Late days are included in days present. Historical schedules are not inferred; unresolved clock-ins require review. Missed class check-ins are counted after the class window closes; approved leave and cancelled school days are excluded. This is evidence for review, not proof a lesson was not taught. No salary deduction is calculated.</p>
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex gap-1 rounded-xl border p-1">{(["week","month"] as const).map(value=><button type="button" key={value} aria-pressed={mode===value} onClick={()=>{setMode(value);setPage(0);}} className={"min-h-10 rounded-lg px-3 text-sm font-bold "+(mode===value?"bg-brand-700 text-white":"text-slate-700")}>{value==="week"?"Week":"Month"}</button>)}</div>
       {mode==="month"?<label className="grid gap-1 text-sm font-semibold">Select month<input type="month" value={month} max={today.slice(0,7)} onChange={event=>{if(event.target.value){setMonth(event.target.value);setPage(0);}}} className="min-h-11 rounded-xl border px-3"/></label>:<label className="grid gap-1 text-sm font-semibold">Choose a day in the week<input type="date" max={today} value={day} onChange={event=>{if(event.target.value){setDay(event.target.value);setPage(0);}}} className="min-h-11 rounded-xl border px-3"/></label>}
