@@ -94,7 +94,7 @@ export function NotificationBell({
   const refresh = useCallback(async (force = false) => {
     if (!isActiveBell(mobile) || document.visibilityState !== "visible" || pendingRequest.current) return;
     if (!force && Date.now() < retryAfter.current) return;
-    if (!force && Date.now() - lastFetch.current < 25_000) return;
+    if (!force && Date.now() - lastFetch.current < 180_000) return;
     lastFetch.current = Date.now();
     const requestId = ++latestRequest.current;
     const controller = new AbortController();
@@ -177,11 +177,11 @@ export function NotificationBell({
       setTotal(0);
       setError(false);
       void refresh(true);
-    }, 8_000);
+    }, 25_000 + Math.random() * 10_000);
     // Poll only on the active visible layout; mutations refresh immediately.
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, 60_000);
+    }, 300_000);
     const onFocus = () => void refresh();
     const onVisibility = () => {
       if (document.visibilityState === "visible") void refresh();
