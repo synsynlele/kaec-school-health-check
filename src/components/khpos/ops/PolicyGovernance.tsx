@@ -96,6 +96,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const adopted = (item: KhposOpsPolicy) => item.adopted ?? Boolean(item.activeVersion || item.code.includes("-CUSTOM-"));
   const policy = policies.find((item) => item.id === selected);
   const current = versions.find((item) => item.policy_id === selected && ["draft", "in_review"].includes(item.status));
+  const adoptingTemplate = Boolean(policy && !adopted(policy) && baselineLoaded);
   const policyOptions = useMemo(
     () =>
       policies
@@ -270,7 +271,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       const { data } = await supabase.auth.getSession();
       if (!data.session) throw new Error("Your session ended. Sign in again.");
       const input = action === "save" ? {
-        ...(current ? { versionId: current.id } : {}), purpose, scope, effectiveDate, reviewDate,
+        ...(current ? { versionId: current.id } : {}), ...(adoptingTemplate ? {adoptTemplate:true} : {}), purpose, scope, effectiveDate, reviewDate,
         ...Object.fromEntries(fields.map(({ key, api }) => [api, sections[key].split("\n").map((s) => s.trim()).filter(Boolean)])),
       } : { versionId: current?.id, note };
       const response = await fetch(`/api/khpos/ops/library/${organisationId}/governance`, {
@@ -289,7 +290,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       setMessage(action === "approve" ? "Approved and published. Staff acknowledgement now applies to this version." :
         action === "submit" ? "Submitted for independent review." : action === "return" ? "Returned to the author with your note." : "Draft saved.");
       setNote("");
-      if (action === "approve" || action === "return") onViewChange("school");
+      if (action === "approve" || action === "return" || (action==="save" && adoptingTemplate)) onViewChange("school");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Policy action failed."); }
     finally { setBusy(false); }
   }
@@ -297,7 +298,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const matching = (item: KhposOpsPolicy) => (!query.trim() || `${item.code} ${item.name} ${item.operatingSystem} ${item.ownerLabel}`.toLowerCase().includes(query.trim().toLowerCase())) && (!catalogueCategory || item.operatingSystem === catalogueCategory);
   const templateOrder = ["CUL","SAF","ACD","LPI","HPD","PAR","FIN","PEO","GOV","OPS","IPA","EVT"];
   const rankTemplate = (item: KhposOpsPolicy) => {const rank=templateOrder.indexOf(item.code.split("-")[0]);return rank<0?templateOrder.length:rank;};
-  const templates = policies.filter(item => !item.code.includes("-CUSTOM-") && Boolean(baselines[item.id])).sort((a,b)=>Number(Boolean(baselines[b.id]?.source))-Number(Boolean(baselines[a.id]?.source)) || rankTemplate(a)-rankTemplate(b) || a.code.localeCompare(b.code));
+  const templates = policies.filter(item => !item.code.includes("-CUSTOM-") && Boolean(baselines[item.id]?.source?.startsWith("KNS approved policy "))).sort((a,b)=>Number(Boolean(baselines[b.id]?.source))-Number(Boolean(baselines[a.id]?.source)) || rankTemplate(a)-rankTemplate(b) || a.code.localeCompare(b.code));
   const available = templates.filter(item=>!adopted(item));
   const adoptedPolicies = policies.filter(adopted);
   const pending = policies.filter(item => versions.some(v => v.policy_id === item.id && v.status === "in_review"));
@@ -447,7 +448,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         </div>
       )}
       {current?.review_note && <p className="rounded-xl bg-amber-50 p-3 text-sm">Review note: {current.review_note}</p>}
-      {canDraftCurrent && (!current || (current.status === "draft" && current.author_id === userId)) && <div className="space-y-4">
+      {canDraftCurrent && (adoptingTemplate || !current || (current.status === "draft" && current.author_id === userId)) && <div className="space-y-4">
         <label className="block text-sm font-bold">Purpose<textarea className="mt-1 w-full rounded-xl border p-3" rows={3} value={purpose} onChange={(e) => setPurpose(e.target.value)} /></label>
         <label className="block text-sm font-bold">Where this applies<textarea className="mt-1 w-full rounded-xl border p-3" rows={3} value={scope} onChange={(e) => setScope(e.target.value)} /></label>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -457,8 +458,8 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         {fields.map(({ key, label }) => <label key={key} className="block text-sm font-bold">{label} <span className="font-normal text-slate-500">(one statement per line)</span>
           <textarea className="mt-1 w-full rounded-xl border p-3" rows={3} value={sections[key]} onChange={(e) => setSections({ ...sections, [key]: e.target.value })} />
         </label>)}
-        <button type="button" disabled={busy} onClick={() => void act("save")} className="rounded-full bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Save draft</button>
-        {current && <button type="button" disabled={busy} onClick={() => void act("submit")} className="ml-2 rounded-full bg-brand-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Submit for review</button>}
+        <button type="button" disabled={busy} onClick={() => void act("save")} className="rounded-full bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{adoptingTemplate ? "Adopt and save school draft" : "Save draft"}</button>
+        {current && !adoptingTemplate && <button type="button" disabled={busy} onClick={() => void act("submit")} className="ml-2 rounded-full bg-brand-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Submit for review</button>}
       </div>}
       {canReviewCurrent && current && <div className="space-y-3 rounded-xl border border-amber-200 p-4">
         <p className="text-sm">Review the full draft above or in the fields below before approving. The author cannot approve their own version.</p>
@@ -469,11 +470,11 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
         <button type="button" disabled={busy || !note.trim()} onClick={() => void act("return")} className="rounded-full border px-5 py-3 text-sm font-bold disabled:opacity-50">Return with reason</button>
         <button type="button" disabled={busy} onClick={() => void act("approve")} className="ml-2 rounded-full bg-brand-700 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">Approve and publish</button>
       </div>}
-      {current && <PolicySourceFiles key={current.id} organisationId={organisationId} versionId={current.id} canUpload={current.status === "draft" && current.author_id === userId} />}
+      {current && !adoptingTemplate && <PolicySourceFiles key={current.id} organisationId={organisationId} versionId={current.id} canUpload={current.status === "draft" && current.author_id === userId} />}
       {policy.activeVersion && !current && <PolicySourceFiles key={policy.activeVersion.id} organisationId={organisationId} versionId={policy.activeVersion.id} canUpload={false} />}
       {canConfigure && !current && <PolicyMaintenance key={policy.activeVersion?.id ?? policy.id} organisationId={organisationId} policy={policy} canArchive={roleCodes.includes("SCHOOL_CUSTODIAN")} onArchived={() => window.location.reload()} />}
       {policy.activeVersion && canConfigure && <FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} onSaved={setPublications} />}
-      {history.length > 0 && <details className="rounded-2xl border border-slate-200 p-4">
+      {!adoptingTemplate && history.length > 0 && <details className="rounded-2xl border border-slate-200 p-4">
         <summary className="cursor-pointer font-bold">Revision history ({history.length})</summary>
         <div className="mt-3 space-y-2">
           {history.map((item) => <details key={item.id} className="rounded-xl border p-3 text-sm">
