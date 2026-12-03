@@ -73,7 +73,7 @@ begin
  if p_action='list' then
   with roster as (
     select s.id as staff_id,s.display_name as name from public.khpos_ops_staff s
-    where s.organisation_id=p_school and s.campus_id=p_campus and s.status in ('ready','active') and s.start_date<= (m+interval '1 month-1 day')::date
+    where s.organisation_id=p_school and s.campus_id=p_campus and s.status in ('ready','active') and s.start_date<= (m+interval '1 month' - interval '1 day')::date
       and not exists(select 1 from public.khpos_staff_payroll_months other where other.school_id=p_school and other.staff_id=s.id and other.pay_month=m and other.campus_id<>p_campus)
     union
     select r.staff_id,r.staff_name from public.khpos_staff_payroll_months r where r.school_id=p_school and r.campus_id=p_campus and r.pay_month=m
@@ -94,7 +94,7 @@ begin
    select * into row_before from public.khpos_staff_payroll_months r where r.school_id=p_school and r.staff_id=staff and r.pay_month=m for update;
    if row_before.id is not null and row_before.campus_id<>p_campus then raise exception 'This staff member already has a record at another campus for this month.' using errcode='22023'; end if;
    if row_before.id is not null and exists(select 1 from public.khpos_staff_payroll_payments p where p.payroll_id=row_before.id and khpos_private.payroll_payment_status(p_school,p.reference,p.command_key) in ('posted','pending')) then raise exception 'A paid or pending salary record cannot be edited. Resolve the payment first.' using errcode='22023'; end if;
-   select * into employee from public.khpos_ops_staff s where s.id=staff and s.organisation_id=p_school and (row_before.id is not null or (s.campus_id=p_campus and s.status in ('ready','active') and s.start_date<=(m+interval '1 month-1 day')::date));
+   select * into employee from public.khpos_ops_staff s where s.id=staff and s.organisation_id=p_school and (row_before.id is not null or (s.campus_id=p_campus and s.status in ('ready','active') and s.start_date<=(m+interval '1 month' - interval '1 day')::date));
    if not found then raise exception 'Choose a staff member in this campus.' using errcode='22023'; end if;
    if row_before.id is null then
      insert into public.khpos_staff_payroll_months(school_id,campus_id,staff_id,pay_month,staff_name,salary,other_pay,other_description,updated_by)
