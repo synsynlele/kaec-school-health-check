@@ -45,7 +45,8 @@ assert.equal((khpos.match(/grid w-full grid-cols-1 gap-3 sm:grid-cols-2/g) ?? []
   "Both card grids must stack on small phones and share the same full desktop width");
 assert.match(khpos,/min-h-11 w-full items-center justify-between/);
 assert.match(khpos,/md:grid-cols-\[minmax\(0,1fr\)_minmax\(0,0\.65fr\)\]/);
-assert.match(khpos,/CustodianSuccessionPanel scope="candidate"/);
+assert.match(khpos,/<CustodianInvitationDisclosure \/>/);
+assert.match(fs.readFileSync("src/components/khpos/CustodianInvitationDisclosure.tsx","utf8"), /opened && .*<CustodianSuccessionPanel scope="candidate"/);
 for (const route of ["/account", "/assessment", "/khpos/hq", "/khpos/admin", "/khpos/admin/partnerships", "/khpos/portfolio", "/privacy", "/terms", "/delete-account", "/contact"]) {
   assert.ok(khpos.includes('href="' + route + '"'), "Preserve entrance route " + route);
 }

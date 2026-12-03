@@ -48,13 +48,25 @@ export async function verifyKhposAccessToken(
     throw new KhposAuthError("KHP-OS authentication is not configured.", 503);
   }
 
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: {
-      apikey: SUPABASE_SERVER_KEY,
-      Authorization: `Bearer ${accessToken}`,
-    },
-    cache: "no-store",
-  });
+  let response: Response;
+  const temporarilyUnavailable = () => new KhposAuthError(
+    "Sign-in is temporarily unavailable. Please try again shortly.", 503,
+  );
+  try {
+    response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        apikey: SUPABASE_SERVER_KEY,
+        Authorization: `Bearer ${accessToken}`,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(6500),
+    });
+  } catch {
+    throw temporarilyUnavailable();
+  }
+  if (response.status >= 500 || response.status === 429) {
+    throw temporarilyUnavailable();
+  }
 
   if (!response.ok) {
     throw new KhposAuthError("Your session has expired. Sign in again.", 401);

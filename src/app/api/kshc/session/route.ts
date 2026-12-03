@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { bearerTokenFromRequest, verifyKhposAccessToken } from "@/lib/khpos/auth";
+import { bearerTokenFromRequest, KhposAuthError, verifyKhposAccessToken } from "@/lib/khpos/auth";
 import { KSHC_SESSION_COOKIE } from "@/lib/kshc-access";
 
 export const dynamic = "force-dynamic";
@@ -15,8 +15,9 @@ export async function POST(request: Request) {
     });
     response.headers.set("Cache-Control", "private, no-store");
     return response;
-  } catch {
-    return NextResponse.json({ ok: false }, { status: 401 });
+  } catch (error) {
+    const status = error instanceof KhposAuthError ? error.status : 503;
+    return NextResponse.json({ ok: false }, { status, headers: { "Cache-Control": "private, no-store" } });
   }
 }
 

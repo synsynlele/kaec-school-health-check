@@ -45,7 +45,8 @@ assert.match(panel,/Approve transfer/);
 assert.match(panel,/keepAsGuardian/);
 assert.match(nav,/CustodianSuccessionPanel scope="school"/);
 assert.match(admin,/CustodianSuccessionPanel scope="admin"/);
-assert.match(entrance,/CustodianSuccessionPanel scope="candidate"/);
+assert.match(entrance,/<CustodianInvitationDisclosure \/>/);
+assert.match(fs.readFileSync("src/components/khpos/CustodianInvitationDisclosure.tsx","utf8"), /opened && .*<CustodianSuccessionPanel scope="candidate"/);
 for(const [file,kind] of [
   ["src/components/khpos/CustodianSuccessionPanel.tsx",ts.ScriptKind.TSX],
   ["src/lib/khpos/custodian-succession.ts",ts.ScriptKind.TS],

@@ -60,6 +60,8 @@ export function NotificationBell({
   const initialized = useRef(false);
   const lastFetch = useRef(0);
   const latestRequest = useRef(0);
+  const pendingRequest = useRef<AbortController | null>(null);
+  const retryAfter = useRef(0);
 
   const accessToken = useCallback(async () => {
     const client = createBrowserSupabaseClient();
@@ -90,10 +92,13 @@ export function NotificationBell({
   );
 
   const refresh = useCallback(async (force = false) => {
-    if (!isActiveBell(mobile)) return;
+    if (!isActiveBell(mobile) || document.visibilityState !== "visible" || pendingRequest.current) return;
+    if (!force && Date.now() < retryAfter.current) return;
     if (!force && Date.now() - lastFetch.current < 25_000) return;
     lastFetch.current = Date.now();
     const requestId = ++latestRequest.current;
+    const controller = new AbortController();
+    pendingRequest.current = controller;
 
     try {
       const token = await accessToken();
@@ -102,6 +107,7 @@ export function NotificationBell({
         {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
         },
       );
       if (!response.ok) throw new Error("Unable to load alerts");
@@ -145,14 +151,15 @@ export function NotificationBell({
       initialized.current = true;
       setAlerts(data.alerts);
       setTotal(data.total);
+      retryAfter.current = 0;
       setError(false);
     } catch {
       if (requestId === latestRequest.current) {
-        lastFetch.current = 0;
-        setAlerts([]);
-        setTotal(0);
+        retryAfter.current = Date.now() + 120_000;
         setError(true);
       }
+    } finally {
+      if (pendingRequest.current === controller) pendingRequest.current = null;
     }
   }, [accessToken, organisationId, mobile]);
 
@@ -160,6 +167,7 @@ export function NotificationBell({
     // Invalidate the previous school/request immediately; reset React state
     // from the scheduled callback rather than synchronously in an effect.
     lastFetch.current = 0;
+    retryAfter.current = 0;
     latestRequest.current += 1;
     initialized.current = false;
     seen.current.clear();
@@ -169,14 +177,14 @@ export function NotificationBell({
       setTotal(0);
       setError(false);
       void refresh(true);
-    }, 1_200);
+    }, 8_000);
     // Poll only on the active visible layout; mutations refresh immediately.
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void refresh();
-    }, 30_000);
-    const onFocus = () => void refresh(true);
+    }, 60_000);
+    const onFocus = () => void refresh();
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh(true);
+      if (document.visibilityState === "visible") void refresh();
     };
     const onActivity = (event: Event) => {
       if (
@@ -197,6 +205,8 @@ export function NotificationBell({
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(KHPOS_ACTIVITY_CHANGED, onActivity);
       latestRequest.current += 1;
+      pendingRequest.current?.abort();
+      pendingRequest.current = null;
     };
   }, [refresh, organisationId]);
 
