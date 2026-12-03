@@ -25,26 +25,34 @@ export function needsLocationReview(location: AttendanceLocation | null | undefi
   return !!location && location.status !== "within_boundary";
 }
 
-/** One reading in direct response to an attendance tap. Never watches the user. */
-export function captureAttendanceLocation({ timeoutMs = 12000 }: { timeoutMs?: number } = {}): Promise<LocationCapture> {
-  if (typeof navigator === "undefined" || !navigator.geolocation)
-    return Promise.resolve({ status: "unsupported" });
-  return new Promise(resolve => {
-    let finished = false;
-    const finish = (value: LocationCapture) => {
-      if (finished) return;
-      finished = true; clearTimeout(timer); resolve(value);
-    };
-    const timeout = Math.max(1000, Math.min(30000, timeoutMs));
-    const timer = setTimeout(() => finish({ status: "timeout" }), timeout + 3000);
-    try {
-      navigator.geolocation.getCurrentPosition(p => finish({
-        status: "captured", latitude: p.coords.latitude, longitude: p.coords.longitude,
-        accuracy: p.coords.accuracy, capturedAt: new Date(p.timestamp).toISOString(),
-      }), e => finish({ status: e.code === 1 ? "denied" : e.code === 3 ? "timeout" : "unavailable" }),
-      { enableHighAccuracy: true, maximumAge: 0, timeout });
-    } catch { finish({ status: "unavailable" }); }
-  });
+/** Short, foreground-only acquisition. Retry a weak fix, keep the freshest most accurate measurement. */
+export async function captureAttendanceLocation({ timeoutMs = 12000 }: { timeoutMs?: number } = {}): Promise<LocationCapture> {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return {status:"unsupported"};
+  const budget=Math.max(1000,Math.min(30000,timeoutMs));
+  const deadline=Date.now()+budget;
+  function read(timeout:number):Promise<LocationCapture>{
+    return new Promise(resolve=>{
+      let finished=false;
+      const finish=(value:LocationCapture)=>{if(finished)return;finished=true;clearTimeout(timer);resolve(value);};
+      const timer=setTimeout(()=>finish({status:"timeout"}),timeout);
+      try {
+        navigator.geolocation.getCurrentPosition(p=>finish({
+          status:"captured",latitude:p.coords.latitude,longitude:p.coords.longitude,
+          accuracy:p.coords.accuracy,capturedAt:new Date(p.timestamp).toISOString(),
+        }),e=>finish({status:e.code===1?"denied":e.code===3?"timeout":"unavailable"}),
+        {enableHighAccuracy:true,maximumAge:0,timeout});
+      } catch {finish({status:"unavailable"});}
+    });
+  }
+  let best=await read(Math.min(5000,budget));
+  if(best.status==="denied"||best.status==="unsupported")return best;
+  for(let attempt=0;attempt<2&&Date.now()+1000<deadline;attempt++){
+    if(best.status==="captured"&&(best.accuracy??Infinity)<=25)break;
+    const next=await read(Math.max(1000,deadline-Date.now()));
+    if(next.status==="captured"&&(best.status!=="captured"||(next.accuracy??Infinity)<=(best.accuracy??Infinity)))best=next;
+    if(next.status==="denied")break;
+  }
+  return best;
 }
 
 export function locationCaptureHelp(status: LocationCapture["status"]) {
