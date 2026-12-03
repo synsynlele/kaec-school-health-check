@@ -31,7 +31,10 @@ declare v_staff public.khpos_ops_staff%rowtype; v_presence public.khpos_ops_staf
 begin
  if not khpos_private.ops_academic_has_membership(p_actor,p_org) then raise exception 'Active school membership is required.' using errcode='42501'; end if;
  select * into v_staff from public.khpos_ops_staff s where s.organisation_id=p_org and s.user_id=p_actor and s.status='active' limit 1;
- if v_staff.id is null then return '[]'::jsonb; end if;
+ if v_staff.id is null then
+   if p_input ? 'presenceId' then raise exception 'An active staff identity is required.' using errcode='42501'; end if;
+   return '[]'::jsonb;
+ end if;
  if p_input ? 'presenceId' then
    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('school-attendance:'||p_org::text||':'||v_staff.id::text,0));
    select * into v_presence from public.khpos_ops_staff_day_presence p where p.id=(p_input->>'presenceId')::uuid and p.organisation_id=p_org and p.staff_id=v_staff.id and p.local_day<v_today and p.checked_out_at is null for update;
