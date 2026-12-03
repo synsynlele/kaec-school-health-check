@@ -92,12 +92,14 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const [publicationError, setPublicationError] = useState(false);
   const [catalogueLimit, setCatalogueLimit] = useState(20);
   const [catalogueCategory, setCatalogueCategory] = useState("");
-  const [recoveredOnly,setRecoveredOnly] = useState(true);
+  const [libraryMode,setLibraryMode] = useState<"available"|"reference">("available");
+  const adopted = (item: KhposOpsPolicy) => item.adopted ?? Boolean(item.activeVersion || item.code.includes("-CUSTOM-"));
   const policy = policies.find((item) => item.id === selected);
   const current = versions.find((item) => item.policy_id === selected && ["draft", "in_review"].includes(item.status));
   const policyOptions = useMemo(
     () =>
       policies
+        .filter(item => item.adopted ?? Boolean(item.activeVersion || item.code.includes("-CUSTOM-")))
         .map((item) => {
           const revision = versions.find(
             (version) =>
@@ -180,6 +182,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
           setRoleCodes(body.library?.operatingRoleCodes ?? []);
           setUserId(data.session.user.id);
           setCatalogueReady(true);
+          if (body.library) onPublished(body.library);
           if (initialEditId && policies.some((item) => item.id === initialEditId)) {
             choose(initialEditId, body.versions ?? [], body.baselines ?? {});
           }
@@ -208,7 +211,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     const revision = availableVersions.find((item) => item.policy_id === id && ["draft", "in_review"].includes(item.status));
     const active = policies.find((item) => item.id === id)?.activeVersion;
     const baseline = useTemplate ? availableBaselines[id] : undefined;
-    const source = revision ?? (useTemplate && baseline ? undefined : active);
+    const source = useTemplate && baseline && !policies.find(item => item.id === id)?.adopted ? undefined : revision ?? (useTemplate && baseline ? undefined : active);
     const useBaseline = !source && Boolean(baseline);
     setBaselineLoaded(useBaseline);
     setPurpose(source?.purpose ?? baseline?.purpose ?? "");
@@ -217,12 +220,12 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     setReviewDate(useBaseline ? dateForSchool(1) : revision?.review_date ?? active?.reviewDate ?? "");
     setSections({
       principles: (source?.principles ?? baseline?.principles ?? []).join("\n"),
-      policy_statements: (revision?.policy_statements ?? (useBaseline ? undefined : active?.policyStatements) ?? baseline?.policyStatements ?? []).join("\n"),
-      roles_responsibilities: (revision?.roles_responsibilities ?? (useBaseline ? undefined : active?.rolesResponsibilities) ?? baseline?.rolesResponsibilities ?? []).join("\n"),
+      policy_statements: ((useBaseline ? undefined : revision?.policy_statements) ?? (useBaseline ? undefined : active?.policyStatements) ?? baseline?.policyStatements ?? []).join("\n"),
+      roles_responsibilities: ((useBaseline ? undefined : revision?.roles_responsibilities) ?? (useBaseline ? undefined : active?.rolesResponsibilities) ?? baseline?.rolesResponsibilities ?? []).join("\n"),
       rules: (source?.rules ?? baseline?.rules ?? []).join("\n"),
       exceptions: (source?.exceptions ?? baseline?.exceptions ?? []).join("\n"),
       escalation: (source?.escalation ?? baseline?.escalation ?? []).join("\n"),
-      records_evidence: (revision?.records_evidence ?? (useBaseline ? undefined : active?.recordsEvidence) ?? baseline?.recordsEvidence ?? []).join("\n"),
+      records_evidence: ((useBaseline ? undefined : revision?.records_evidence) ?? (useBaseline ? undefined : active?.recordsEvidence) ?? baseline?.recordsEvidence ?? []).join("\n"),
     });
   }
 
@@ -295,19 +298,20 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const templateOrder = ["CUL","SAF","ACD","LPI","HPD","PAR","FIN","PEO","GOV","OPS","IPA","EVT"];
   const rankTemplate = (item: KhposOpsPolicy) => {const rank=templateOrder.indexOf(item.code.split("-")[0]);return rank<0?templateOrder.length:rank;};
   const templates = policies.filter(item => !item.code.includes("-CUSTOM-") && Boolean(baselines[item.id])).sort((a,b)=>Number(Boolean(baselines[b.id]?.source))-Number(Boolean(baselines[a.id]?.source)) || rankTemplate(a)-rankTemplate(b) || a.code.localeCompare(b.code));
-  const recovered = templates.filter(item=>Boolean(baselines[item.id]?.source));
+  const available = templates.filter(item=>!adopted(item));
+  const adoptedPolicies = policies.filter(adopted);
   const pending = policies.filter(item => versions.some(v => v.policy_id === item.id && v.status === "in_review"));
   const publicationFor = (item: KhposOpsPolicy) => publications?.find(p => p.versionId === item.activeVersion?.id);
   const isShared = (item: KhposOpsPolicy) => {const p=publicationFor(item);return Boolean(p && (p.parents !== "hidden" || p.learners !== "hidden"));};
   const approved = policies.filter(item => item.activeVersion && item.status === "active");
   const shared = approved.filter(isShared);
   const familyItems = [...approved].sort((a,b)=>Number(isShared(b))-Number(isShared(a)) || a.name.localeCompare(b.name));
-  const catalogue = (view === "templates" ? (recoveredOnly && recovered.length ? recovered : templates) : view === "approval" ? pending : view === "family" ? familyItems : []).filter(matching);
+  const catalogue = (view === "templates" ? (libraryMode === "reference" ? templates : available) : view === "approval" ? pending : view === "family" ? familyItems : []).filter(matching);
   const modes = {hidden:"Not shared",read:"Read only",acknowledge:"Read and acknowledge"};
   const categoriesInSchool = [...new Set(policies.map(item=>item.operatingSystem))].sort();
   const sectionsNav = [
-    {id:"templates" as const,label:"KAEC Policy Templates",hint:"Adopt a ready-to-edit template",icon:BookOpen,count:catalogueReady?recovered.length||templates.length:null},
-    {id:"school" as const,label:"My School Policies",hint:"Drafts, approved policies and archive",icon:Files,count:policies.length},
+    {id:"templates" as const,label:"KAEC Policy Library",hint:"Available templates and master references",icon:BookOpen,count:catalogueReady?available.length:null},
+    {id:"school" as const,label:"My School Policies",hint:"Drafts, approved policies and archive",icon:Files,count:catalogueReady?adoptedPolicies.length:null},
     {id:"approval" as const,label:"Awaiting Approval",hint:"Review submitted revisions",icon:FileCheck2,count:catalogueReady?pending.length:null},
     ...(canConfigure?[{id:"family" as const,label:"Published to Parents & Learners",hint:"Share approved versions on KSI",icon:Users,count:publications?shared.length:null}]:[]),
   ];
@@ -321,7 +325,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     if(busy||view===next)return;
     if(selected && view!==next && !window.confirm("Switch sections? Unsaved edits will not be kept."))return;
     choose("");
-    setCatalogueLimit(20);setCatalogueCategory("");onViewChange(next);
+    setCatalogueLimit(20);setCatalogueCategory("");setLibraryMode("available");onViewChange(next);
   }
 
   return <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm sm:p-7">
@@ -332,25 +336,25 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     </div>
     {view!=="school" && <section className="mt-5 space-y-3" aria-label="Policy catalogue">
       <h4 className="text-lg font-black">{sectionsNav.find(item=>item.id===view)?.label}</h4>
-      <p className="text-sm text-slate-600">{view==="templates"?"Choose a template to prefill a school draft. Existing approved versions remain unchanged until independent approval. Recovered handbook templates show their source.":view==="approval"?"Review the submitted revision. Only its designated independent approver may approve or return it.":"Choose an approved policy to preview and manage its parent and learner audiences. Only the School Custodian can save publication settings."}</p>
+      <p className="text-sm text-slate-600">{view==="templates"?"Choose an available template and save your school draft to adopt it. Adopted policies remain in My School Policies. The master library remains a read-only reference for every school.":view==="approval"?"Review the submitted revision. Only its designated independent approver may approve or return it.":"Choose an approved policy to preview and manage its parent and learner audiences. Only the School Custodian can save publication settings."}</p>
       {view==="family"&&publicationError&&<p role="alert" className="text-sm font-bold text-red-700">Sharing status could not be loaded. Open an approved policy to retry its settings.</p>}
       {!catalogueReady?<p role="status" aria-live="polite" className="text-sm text-slate-600">Retrieving policy records.</p>:<>
         <label className="block text-sm font-bold">Filter by category<select value={catalogueCategory} onChange={e=>{setCatalogueCategory(e.target.value);setCatalogueLimit(20);}} className="mt-1 w-full rounded-xl border bg-white p-3 sm:max-w-sm"><option value="">All categories</option>{categoriesInSchool.map(category=><option key={category} value={category}>{category.replaceAll("_"," ")}</option>)}</select></label>
-        {view==="templates"&&recovered.length>0&&<label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={recoveredOnly} onChange={e=>{setRecoveredOnly(e.target.checked);setCatalogueLimit(20);}}/>Show recovered KAEC handbook templates only</label>}
-        <p className="text-xs font-bold text-slate-600">{catalogue.length} matching policies{view==="templates"&&` · ${templates.filter(item=>baselines[item.id]?.source).length} recovered handbook templates`}</p>
-        {!catalogue.length&&<p className="rounded-xl border border-dashed p-4 text-sm text-slate-600">{view==="approval"?"No submitted revisions match this filter.":view==="family"?"No approved policies match this filter. Approve a school draft first.":"No templates match this filter."}</p>}
+        {view==="templates"&&<div className="grid gap-2 sm:grid-cols-2"><button type="button" aria-pressed={libraryMode==="available"} onClick={()=>{setLibraryMode("available");setCatalogueLimit(20);}} className="min-h-11 rounded-xl border p-3 text-left text-sm font-bold">Available templates · {available.length}</button><button type="button" aria-pressed={libraryMode==="reference"} onClick={()=>{setLibraryMode("reference");setCatalogueLimit(20);}} className="min-h-11 rounded-xl border p-3 text-left text-sm font-bold">Master library · {templates.length}</button><p className="text-xs text-slate-600 sm:col-span-2">Current master release: 3 December 2026. Review new standards before applying a school revision.</p></div>}
+        <p className="text-xs font-bold text-slate-600">{catalogue.length} matching policies{view==="templates"&&` · ${available.length} available · ${templates.length} master references`}</p>
+        {!catalogue.length&&<p className="rounded-xl border border-dashed p-4 text-sm text-slate-600">{view==="approval"?"No submitted revisions match this filter.":view==="family"?"No approved policies match this filter. Approve a school draft first.":available.length===0&&libraryMode==="available"?"All current templates have been adopted. Browse the master library for reference or manage your school policies.":"No templates match this filter."}</p>}
         <div className="grid gap-3 lg:grid-cols-2">
           {catalogue.slice(0,catalogueLimit).map(item=>{
             const revision=versions.find(v=>v.policy_id===item.id&&["draft","in_review"].includes(v.status));
             const publication=publicationFor(item);
             const baseline=baselines[item.id];
             return <article key={item.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 p-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600"><span>{item.code}</span>{view==="templates"&&baseline?.source&&<span className="rounded-full bg-brand-50 px-2 py-1 text-brand-800">Recovered handbook</span>}<span>{revision?.status==="in_review"?"Awaiting approval":revision?.status==="draft"?"Draft in progress":item.activeVersion?"Approved":"Not yet adopted"}</span></div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-600"><span>{item.code}</span>{view==="templates"&&baseline?.source&&<span className="rounded-full bg-brand-50 px-2 py-1 text-brand-800">KAEC master standard</span>}<span>{!adopted(item)?"Not yet adopted":revision?.status==="in_review"?"Awaiting approval":revision?.status==="draft"?"Draft in progress":item.activeVersion?"Adopted · approved":"Adopted"}</span></div>
               <h5 className="break-words font-black">{item.name}</h5>
               {view==="templates"&&<><p className="text-sm text-slate-700">{baseline?.purpose}</p>{baseline?.source&&<p className="text-xs text-slate-600">Source: {baseline.source}</p>}</>}
               {view==="approval"&&revision&&<p className="text-sm text-slate-600">Version {revision.version} · {schoolControlReviewer(item.priority==="C0",revision.author_role_codes)} review required</p>}
               {view==="family"&&<p className="text-sm text-slate-700">{publications?`Parents: ${modes[publication?.parents??"hidden"]} · Learners: ${modes[publication?.learners??"hidden"]}`:"Sharing status unavailable"}</p>}
-              <button type="button" disabled={busy} onClick={()=>openPolicy(item,view==="templates"&&!revision)} className="mt-auto min-h-11 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white disabled:opacity-50">{view==="templates"?(revision?"Open existing revision":item.activeVersion?"Use template for new revision":"Adopt template"):view==="approval"?"Review revision":isShared(item)?"Manage family publication":"Share with families"}</button>
+              {view==="templates"&&libraryMode==="reference"&&baseline?<details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-bold">Read master policy</summary><div className="mt-3 space-y-2 break-words"><p><b>Purpose:</b> {baseline.purpose}</p><p><b>Scope:</b> {baseline.scope}</p>{fields.map(({key,label,api})=><div key={key}><b>{label}:</b><ul className="list-disc pl-5">{(baseline[api as keyof PolicyBaseline] as string[]).map((line,i)=><li key={i}>{line}</li>)}</ul></div>)}</div></details>:<button type="button" disabled={busy} onClick={()=>openPolicy(item,view==="templates"&&!adopted(item))} className="mt-auto min-h-11 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white disabled:opacity-50">{view==="templates"?"Adopt template":view==="approval"?"Review revision":isShared(item)?"Manage family publication":"Share with families"}</button>}
             </article>;
           })}
         </div>
