@@ -26,6 +26,7 @@ import { needsLocationReview } from "@/lib/khpos/attendance-location";
 
 import { AssessmentTimetable } from "./AssessmentTimetable";
 import { WeeklyTimetableTable } from "./WeeklyTimetableTable";
+import { AttendanceSaveUnconfirmed, isSchoolAttendance, saveSchoolAttendance, type AttendanceWriteResponse } from "@/lib/khpos/ops/attendance-save";
 import { createAttendanceRefreshGate } from "@/lib/khpos/ops/attendance-refresh";
 import { findScheduleCollisions } from "@/lib/khpos/ops/schedule-assist";
 
@@ -151,6 +152,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   const [editingPeriod, setEditingPeriod] = useState("");
   const [busy,setBusy]=useState("");
   const [error,setError]=useState("");
+  const [needsStatusCheck,setNeedsStatusCheck]=useState(false);
   const [notice,setNotice]=useState("");
   const [campusId,setCampusId]=useState("");
   const [weekday,setWeekday]=useState("1");
@@ -233,6 +235,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
       if(!response.ok||!body.ok||!body.workspace) throw new Error(body.error??"Attendance could not be loaded.");
       if(!refreshGate.current.canApplyRead(read))return;
       setData(body.workspace);
+      setNeedsStatusCheck(false);
       setCampusId(v=>v||body.workspace?.staff?.campusId||body.workspace?.campuses[0]?.id||"");
       const academicBody = await academicRequest;
       if(refreshGate.current.canApplyRead(read))setAcademic(academicBody?.academic ?? null);
@@ -275,6 +278,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   },[load,organisationId]);
 
   async function act(mode:string,payload:Record<string,unknown>={},label="Action saved") {
+    if(needsStatusCheck&&isSchoolAttendance(mode))return false;
     if(!refreshGate.current.beginWrite())return false;
     setBusy(mode);setError("");setNotice("");
     try{
@@ -285,18 +289,31 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
         payload={...payload,location};setNotice("");
       }
       const token=await authToken();
-      const response=await fetch("/api/khpos/ops/presence/"+organisationId,{
+      const url="/api/khpos/ops/presence/"+organisationId;
+      const init:RequestInit={
         method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},
         body:JSON.stringify({mode,...payload})
-      });
-      const body=await response.json() as {ok?:boolean;error?:string;workspace?:KhposPresenceWorkspace;alreadyRecorded?:boolean;checkInNotice?:string};
-      if(!response.ok||!body.ok)throw new Error(body.error??"The request could not be completed.");
+      };
+      const body:AttendanceWriteResponse=isSchoolAttendance(mode)
+        ? await saveSchoolAttendance({url,init,mode,before:data,campus:mode==="school_in"?campusId:undefined})
+        : await fetch(url,init).then(async response=>{
+          const value=await response.json() as AttendanceWriteResponse;
+          if(!response.ok)throw new Error(value.error??"The request could not be completed.");
+          return value;
+        });
+      if(!body.ok)throw new Error(body.error??"The request could not be completed.");
       if(body.workspace)setData(body.workspace);
       setAttendanceRevision(v=>v+1);
       setNotice(body.checkInNotice ?? (body.alreadyRecorded ? (mode === "class_out" ? "Class check-out was already recorded." : "Class check-in was already recorded.") : label));
       announceKhposActivityChanged(organisationId);
       return true;
-    }catch(e){setError(e instanceof Error?e.message:"Unable to complete action.");}
+    }catch(e){
+      if(e instanceof AttendanceSaveUnconfirmed){
+        if(e.workspace)setData(e.workspace);
+        setNeedsStatusCheck(true);
+      }
+      setError(e instanceof Error?e.message:"Unable to complete action.");
+    }
     finally{refreshGate.current.finishWrite();setBusy("");}
     return false;
   }
@@ -408,6 +425,8 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
         <p className="mt-2 text-xs text-slate-300">Recorded using Nigerian local school time (Africa/Lagos). Staff attendance and subject lesson delivery are separate records.</p>
       </div>
       <ActionFeedback busy={Boolean(busy)} error={error} notice={notice} onDismiss={() => { setError(""); setNotice(""); }} />
+      {needsStatusCheck && <button type="button" disabled={Boolean(busy)} onClick={()=>void load()}
+        className="min-h-11 rounded-lg border px-4 py-2 text-sm font-bold">Check attendance status</button>}
       {!data&&!error&&<LoadingScreen />}
       {data&&<>
         {!data.pilotEnabled&&<section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
@@ -452,13 +471,13 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
                   <p className="text-sm text-slate-700">Finish {openClass.subject} · {openClass.class} before leaving school.</p>
                   <button type="button" className="mt-2 rounded-lg border px-4 py-2 text-sm font-bold"
                     onClick={() => finishPreviousClass(openClass.id)}>Finish previous class</button>
-                </div> : <button disabled={Boolean(busy)} onClick={()=>void act("school_out",{},"School check-out recorded.")} className="w-full rounded-xl bg-slate-900 px-4 py-3 font-bold text-white disabled:opacity-50">Record School Check-out</button>)}
+                </div> : <button disabled={Boolean(busy)||needsStatusCheck} onClick={()=>void act("school_out",{},"School check-out recorded.")} className="w-full rounded-xl bg-slate-900 px-4 py-3 font-bold text-white disabled:opacity-50">Record School Check-out</button>)}
               </>:<>
                 <label className="block text-sm font-bold text-slate-800" htmlFor="schoolCampus">Campus</label>
                 <select id="schoolCampus" className={field} value={campusId} onChange={e=>setCampusId(e.target.value)}>
                   {data.campuses.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
-                <button disabled={!campusId||Boolean(busy)||Boolean(data.previousOpenSchoolAttendance?.length)} onClick={()=>void act("school_in",{campusId},"School check-in recorded.")}
+                <button disabled={!campusId||Boolean(busy)||needsStatusCheck||Boolean(data.previousOpenSchoolAttendance?.length)} onClick={()=>void act("school_in",{campusId},"School check-in recorded.")}
                   className="w-full rounded-xl bg-brand-700 px-4 py-3 font-bold text-white disabled:opacity-50">Record School Check-in</button>
               </>}
             </div>}

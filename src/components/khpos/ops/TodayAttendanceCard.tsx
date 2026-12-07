@@ -12,6 +12,7 @@ import { announceKhposActivityChanged, KHPOS_ACTIVITY_CHANGED } from "@/lib/khpo
 import { attendanceSteps, type AttendanceStep } from "@/lib/khpos/ops/attendance-guidance";
 import type { KhposPresenceWorkspace } from "@/lib/khpos/ops/presence";
 
+import { AttendanceSaveUnconfirmed, isSchoolAttendance, saveSchoolAttendance, type AttendanceWriteResponse } from "@/lib/khpos/ops/attendance-save";
 import { createAttendanceRefreshGate } from "@/lib/khpos/ops/attendance-refresh";
 import { useAttendanceLocation } from "@/components/khpos/useAttendanceLocation";
 import { AttendanceLocationEvidence } from "@/components/khpos/AttendanceLocationEvidence";
@@ -127,6 +128,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
   const [presence, setPresence] = useState<KhposPresenceWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [needsStatusCheck, setNeedsStatusCheck] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [campusId, setCampusId] = useState("");
@@ -146,6 +148,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
       if (!response.ok || !body.ok || !body.workspace) throw new Error(body.error || "School attendance could not load.");
       if (!refreshGate.current.canApplyRead(read)) return;
       setPresence(body.workspace);
+      setNeedsStatusCheck(false);
       setCampusId((current) => current || body.workspace?.staff?.campusId || body.workspace?.campuses[0]?.id || "");
       setError("");
     } catch (cause) {
@@ -177,7 +180,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
   }, [load, organisationId]);
 
   async function record(kind: "school_in" | "school_out" | "class_in" | "class_out", periodId: string | null, lesson?: { outcome: string; topic: string }) {
-    if (!supabase || !presence || busy) return;
+    if (!supabase || !presence || busy || (needsStatusCheck && isSchoolAttendance(kind))) return;
     if (kind === "school_out" && !window.confirm("Are you leaving school now? Your departure time will be recorded.")) return;
     if (!refreshGate.current.beginWrite()) return;
     setBusy(true); setError(""); setNotice("");
@@ -187,14 +190,21 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
       if (location === null) { setNotice(""); return; }
       const session = (await supabase.auth.getSession()).data.session;
       if (!session?.access_token) throw new Error("Your session has ended. Sign in again.");
-      const response = await fetch(`/api/khpos/ops/presence/${organisationId}`, {
+      const url = `/api/khpos/ops/presence/${organisationId}`;
+      const init: RequestInit = {
         method: "POST",
         headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
         body: JSON.stringify({ mode: kind, ...(location ? { location } : {}), ...(kind === "school_in" ? { campusId } : {}),
           ...(periodId ? { periodId } : {}), ...lesson }),
-      });
-      const body = await response.json() as { ok?: boolean; workspace?: KhposPresenceWorkspace; error?: string; alreadyRecorded?: boolean; checkInNotice?: string };
-      if (!response.ok || !body.ok || !body.workspace) throw new Error(body.error || "Attendance could not be recorded.");
+      };
+      const body: AttendanceWriteResponse = isSchoolAttendance(kind)
+        ? await saveSchoolAttendance({ url, init, mode: kind, before: presence, campus: campusId })
+        : await fetch(url, init).then(async response => {
+          const value = await response.json() as AttendanceWriteResponse;
+          if (!response.ok) throw new Error(value.error || "Attendance could not be recorded.");
+          return value;
+        });
+      if (!body.ok || !body.workspace) throw new Error(body.error || "Attendance could not be recorded.");
       setPresence(body.workspace);
       setNowMs(Date.now());
       setNotice(body.checkInNotice ?? (body.alreadyRecorded ? (kind === "class_out" ? "Class check-out was already recorded." : "Class check-in was already recorded.") :
@@ -202,6 +212,10 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
         kind === "school_out" ? "School departure saved with date and time." : kind === "class_out" ? "Class finish saved." : "Class start saved with date and time."));
       announceKhposActivityChanged(organisationId);
     } catch (cause) {
+      if (cause instanceof AttendanceSaveUnconfirmed) {
+        if (cause.workspace) setPresence(cause.workspace);
+        setNeedsStatusCheck(true);
+      }
       setNotice("");
       setError(cause instanceof Error ? cause.message : "Attendance could not be saved. Please try again.");
     } finally { refreshGate.current.finishWrite(); setBusy(false); setLoading(false); }
@@ -240,6 +254,8 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
       </div>
       {loading && <p role="status" className="mt-3 text-sm text-slate-600">Fetching today’s attendance.</p>}
       <ActionFeedback busy={busy} error={error} notice={notice} onDismiss={() => { setError(""); setNotice(""); }} />
+      {needsStatusCheck && <button type="button" disabled={busy} onClick={() => void load()}
+        className="mt-3 min-h-11 rounded-lg border px-4 py-2 text-sm font-bold">Check attendance status</button>}
       {locationCapture.help}
       {presence && !presence.pilotEnabled && <div className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
         <strong>Attendance is not yet switched on for your school.</strong>{" "}
@@ -277,7 +293,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
                 </label>}
               <div className="grid gap-3 lg:grid-cols-2">
                 {schoolSteps.map((step) => <AttendanceRow key={step.id} step={step} organisationId={organisationId}
-                  busy={busy || (step.kind === "school_in" && (!campusId || Boolean(presence.previousOpenSchoolAttendance?.length)))} onRecord={record} />)}
+                  busy={busy || needsStatusCheck || (step.kind === "school_in" && (!campusId || Boolean(presence.previousOpenSchoolAttendance?.length)))} onRecord={record} />)}
               </div>
             </div>}
           <div className="mt-6">
