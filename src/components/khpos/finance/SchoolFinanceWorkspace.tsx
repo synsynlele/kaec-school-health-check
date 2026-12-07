@@ -142,7 +142,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
         <h2 className="text-lg font-bold">Record school money</h2>
         {closed ? <p className="text-sm text-slate-700">This period is closed. Choose an open term to record money.</p> :
           accounts.error ? <p role="alert" className="text-sm text-rose-800">Cash and bank accounts could not load. Try reopening Finance.</p> :
-          accounts.loading ? <p role="status" className="text-sm text-slate-700">Checking cash and bank accounts…</p> :
+          accounts.loading ? <LoadingState loading /> :
           !accounts.data?.length ? <button type="button" className={secondary} onClick={()=>{changeTab("Settings");focusSection();}}>Set up a cash or bank account</button> :
           <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-4">
             <button type="button" className={primary} disabled={busy} onClick={()=>openFees("payment")}>Record fee payment</button>
