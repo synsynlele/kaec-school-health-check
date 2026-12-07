@@ -473,28 +473,19 @@ function CreateCyclePanel({
   setFlags: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
 }) {
-  const term = values["cycle-term"] || workspace.terms.find((item) => item.status === "active")?.id || workspace.terms[0]?.id || "";
+  const terms = workspace.terms.filter(item => item.status === "draft" || item.status === "active");
+  const term = values["cycle-term"] || terms.find(item => item.status === "active")?.id || terms[0]?.id || "";
+  const cycleType = values["cycle-type"] || "terminal";
+  const defaultTitle = cycleType === "terminal" ? "End-of-term exams" : readable(cycleType);
+  const start = values["cycle-start"];
+  const end = values["cycle-end"];
+
   return (
     <details className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
       <summary className="cursor-pointer text-sm font-black text-slate-950">
-        Create an assessment period
+        Set up an exam cycle
       </summary>
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <label className="grid gap-1 text-sm font-semibold">Term
-        <select
-          value={term}
-          onChange={(event) => setValue("cycle-term", event.target.value)}
-          className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-        >
-          {workspace.terms
-            .filter((item) => ["draft", "active"].includes(item.status))
-            .map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.sessionLabel} · {item.termName}
-              </option>
-            ))}
-        </select>
-        </label>
         <label className="grid gap-1 text-sm font-semibold">Assessment type
         <select
           value={values["cycle-type"] || "terminal"}
@@ -519,7 +510,7 @@ function CreateCyclePanel({
         <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit xl:col-span-2"><span>Name for this period</span><input
           value={values["cycle-title"] || ""}
           onChange={(event) => setValue("cycle-title", event.target.value)}
-          placeholder="Name for this period"
+          placeholder={defaultTitle}
           className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm xl:col-span-2"
         /></label>
         <label className="grid gap-1 text-sm font-semibold">Start date
@@ -538,6 +529,25 @@ function CreateCyclePanel({
           className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
         />
         </label>
+      </div>
+      <details className="mt-3 rounded-xl border p-3">
+        <summary className="cursor-pointer text-sm font-bold">Term, campus and results options</summary>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Term
+        <select
+          value={term}
+          onChange={(event) => setValue("cycle-term", event.target.value)}
+          className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+        >
+          {workspace.terms
+            .filter((item) => ["draft", "active"].includes(item.status))
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sessionLabel} · {item.termName}
+              </option>
+            ))}
+        </select>
+        </label>
         <label className="grid gap-1 text-sm font-semibold">Results due (optional)
         <input
           type="date"
@@ -552,7 +562,6 @@ function CreateCyclePanel({
           placeholder="School system, CBT or exam reference"
           className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
         /></label>
-      </div>
       <label className="mt-3 flex items-center gap-2 text-xs font-bold text-slate-600">
         <input
           type="checkbox"
@@ -566,9 +575,11 @@ function CreateCyclePanel({
         />
         Choose the campus for this term, if available
       </label>
+        </div>
+      </details>
       <button
         type="button"
-        disabled={busyId === "create-cycle"}
+        disabled={busyId === "create-cycle" || !term || !start || !end || end < start}
         onClick={() => {
           const selectedTerm = workspace.terms.find((item) => item.id === term);
           void submit(
@@ -579,7 +590,7 @@ function CreateCyclePanel({
                 flags["cycle-campus"] === false
                   ? null
                   : selectedTerm?.campusId ?? null,
-              title: values["cycle-title"],
+              title: values["cycle-title"]?.trim() || defaultTitle,
               cycleType: values["cycle-type"] || "terminal",
               startsOn: values["cycle-start"],
               endsOn: values["cycle-end"],
@@ -592,7 +603,7 @@ function CreateCyclePanel({
         }}
         className="mt-4 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-black text-white disabled:opacity-60"
       >
-        Save assessment period
+        Save exam cycle
       </button>
     </details>
   );

@@ -7,15 +7,16 @@ import { bearerTokenFromRequest, KhposAuthError, verifyKhposAccessToken } from "
 import { KhposPresenceError, verifyTeachingPreviewIsolation } from "@/lib/khpos/ops/presence";
 
 const date = z.iso.date();
+const department = z.string().trim().max(80).nullable().optional();
 const schedule = {
   from: date, streamId: z.uuid(), kind: z.enum(["test", "assessment", "exam"]),
-  title: z.string().trim().min(1).max(120), startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }),
+  department, title: z.string().trim().min(1).max(120), startsAt: z.iso.datetime({ offset: true }), endsAt: z.iso.datetime({ offset: true }),
 };
 const payload = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("add"), ...schedule }),
   z.object({ mode: z.literal("add_batch"), from: schedule.from, kind: schedule.kind,
     startsAt: schedule.startsAt, endsAt: schedule.endsAt,
-    papers: z.array(z.object({ streamId: schedule.streamId, title: schedule.title })).min(1).max(30)
+    papers: z.array(z.object({ streamId: schedule.streamId, title: schedule.title, department })).min(1).max(30)
       .refine(papers => new Set(papers.map(paper => paper.streamId)).size === papers.length),
   }),
   z.object({ mode: z.literal("cancel"), from: date, day: date, ids: z.array(z.uuid()).min(1).max(50) }),

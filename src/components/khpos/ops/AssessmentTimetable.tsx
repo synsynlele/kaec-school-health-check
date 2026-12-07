@@ -20,6 +20,7 @@ type Entry = {
   submitted_at: string | null; submitted_to: string | null; mine: boolean;
   invigilation_attendance?: { id: string; name: string; mine: boolean; published: boolean; in: string | null; out: string | null; note: string | null }[];
   invigilators?: string[]; my_invigilation?: boolean; can_manage_coverage?: boolean;
+  campus_id?: string; department?: string | null;
   class_label: string; subject_label: string; teacher: string;
 };
 
@@ -48,6 +49,7 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
   const [kindFilter, setKindFilter] = useState("all");
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [selectedStreams, setSelectedStreams] = useState<string[]>([]);
+  const [departments, setDepartments] = useState<Record<string, string>>({});
   const [cancelSelection, setCancelSelection] = useState<string[]>([]);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [error, setError] = useState("");
@@ -122,11 +124,12 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     const schedule = { kind, startsAt: `${day}T${start}:00+01:00`, endsAt: `${day}T${end}:00+01:00` };
     if (editing) {
       void save({ mode: "edit", id: editing.id, ...schedule,
-        streamId: fields.get("streamId"), title: String(fields.get("title") ?? "").trim() || editing.title });
+        streamId: fields.get("streamId"), department: String(fields.get("department") ?? "").trim() || null, title: String(fields.get("title") ?? "").trim() || editing.title });
       return;
     }
     const papers = assignments.filter(item => selectedStreams.includes(item.id)).map(item => ({
       streamId: item.id,
+      department: departments[item.id]?.trim() || null,
       title: (String(fields.get("title") ?? "").trim() || `${item.classLabel} ${item.subjectLabel} ${kind}`).slice(0, 120),
     }));
     if (!papers.length) { setError("Choose at least one class and subject."); return; }
@@ -141,7 +144,7 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     cells: [
       dateLabel.format(new Date(item.starts_at)),
       timeLabel.format(new Date(item.starts_at)) + "–" + timeLabel.format(new Date(item.ends_at)),
-      item.class_label, item.subject_label, item.title,
+      item.department ? `${item.class_label} · ${item.department}` : item.class_label, item.subject_label, item.title,
       item.kind.slice(0, 1).toUpperCase() + item.kind.slice(1),
       item.invigilators?.join(", ") || "No published assignment",
     ],
@@ -163,16 +166,19 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
   function paperActions(item: Entry) {
     const canEdit = item.can_edit && assignments.length > 0;
     if (!item.can_cancel && !item.can_manage_coverage && !canEdit) return null;
-    return <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+    return <details className="mt-2 text-sm">
+      <summary className="cursor-pointer font-semibold text-brand-700">Paper actions</summary>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {item.can_manage_coverage && <Link className="inline-flex min-h-10 items-center gap-1 font-semibold text-brand-700 underline"
         href={`/khpos/${school}/calendar?plan=exams&paper=${item.id}&day=${lagosLocalDay(Date.parse(item.starts_at))}#school-plan`}>
         Assign invigilators <LinkPending />
       </Link>}
       {canEdit && <button type="button" className="min-h-10 text-left font-semibold text-brand-700 underline disabled:opacity-50"
-        disabled={busy} onClick={() => setEditing(item)}>Edit schedule</button>}
+        disabled={busy} onClick={() => setEditing(item)}>Edit</button>}
       {item.can_cancel && <button type="button" className="min-h-10 text-left font-semibold text-red-700 underline disabled:opacity-50"
         disabled={busy} onClick={() => cancelPapers([item.id], lagosLocalDay(Date.parse(item.starts_at)))}>Cancel paper</button>}
-    </div>;
+      </div>
+    </details>;
   }
 
   async function download() {
@@ -209,13 +215,6 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
   if (todayInvigilation && !error && !visibleEntries?.length) return null;
   return <section className="min-w-0 space-y-4 rounded-2xl border bg-white p-3 text-slate-900 sm:p-4">
     <h2 className="text-xl font-bold">{todayInvigilation ? "My invigilation today" : "Tests and exams timetable"}</h2>
-    {!todayInvigilation && <div className="rounded-xl bg-slate-50 p-3 text-sm">
-      <ol className="list-decimal space-y-1 pl-5">
-        <li>Choose the exam date, then select the class and subject assignments that share a time slot.</li>
-        <li><Link className="inline-flex items-center gap-2 font-semibold text-brand-700 underline" href={`/khpos/${school}/calendar?plan=exams#school-plan`}>Open Calendar to assign and publish invigilators <LinkPending /></Link>, or use the link beside a scheduled paper.</li>
-        <li>Return here to check names and download the timetable.</li>
-      </ol>
-    </div>}
     {examConflicts.length>0&&<section className="rounded-xl border border-amber-300 bg-amber-50 p-3">
       <h3 className="font-black text-amber-950">Review {examConflicts.length} scheduling conflict{examConflicts.length===1?"":"s"}</h3>
       <p className="mt-2 text-xs text-amber-900">KHP-OS detected overlapping class schedules or assigned invigilators in your authorised timetable. Confirm independently and edit the timetable if necessary.</p>
@@ -232,23 +231,9 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
         }
       }} />
     </label>
-      <label className="text-sm font-bold">Weeks to show
-        <select className={field} value={weeks} disabled={busy} onChange={event => {
-          setEntries(null); setError(""); setEditing(null); setWeeks(Number(event.target.value));
-        }}>{[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}</select>
-      </label>
-      <label className="text-sm font-bold">Show
-        <select className={field} value={kindFilter} disabled={busy} onChange={event => { setKindFilter(event.target.value); setCancelSelection([]); }}>
-          <option value="all">All tests and exams</option><option value="exam">Exams only</option>
-          <option value="test">Tests only</option><option value="assessment">Other assessments</option>
-        </select>
-      </label>
-      <button type="button" className={button} disabled={busy || !timetableRows.length} onClick={() => void download()}>Download timetable PDF</button>
     </div>}
-    {!todayInvigilation && (assignments.length > 0 || entries?.some(item => item.can_manage_coverage)) &&
-      <PublishLearnerSchedule school={school} selection={{ kind: "assessment", from, to: rangeEnd }} disabled={busy} />}
     {!todayInvigilation && assignments.length > 0 && <details className="rounded-xl border p-3" open={editing ? true : undefined}>
-      <summary className="cursor-pointer font-bold">{editing ? "Edit test, assessment or exam" : "Add a test, assessment or exam"}</summary>
+      <summary className="cursor-pointer font-bold">{editing ? "Edit paper" : "Schedule papers"}</summary>
       <form {...(editing ? actionDestination : {})} id="assessment-schedule-form" key={editing?.id ?? from} onSubmit={add} className="mt-3">
         <fieldset disabled={busy || entries === null} className="grid gap-3 sm:grid-cols-2">
           {!editing && <p className="sm:col-span-2 text-sm font-semibold">Scheduling for {dateLabel.format(new Date(selectedDay + "T12:00:00Z"))}</p>}
@@ -266,6 +251,18 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
               </label>)}
             </div>
           </fieldset>}
+          {editing ? <label>Department (optional)
+            <input name="department" className={field} maxLength={80} defaultValue={editing.department ?? ""} placeholder="Leave blank for the whole class" />
+          </label> : selectedStreams.length > 0 && <details className="rounded-lg border p-3 sm:col-span-2">
+            <summary className="cursor-pointer text-sm font-bold">Departments for parallel papers (optional)</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {assignments.filter(item => selectedStreams.includes(item.id)).map(item => <label key={item.id} className="text-sm">
+                {item.classLabel} · {item.subjectLabel}
+                <input className={field} maxLength={80} value={departments[item.id] ?? ""} placeholder="Leave blank for the whole class"
+                  onChange={event => setDepartments(current => ({ ...current, [item.id]: event.target.value }))} />
+              </label>)}
+            </div>
+          </details>}
           <label>Type<select name="kind" className={field} defaultValue={editing?.kind ?? "test"}><option value="test">Test</option><option value="assessment">Assessment</option><option value="exam">Exam</option></select></label>
           <label>{editing ? "Paper name" : "Shared paper name (optional)"}<input name="title" className={field} defaultValue={editing?.title} placeholder="e.g. Mathematics Paper 1" maxLength={120} /></label>
           {editing && <label>Reschedule date<input type="date" name="day" className={field} required defaultValue={editStart.slice(0, 10)} /></label>}
@@ -275,6 +272,28 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
           {editing && <button type="button" onClick={() => setEditing(null)}>Cancel edit</button>}
         </fieldset>
       </form>
+    </details>}
+    {!todayInvigilation && <details className="rounded-xl border p-3">
+      <summary className="cursor-pointer text-sm font-bold">Timetable options</summary>
+      <div className="mt-3 flex flex-wrap items-end gap-3">
+      <label className="text-sm font-bold">Weeks to show
+        <select className={field} value={weeks} disabled={busy} onChange={event => {
+          setEntries(null); setError(""); setEditing(null); setWeeks(Number(event.target.value));
+        }}>{[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}</select>
+      </label>
+      <label className="text-sm font-bold">Show
+        <select className={field} value={kindFilter} disabled={busy} onChange={event => { setKindFilter(event.target.value); setCancelSelection([]); }}>
+          <option value="all">All tests and exams</option><option value="exam">Exams only</option>
+          <option value="test">Tests only</option><option value="assessment">Other assessments</option>
+        </select>
+      </label>
+      <button type="button" className={button} disabled={busy || !timetableRows.length} onClick={() => void download()}>Download timetable PDF</button>
+      </div>
+      <div className="mt-3 space-y-2">
+        {(assignments.length > 0 || entries?.some(item => item.can_manage_coverage)) &&
+      <PublishLearnerSchedule school={school} selection={{ kind: "assessment", from, to: rangeEnd }} disabled={busy} />}
+        {entries?.some(item => item.can_manage_coverage) && <Link className="inline-flex items-center gap-2 text-sm font-semibold text-brand-700 underline" href={`/khpos/${school}/calendar?plan=exams#school-plan`}>Manage invigilators <LinkPending /></Link>}
+      </div>
     </details>}
       <ActionFeedback busy={busy} error={error} notice={notice} onDismiss={() => { setError(""); setNotice(""); }} />
     {!todayInvigilation && cancellableOnDate.length > 1 && <details className="rounded-xl border p-3">
