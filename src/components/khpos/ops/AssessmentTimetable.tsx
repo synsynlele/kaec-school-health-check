@@ -30,6 +30,10 @@ function monday(day: string) {
   return date.toISOString().slice(0, 10);
 }
 
+const dayMs = 86_400_000;
+const shiftDay = (day: string, offset: number) => new Date(Date.parse(day) + offset * dayMs).toISOString().slice(0, 10);
+const compareText = new Intl.Collator("en-NG", { numeric: true, sensitivity: "base" }).compare;
+
 const field = "block w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900";
 const headings = ["Date", "Time (WAT)", "Class", "Subject", "Test or exam", "Type", "Invigilators"];
 const dateLabel = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", year: "numeric" });
@@ -44,8 +48,14 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
   school: string; today?: string; assignments?: Assignment[]; todayInvigilation?: boolean;
 }) {
   const [selectedDay, setSelectedDay] = useState(() => today ?? lagosLocalDay(Date.now()));
-  const week = monday(selectedDay);
-  const [weeks, setWeeks] = useState(1);
+  const [range, setRange] = useState(() => {
+    const start = monday(selectedDay);
+    return { start, end: shiftDay(start, 6) };
+  });
+  const [query, setQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [sort, setSort] = useState("date");
   const [kindFilter, setKindFilter] = useState("all");
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [selectedStreams, setSelectedStreams] = useState<string[]>([]);
@@ -58,7 +68,9 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
   const pending = useRef(false);
   const [now, setNow] = useState(Date.now);
   const localDay = lagosLocalDay(now);
-  const from = todayInvigilation ? localDay : week;
+  const from = todayInvigilation ? localDay : range.start;
+  const rangeEnd = todayInvigilation ? localDay : range.end;
+  const weeks = Math.ceil(((Date.parse(rangeEnd) - Date.parse(from)) / dayMs + 1) / 7);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
@@ -136,8 +148,50 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     void save({ mode: "add_batch", ...schedule, papers });
   }
 
-  const rangeEnd = new Date(Date.parse(from) + (weeks * 7 - 1) * 86400000).toISOString().slice(0, 10);
-  const filteredEntries = (entries ?? []).filter(item => kindFilter === "all" || item.kind === kindFilter);
+  const papersInRange = (entries ?? []).filter(item => {
+    const day = lagosLocalDay(Date.parse(item.starts_at));
+    return day >= from && day <= rangeEnd;
+  });
+  const classes = [...new Set(papersInRange.map(item => item.class_label))].sort(compareText);
+  const departmentOptions = [...new Set(papersInRange.flatMap(item => item.department ? [item.department] : []))].sort(compareText);
+  const search = query.trim().toLowerCase();
+  const filteredEntries = papersInRange.filter(item =>
+    (kindFilter === "all" || item.kind === kindFilter) &&
+    (!classFilter || item.class_label === classFilter) &&
+    (!departmentFilter || (item.department ?? "__whole_class") === departmentFilter) &&
+    (!search || [item.title, item.subject_label, item.class_label, item.department, ...(item.invigilators ?? [])]
+      .some(value => value?.toLowerCase().includes(search))),
+  ).sort((a, b) =>
+    (sort === "class" ? compareText(a.class_label, b.class_label) :
+     sort === "subject" ? compareText(a.subject_label, b.subject_label) :
+     sort === "department" ? compareText(a.department ?? "", b.department ?? "") : 0) ||
+    (sort === "latest" ? Date.parse(b.starts_at) - Date.parse(a.starts_at) : Date.parse(a.starts_at) - Date.parse(b.starts_at)) ||
+    compareText(a.class_label, b.class_label) || compareText(a.subject_label, b.subject_label),
+  );
+
+  function changeRange(start: string, end: string) {
+    if (!start || !end || start > end || Date.parse(end) - Date.parse(start) > 41 * dayMs) return;
+    // The API returns whole weeks. Reuse them when only the display end changes within the same week.
+    if (start !== range.start || Math.ceil(((Date.parse(end) - Date.parse(start)) / dayMs + 1) / 7) !== weeks) {
+      setEntries(null);
+      setError("");
+    }
+    setCancelSelection([]);
+    setClassFilter("");
+    setDepartmentFilter("");
+    setRange({ start, end });
+    if (selectedDay < start || selectedDay > end) setSelectedDay(start);
+  }
+
+  function showFullTimetable() {
+    setQuery("");
+    setClassFilter("");
+    setDepartmentFilter("");
+    setKindFilter("all");
+    setSort("date");
+    setCancelSelection([]);
+  }
+
   const cancelledPapers = filteredEntries.filter(item => item.cancelled_at);
   const timetableRows = filteredEntries.filter(item => !item.cancelled_at).map(item => ({
     item,
@@ -150,8 +204,8 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     ],
   }));
 
-  const cancellableOnDate = timetableRows.map(row => row.item).filter(item =>
-    item.can_cancel && lagosLocalDay(Date.parse(item.starts_at)) === selectedDay);
+  const cancellableOnDate = papersInRange.filter(item =>
+    !item.cancelled_at && item.can_cancel && lagosLocalDay(Date.parse(item.starts_at)) === selectedDay);
   const selectedPaperIds = cancellableOnDate.filter(item => cancelSelection.includes(item.id)).map(item => item.id);
   const hasActions = timetableRows.some(({ item }) => item.can_cancel || item.can_manage_coverage || (item.can_edit && assignments.length > 0));
 
@@ -205,7 +259,7 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     }
   }
 
-  const examConflicts = !todayInvigilation ? findExamCollisions((entries ?? []).filter(item => !item.cancelled_at)) : [];
+  const examConflicts = !todayInvigilation ? findExamCollisions(papersInRange.filter(item => !item.cancelled_at)) : [];
   const editStart = editing ? new Date(Date.parse(editing.starts_at) + 3600000).toISOString() : "";
   const editEnd = editing ? new Date(Date.parse(editing.ends_at) + 3600000).toISOString() : "";
   const visibleEntries = todayInvigilation ? entries?.filter(item =>
@@ -221,22 +275,56 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
       <ul className="mt-2 space-y-2">{examConflicts.slice(0,8).map(item=><li key={item.id} className="text-sm text-amber-950">{item.firstTitle} / {item.secondTitle}: {item.reason}</li>)}</ul>
     </section>}
 
-    {!todayInvigilation && <div className="flex flex-wrap items-end gap-3"><label className="block max-w-xs text-sm font-bold">Exam or test date
-      <input type="date" value={selectedDay} disabled={busy} className={field} onChange={event => {
-        if (event.target.value) {
-          const selectedWeek = monday(event.target.value);
-          if (selectedWeek !== from) { setEntries(null); setError(""); setEditing(null); }
-          setCancelSelection([]);
-          setSelectedDay(event.target.value);
-        }
-      }} />
-    </label>
+    {!todayInvigilation && <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm font-bold">Display from
+          <input type="date" className={field} value={from} disabled={busy} onChange={event => {
+            const start = event.target.value;
+            if (start) changeRange(start, rangeEnd < start || rangeEnd > shiftDay(start, 41) ? shiftDay(start, 6) : rangeEnd);
+          }} />
+        </label>
+        <label className="text-sm font-bold">Display through
+          <input type="date" className={field} min={from} max={shiftDay(from, 41)} value={rangeEnd} disabled={busy} onChange={event => {
+            const end = event.target.value;
+            if (end) changeRange(end < from || from < shiftDay(end, -41) ? shiftDay(end, -6) : from, end);
+          }} />
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className={button} disabled={busy} onClick={showFullTimetable}>View full timetable</button>
+        <button type="button" className="min-h-10 text-sm font-semibold text-brand-700 underline" disabled={busy} onClick={() => {
+          const start = monday(localDay);
+          changeRange(start, shiftDay(start, 6));
+          showFullTimetable();
+        }}>This week</button>
+        {entries && <p className="text-sm text-slate-600" aria-live="polite">{timetableRows.length} of {papersInRange.filter(item => !item.cancelled_at).length} papers in this date range</p>}
+      </div>
+      <details className="rounded-lg border border-slate-200 p-3">
+        <summary className="cursor-pointer text-sm font-bold">Search, filter and sort</summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <label className="text-sm font-bold">Search papers<input type="search" className={field} value={query} onChange={event => setQuery(event.target.value)} placeholder="Subject, paper or invigilator" /></label>
+          <label className="text-sm font-bold">Class<select className={field} value={classFilter} onChange={event => setClassFilter(event.target.value)}>
+            <option value="">All classes</option>{classes.map(value => <option key={value}>{value}</option>)}
+          </select></label>
+          <label className="text-sm font-bold">Department<select className={field} value={departmentFilter} onChange={event => setDepartmentFilter(event.target.value)}>
+            <option value="">All departments</option><option value="__whole_class">Whole class</option>{departmentOptions.map(value => <option key={value}>{value}</option>)}
+          </select></label>
+          <label className="text-sm font-bold">Type<select className={field} value={kindFilter} onChange={event => setKindFilter(event.target.value)}>
+            <option value="all">All papers</option><option value="exam">Exams</option><option value="test">Tests</option><option value="assessment">Other assessments</option>
+          </select></label>
+          <label className="text-sm font-bold">Sort by<select className={field} value={sort} onChange={event => setSort(event.target.value)}>
+            <option value="date">Date and time (earliest first)</option><option value="latest">Date and time (latest first)</option><option value="class">Class</option><option value="subject">Subject</option><option value="department">Department</option>
+          </select></label>
+        </div>
+      </details>
     </div>}
     {!todayInvigilation && assignments.length > 0 && <details className="rounded-xl border p-3" open={editing ? true : undefined}>
       <summary className="cursor-pointer font-bold">{editing ? "Edit paper" : "Schedule papers"}</summary>
       <form {...(editing ? actionDestination : {})} id="assessment-schedule-form" key={editing?.id ?? from} onSubmit={add} className="mt-3">
         <fieldset disabled={busy || entries === null} className="grid gap-3 sm:grid-cols-2">
-          {!editing && <p className="sm:col-span-2 text-sm font-semibold">Scheduling for {dateLabel.format(new Date(selectedDay + "T12:00:00Z"))}</p>}
+          {!editing && <label>Paper date<input type="date" className={field} required value={selectedDay} onChange={event => {
+            if (event.target.value) { setSelectedDay(event.target.value); setCancelSelection([]); }
+          }} /></label>}
           {editing ? <label>Class, subject and teacher<select name="streamId" className={field} required defaultValue={editing?.stream_id ?? ""}>
             <option value="">Choose class and subject</option>
             {assignments.map(item => <option key={item.id} value={item.id}>{item.classLabel} · {item.subjectLabel} · {item.teacherDisplay}</option>)}
@@ -276,17 +364,6 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     {!todayInvigilation && <details className="rounded-xl border p-3">
       <summary className="cursor-pointer text-sm font-bold">Timetable options</summary>
       <div className="mt-3 flex flex-wrap items-end gap-3">
-      <label className="text-sm font-bold">Weeks to show
-        <select className={field} value={weeks} disabled={busy} onChange={event => {
-          setEntries(null); setError(""); setEditing(null); setWeeks(Number(event.target.value));
-        }}>{[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value}</option>)}</select>
-      </label>
-      <label className="text-sm font-bold">Show
-        <select className={field} value={kindFilter} disabled={busy} onChange={event => { setKindFilter(event.target.value); setCancelSelection([]); }}>
-          <option value="all">All tests and exams</option><option value="exam">Exams only</option>
-          <option value="test">Tests only</option><option value="assessment">Other assessments</option>
-        </select>
-      </label>
       <button type="button" className={button} disabled={busy || !timetableRows.length} onClick={() => void download()}>Download timetable PDF</button>
       </div>
       <div className="mt-3 space-y-2">
