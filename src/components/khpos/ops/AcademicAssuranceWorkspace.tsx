@@ -631,6 +631,7 @@ function CycleCard({
   const cycleStreams = workspace.streams.filter(
     (stream) => stream.termId === cycle.termId,
   );
+  const hasExamTimetable = (cycle.examTimetableCount ?? 0) > 0;
   const packageStreamKey = `pkg-stream-${cycle.id}`;
   const readyOwnerKey = `ready-owner-${cycle.id}`;
   const readyStreamKey = `ready-stream-${cycle.id}`;
@@ -660,7 +661,10 @@ function CycleCard({
           </p>
         </div>
         <div className="text-right text-xs text-slate-500">
-          <p>{cycle.packages.length} package(s)</p>
+          {hasExamTimetable && (
+            <p className="font-semibold text-emerald-700">Exam timetable connected · {cycle.examTimetableCount} papers</p>
+          )}
+          {cycle.packages.length > 0 && <p>{cycle.packages.length} paper reference(s)</p>}
           <p>{cycle.readinessItems.length} readiness control(s)</p>
         </div>
       </div>
@@ -745,7 +749,7 @@ function CycleCard({
       {["draft", "planned"].includes(cycle.status) && cycleStreams.length > 0 ? (
         <details className="mt-4 rounded-2xl border border-slate-200 p-4">
           <summary className="cursor-pointer text-sm font-black">
-            Add a question-paper reference
+            {hasExamTimetable ? "Add a question-paper reference (optional)" : "Add a question-paper reference"}
           </summary>
           <div className="mt-3 grid gap-2 md:grid-cols-2">
             <select
@@ -966,6 +970,7 @@ function CycleCard({
             <ReadinessRow
               key={item.id}
               item={item}
+              coveredByTimetable={hasExamTimetable && item.category === "timetable"}
               busyId={busyId}
               values={values}
               setValue={setValue}
@@ -1111,12 +1116,14 @@ function PackageRow({
 
 function ReadinessRow({
   item,
+  coveredByTimetable,
   busyId,
   values,
   setValue,
   submit,
 }: {
   item: KhposOpsReadinessItem;
+  coveredByTimetable: boolean;
   busyId: string | null;
   values: Record<string, string>;
   setValue: (key: string, value: string) => void;
@@ -1139,7 +1146,7 @@ function ReadinessRow({
             item.status,
           )}`}
         >
-          {readable(item.status)}
+          {coveredByTimetable && item.status === "pending" ? "Covered by timetable" : readable(item.status)}
         </span>
       </div>
 

@@ -110,6 +110,7 @@ export interface KhposOpsAssessmentCycle {
     | "closed"
     | "cancelled";
   canManage: boolean;
+  examTimetableCount?: number;
   packages: KhposOpsAssessmentPackage[];
   readinessItems: KhposOpsReadinessItem[];
 }
