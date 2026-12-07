@@ -566,8 +566,8 @@ function Approvals({ p }: { p: OperationProps }) {
   </div>;
 }
 
-export function FinanceTransactions({ p }: { p: OperationProps }) {
-  const [kind,setKind] = useState("expense");
+export function FinanceTransactions({ p, initialKind = "" }: { p: OperationProps; initialKind?: string }) {
+  const [kind,setKind] = useState(initialKind || "expense");
   const [search,setSearch] = useState("");
   const [offset,setOffset] = useState(0);
   const [original,setOriginal] = useState<Row>();
@@ -577,7 +577,7 @@ export function FinanceTransactions({ p }: { p: OperationProps }) {
   const entries = useFinanceData<Row[]>(p.call,"ledger","entries",{ period:p.period,search,offset,includeHistory },p.refresh);
   return <section className={card}>
     <h2 className="text-xl font-bold">Income and expenses</h2>
-    <Expand title="Record income, an expense or a transfer">
+    <Expand title="Record income, an expense or a transfer" open={initialKind ? true : undefined}>
       <div className="space-y-3">
         <label className="grid max-w-xs gap-1 text-sm font-semibold">Transaction type
           <select className={secondary} value={kind} onChange={event => setKind(event.target.value)}>

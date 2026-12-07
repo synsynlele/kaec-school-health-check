@@ -312,5 +312,61 @@ await db.exec("set role authenticated");
 await assert.rejects(db.query("select * from public.khpos_staff_payroll_months"),/permission denied/);
 await db.exec("reset role");
 console.log("Payroll: school-scoped access, manual posting, approval reservation, retry idempotence, duplicate reference and overpayment prevention.");
+// Class balances are computed from the existing ledger, with a historical cutoff.
+await migrate("20261207120000_finance_class_summary");
+await db.exec("alter table public.khpos_ops_learner_anchors add column created_at timestamptz default now()");
+const [testLearner,unbilled,testOld,testCurrent,testWaiver,olderPayment,creditApply,lateRefund,oldCleared,testRefund] =
+  Array.from({length:10},(_,i)=>id(150+i));
+await db.exec(`
+  insert into khpos_ops_learner_anchors(id,organisation_id,campus_id,external_system,external_learner_reference,display_name,class_label,section_label,status)
+  values ('${testLearner}','${school}','${campus}','SIS','CLASS-150','Finance test billed learner','SS 2','B','active'),
+         ('${unbilled}','${school}','${campus}','SIS','CLASS-151','Finance test not billed','SS 2','B','active'),
+         ('${oldCleared}','${school}','${campus}','SIS','CLASS-158','Former learner','SS 3','A','left');
+  update khpos_ops_learner_anchors set created_at='2025-09-01' where id in ('${testLearner}','${unbilled}');
+  insert into khpos_finance_invoices(id,number,school_id,campus_id,period_id,learner_id,billing_key,label,learner_name,admission_number,issued,due,amount)
+  values ('${testOld}',10000,'${school}','${campus}','${period}','${testLearner}','fixture-old','Old fees','Finance test billed learner','CLASS-150','2025-10-01','2025-11-01',2000000),
+         ('${testCurrent}',10001,'${school}','${campus}','${newPeriod}','${testLearner}','fixture-new','Present fees','Finance test billed learner','CLASS-150','2026-01-01','2026-01-15',8000000);
+  insert into khpos_finance_entries(id,number,school_id,campus_id,period_id,learner_id,kind,posted,amount,reference,actor_id)
+  values ('${testWaiver}',10000,'${school}','${campus}','${newPeriod}','${testLearner}','waiver','2026-01-10',500000,'FIXTURE-WAIVER','${owner}'),
+         ('${olderPayment}',10001,'${school}','${campus}','${newPeriod}','${testLearner}','payment','2026-01-12',1000000,'FIXTURE-OLD','${officer}'),
+         ('${creditApply}',10002,'${school}','${campus}','${newPeriod}','${testLearner}','apply','2026-01-12',400000,'FIXTURE-APPLY','${officer}'),
+         ('${testRefund}',10003,'${school}','${campus}','${newPeriod}','${testLearner}','refund','2026-01-29',200000,'FIXTURE-REFUND','${owner}'),
+         ('${lateRefund}',10004,'${school}','${campus}','${newPeriod}','${testLearner}','refund','2026-03-31',100000,'FIXTURE-LATE','${owner}');
+  insert into khpos_finance_allocations values
+    ('${testWaiver}','${testCurrent}',500000),('${olderPayment}','${testOld}',1000000),
+    ('${creditApply}','${testCurrent}',400000),('${testRefund}','${testCurrent}',-200000),('${lateRefund}','${testCurrent}',-100000);
+`);
+const classes=(action,input={},actor=officer,org=school,scope=campus)=>call("classes",action,{period:newPeriod,through:"2026-01-30",...input},actor,org,scope);
+const classReport=await classes("summary");
+const s2=classReport.rows.find(row=>row.class==="SS 2");
+assert.equal(s2.learners,2);
+assert.equal(s2.notBilled,1);
+assert.equal(s2.billed,8000000);
+assert.equal(s2.waived,500000);
+assert.equal(s2.expected,7500000);
+assert.equal(s2.collected,200000);
+assert.equal(s2.outstanding,7300000);
+assert.equal(s2.broughtForward,2000000);
+assert.equal(s2.priorCollected,1000000);
+assert.equal(s2.priorRemaining,1000000);
+assert.equal(s2.totalOwed,8300000);
+assert.equal(s2.overdue,8300000);
+assert.equal((await classes("summary",{through:"2026-04-01"})).rows.find(row=>row.class==="SS 2").collected,100000);
+const details=(await classes("learners",{classKey:s2.classKey})).rows;
+assert.equal(details.length,2);
+assert.equal(details.find(row=>row.id===unbilled).invoices,0);
+for (const key of ["billed","waived","expected","collected","outstanding","broughtForward","priorRemaining","overdue","totalOwed"])
+  assert.equal(details.reduce((sum,row)=>sum+row[key],0),s2[key],key+" rolls up from learners to class");
+const guardianClasses=await classes("summary",{},guardian);
+assert.deepEqual(guardianClasses,classReport);
+assert(!JSON.stringify(guardianClasses).includes("CLASS-150"));
+await assert.rejects(classes("learners",{classKey:s2.classKey},guardian),/Finance appointment/);
+await assert.rejects(classes("summary",{},teacher),/appointment/);
+await assert.rejects(classes("summary",{},officer,school,otherCampus),/appointment/);
+await assert.rejects(classes("summary",{},owner,school,otherCampus),/period for this campus/);
+await db.exec("set role authenticated");
+await assert.rejects(classes("summary"),/permission denied/);
+await db.exec("reset role");
+console.log("Class Finance: roster and totals, prior debt separation, refunds and cutoff, guardian aggregate-only and campus boundaries passed.");
 await db.close();
 console.log("Phase 6: finance tables deny direct access and use service-only, role-scoped database operations");

@@ -6,8 +6,8 @@ import { currency } from "@/lib/khpos/ops/school-finance-shared";
 import { Expand, LoadingState, Pager, Search, card, secondary, selectClass, str, useFinanceData, type Row } from "./FinanceControls";
 import { LearnerStatement, PostingForm, printReceipt, type OperationProps } from "./FinanceOperations";
 
-export function FinanceCollection({ p, classes, initialLearner, initialInvoice }: {
-  p: OperationProps; classes: Row[]; initialLearner: string; initialInvoice: string;
+export function FinanceCollection({ p, classes, initialLearner, initialInvoice, openStatement = false }: {
+  p: OperationProps; classes: Row[]; initialLearner: string; initialInvoice: string; openStatement?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [className, setClassName] = useState("");
@@ -114,7 +114,7 @@ export function FinanceCollection({ p, classes, initialLearner, initialInvoice }
           {(selectedTarget==="credit" || invoice) &&
             <PostingForm key={learner+selectedTarget+applyCredit} p={p} kind={applyCredit ? "apply" : "payment"} learner={learner} invoice={invoice} />}
         </div>}
-      <Expand title="Fee statement and payment history"><LearnerStatement key={learner} p={p} learner={learner} /></Expand>
+      <Expand title="Fee statement and payment history" open={openStatement && learner===initialLearner ? true : undefined}><LearnerStatement key={learner} p={p} learner={learner} /></Expand>
     </section>}
   </div>;
 }
