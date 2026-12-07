@@ -107,7 +107,7 @@ export function proposeCoverageCandidates(
 export interface ExamCollision { id:string; reason:string;firstTitle:string;secondTitle:string }
 export function findExamCollisions(entries:readonly {
   id:string;title:string;class_label:string;starts_at:string;ends_at:string;
-  invigilators?:readonly string[];
+  campus_id?:string; department?:string|null; invigilators?:readonly string[];
 }[]):ExamCollision[]{
   const output:ExamCollision[]=[];
   for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
@@ -115,11 +115,17 @@ export function findExamCollisions(entries:readonly {
     const as=Date.parse(a.starts_at),ae=Date.parse(a.ends_at);
     const bs=Date.parse(b.starts_at),be=Date.parse(b.ends_at);
     if(![as,ae,bs,be].every(Number.isFinite)||!intersects(as,ae,bs,be))continue;
-    const sameClass=Boolean(a.class_label&&a.class_label===b.class_label);
+    const sameCampus = !a.campus_id || !b.campus_id || a.campus_id === b.campus_id;
+    const sameClass = sameCampus && Boolean(a.class_label) &&
+      a.class_label.trim().toLowerCase() === b.class_label.trim().toLowerCase();
+    const firstDepartment = a.department?.trim().toLowerCase();
+    const secondDepartment = b.department?.trim().toLowerCase();
+    const separateDepartments = firstDepartment && secondDepartment && firstDepartment !== secondDepartment;
+    const studentConflict = sameClass && !separateDepartments;
     const common=(a.invigilators??[]).filter(id=>b.invigilators?.includes(id));
-    if(!sameClass&&!common.length)continue;
+    if(!studentConflict&&!common.length)continue;
     output.push({id:a.id+":"+b.id,
-      reason:sameClass?"Overlapping assessments for the same class.":"One invigilator is listed for overlapping assessments.",
+      reason:common.length ? "One invigilator is listed for overlapping assessments." : "Overlapping papers share students in the same class.",
       firstTitle:a.title,secondTitle:b.title});
     if(output.length>=20)return output;
   }

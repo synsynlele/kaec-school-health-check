@@ -59,6 +59,15 @@ const exams=schedule.findExamCollisions([
  {id:"exam2",title:"Maths",class_label:"JSS2",starts_at:"2026-11-09T08:30:00+01:00",ends_at:"2026-11-09T10:00:00+01:00",invigilators:["a"]},
  {id:"exam3",title:"Science",class_label:"JSS3",starts_at:"2026-11-09T11:30:00+01:00",ends_at:"2026-11-09T12:30:00+01:00",invigilators:["a"]},
 ]);assert.equal(exams.length,1);assert(exams[0].reason.includes("invigilator"));
+const paper = { class_label: "SS2", campus_id: "main", starts_at: "2026-11-09T08:00:00+01:00", ends_at: "2026-11-09T09:00:00+01:00" };
+const science = { ...paper, id: "science", title: "Physics", department: "Science" };
+const arts = { ...paper, id: "arts", title: "Literature", department: "Arts" };
+const commercial = { ...paper, id: "commercial", title: "Commerce", department: "Commercial" };
+assert.equal(schedule.findExamCollisions([science, arts, commercial]).length, 0);
+assert.equal(schedule.findExamCollisions([science, { ...arts, department: " science " }]).length, 1);
+assert.equal(schedule.findExamCollisions([science, { ...arts, department: null }]).length, 1);
+assert.equal(schedule.findExamCollisions([science, { ...arts, department: null, campus_id: "other" }]).length, 0);
+assert.match(schedule.findExamCollisions([{ ...science, invigilators: ["a"] }, { ...arts, invigilators: ["a"] }])[0].reason, /invigilator/);
 const availabilityCase={id:"leave1",staffId:"a",campusName:"A",roleTitle:"Teacher",coverageRequired:true,coverageConfirmed:false,status:"coverage_required",startAt:"2026-11-09T07:00:00Z",endAt:"2026-11-09T15:00:00Z"};
 const options=schedule.proposeCoverageCandidates(availabilityCase,{
  cases:[availabilityCase,{id:"leave2",staffId:"b",status:"approved",startAt:"2026-11-09T06:00:00Z",endAt:"2026-11-09T16:00:00Z"}],

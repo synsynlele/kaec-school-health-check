@@ -20,6 +20,7 @@ type Entry = {
   submitted_at: string | null; submitted_to: string | null; mine: boolean;
   invigilation_attendance?: { id: string; name: string; mine: boolean; published: boolean; in: string | null; out: string | null; note: string | null }[];
   invigilators?: string[]; my_invigilation?: boolean; can_manage_coverage?: boolean;
+  campus_id?: string; department?: string | null;
   class_label: string; subject_label: string; teacher: string;
 };
 
@@ -48,6 +49,7 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
   const [kindFilter, setKindFilter] = useState("all");
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [selectedStreams, setSelectedStreams] = useState<string[]>([]);
+  const [departments, setDepartments] = useState<Record<string, string>>({});
   const [cancelSelection, setCancelSelection] = useState<string[]>([]);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [error, setError] = useState("");
@@ -122,11 +124,12 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     const schedule = { kind, startsAt: `${day}T${start}:00+01:00`, endsAt: `${day}T${end}:00+01:00` };
     if (editing) {
       void save({ mode: "edit", id: editing.id, ...schedule,
-        streamId: fields.get("streamId"), title: String(fields.get("title") ?? "").trim() || editing.title });
+        streamId: fields.get("streamId"), department: String(fields.get("department") ?? "").trim() || null, title: String(fields.get("title") ?? "").trim() || editing.title });
       return;
     }
     const papers = assignments.filter(item => selectedStreams.includes(item.id)).map(item => ({
       streamId: item.id,
+      department: departments[item.id]?.trim() || null,
       title: (String(fields.get("title") ?? "").trim() || `${item.classLabel} ${item.subjectLabel} ${kind}`).slice(0, 120),
     }));
     if (!papers.length) { setError("Choose at least one class and subject."); return; }
@@ -141,7 +144,7 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
     cells: [
       dateLabel.format(new Date(item.starts_at)),
       timeLabel.format(new Date(item.starts_at)) + "–" + timeLabel.format(new Date(item.ends_at)),
-      item.class_label, item.subject_label, item.title,
+      item.department ? `${item.class_label} · ${item.department}` : item.class_label, item.subject_label, item.title,
       item.kind.slice(0, 1).toUpperCase() + item.kind.slice(1),
       item.invigilators?.join(", ") || "No published assignment",
     ],
@@ -248,6 +251,18 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
               </label>)}
             </div>
           </fieldset>}
+          {editing ? <label>Department (optional)
+            <input name="department" className={field} maxLength={80} defaultValue={editing.department ?? ""} placeholder="Leave blank for the whole class" />
+          </label> : selectedStreams.length > 0 && <details className="rounded-lg border p-3 sm:col-span-2">
+            <summary className="cursor-pointer text-sm font-bold">Departments for parallel papers (optional)</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {assignments.filter(item => selectedStreams.includes(item.id)).map(item => <label key={item.id} className="text-sm">
+                {item.classLabel} · {item.subjectLabel}
+                <input className={field} maxLength={80} value={departments[item.id] ?? ""} placeholder="Leave blank for the whole class"
+                  onChange={event => setDepartments(current => ({ ...current, [item.id]: event.target.value }))} />
+              </label>)}
+            </div>
+          </details>}
           <label>Type<select name="kind" className={field} defaultValue={editing?.kind ?? "test"}><option value="test">Test</option><option value="assessment">Assessment</option><option value="exam">Exam</option></select></label>
           <label>{editing ? "Paper name" : "Shared paper name (optional)"}<input name="title" className={field} defaultValue={editing?.title} placeholder="e.g. Mathematics Paper 1" maxLength={120} /></label>
           {editing && <label>Reschedule date<input type="date" name="day" className={field} required defaultValue={editStart.slice(0, 10)} /></label>}

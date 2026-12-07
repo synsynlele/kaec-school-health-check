@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 20573)
+Total output lines: 2171
+
 "use client";
 
 import { actionDestination } from "@/components/khpos/actionDestination";
@@ -473,28 +476,19 @@ function CreateCyclePanel({
   setFlags: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
 }) {
-  const term = values["cycle-term"] || workspace.terms.find((item) => item.status === "active")?.id || workspace.terms[0]?.id || "";
+  const terms = workspace.terms.filter(item => item.status === "draft" || item.status === "active");
+  const term = values["cycle-term"] || terms.find(item => item.status === "active")?.id || terms[0]?.id || "";
+  const cycleType = values["cycle-type"] || "terminal";
+  const defaultTitle = cycleType === "terminal" ? "End-of-term exams" : readable(cycleType);
+  const start = values["cycle-start"];
+  const end = values["cycle-end"];
+
   return (
     <details className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
       <summary className="cursor-pointer text-sm font-black text-slate-950">
-        Create an assessment period
+        Set up an exam cycle
       </summary>
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <label className="grid gap-1 text-sm font-semibold">Term
-        <select
-          value={term}
-          onChange={(event) => setValue("cycle-term", event.target.value)}
-          className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-        >
-          {workspace.terms
-            .filter((item) => ["draft", "active"].includes(item.status))
-            .map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.sessionLabel} · {item.termName}
-              </option>
-            ))}
-        </select>
-        </label>
         <label className="grid gap-1 text-sm font-semibold">Assessment type
         <select
           value={values["cycle-type"] || "terminal"}
@@ -519,7 +513,7 @@ function CreateCyclePanel({
         <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit xl:col-span-2"><span>Name for this period</span><input
           value={values["cycle-title"] || ""}
           onChange={(event) => setValue("cycle-title", event.target.value)}
-          placeholder="Name for this period"
+          placeholder={defaultTitle}
           className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm xl:col-span-2"
         /></label>
         <label className="grid gap-1 text-sm font-semibold">Start date
@@ -538,6 +532,25 @@ function CreateCyclePanel({
           className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
         />
         </label>
+      </div>
+      <details className="mt-3 rounded-xl border p-3">
+        <summary className="cursor-pointer text-sm font-bold">Term, campus and results options</summary>
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Term
+        <select
+          value={term}
+          onChange={(event) => setValue("cycle-term", event.target.value)}
+          className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
+        >
+          {workspace.terms
+            .filter((item) => ["draft", "active"].includes(item.status))
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.sessionLabel} · {item.termName}
+              </option>
+            ))}
+        </select>
+        </label>
         <label className="grid gap-1 text-sm font-semibold">Results due (optional)
         <input
           type="date"
@@ -552,7 +565,6 @@ function CreateCyclePanel({
           placeholder="School system, CBT or exam reference"
           className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
         /></label>
-      </div>
       <label className="mt-3 flex items-center gap-2 text-xs font-bold text-slate-600">
         <input
           type="checkbox"
@@ -566,9 +578,11 @@ function CreateCyclePanel({
         />
         Choose the campus for this term, if available
       </label>
+        </div>
+      </details>
       <button
         type="button"
-        disabled={busyId === "create-cycle"}
+        disabled={busyId === "create-cycle" || !term || !start || !end || end < start}
         onClick={() => {
           const selectedTerm = workspace.terms.find((item) => item.id === term);
           void submit(
@@ -579,7 +593,7 @@ function CreateCyclePanel({
                 flags["cycle-campus"] === false
                   ? null
                   : selectedTerm?.campusId ?? null,
-              title: values["cycle-title"],
+              title: values["cycle-title"]?.trim() || defaultTitle,
               cycleType: values["cycle-type"] || "terminal",
               startsOn: values["cycle-start"],
               endsOn: values["cycle-end"],
@@ -592,7 +606,7 @@ function CreateCyclePanel({
         }}
         className="mt-4 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-black text-white disabled:opacity-60"
       >
-        Save assessment period
+        Save exam cycle
       </button>
     </details>
   );
@@ -951,275 +965,7 @@ function CycleCard({
           <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
             Examination readiness
           </p>
-          {cycle.readinessItems.map((item) => (
-            <ReadinessRow
-              key={item.id}
-              item={item}
-              busyId={busyId}
-              values={values}
-              setValue={setValue}
-              submit={submit}
-            />
-          ))}
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-function PackageRow({
-  pkg,
-  canEdit,
-  busyId,
-  values,
-  setValue,
-  submit,
-}: {
-  pkg: KhposOpsAssessmentPackage;
-  canEdit: boolean;
-  busyId: string | null;
-  values: Record<string, string>;
-  setValue: (key: string, value: string) => void;
-  submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
-}) {
-  const noteKey = `pkg-note-${pkg.id}`;
-  const [editing, setEditing] = useState(false);
-  const [source, setSource] = useState(pkg.assessmentSource);
-  const [reference, setReference] = useState(pkg.sourceReference);
-  const [blueprint, setBlueprint] = useState(pkg.blueprintReference);
-  const [declared, setDeclared] = useState(pkg.integrityDeclaration);
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-black text-slate-900">{pkg.reference}</p>
-          <p className="mt-1 text-xs text-slate-600">
-            {pkg.assessmentSource} · {pkg.sourceReference}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Blueprint: {pkg.blueprintReference}
-          </p>
-        </div>
-        <span
-          className={`rounded-full border px-2.5 py-1 text-[11px] font-black capitalize ${statusClass(
-            pkg.moderationState,
-          )}`}
-        >
-          {readable(pkg.moderationState)}
-        </span>
-      </div>
-      {canEdit && <button type="button" disabled={busyId !== null} onClick={() => {
-        setSource(pkg.assessmentSource); setReference(pkg.sourceReference);
-        setBlueprint(pkg.blueprintReference); setDeclared(pkg.integrityDeclaration);
-        setEditing((open) => !open);
-      }} className="mt-3 rounded-lg border border-brand-300 bg-white px-3 py-2 text-xs font-black text-brand-700">
-        {editing ? "Cancel editing" : "Edit assessment package"}
-      </button>}
-      {editing && canEdit && <div {...actionDestination} className="mt-3 space-y-2 rounded-xl border border-brand-200 bg-white p-3">
-        <p className="text-xs font-black">Edit the paper details</p>
-        <label className="block text-xs">Assessment source
-          <select value={source} onChange={(event) => setSource(event.target.value)} className="mt-1 w-full rounded-lg border p-2">
-            {["KSI","SIS","CBT","external","manual"].map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
-        <label className="block text-xs">Source reference
-          <input value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 w-full rounded-lg border p-2" />
-        </label>
-        <label className="block text-xs">Blueprint / specification reference
-          <input value={blueprint} onChange={(event) => setBlueprint(event.target.value)} className="mt-1 w-full rounded-lg border p-2" />
-        </label>
-        <label className="flex gap-2 text-xs">
-          <input type="checkbox" checked={declared} onChange={(event) => setDeclared(event.target.checked)} />
-          I confirm the assessment-integrity requirements
-        </label>
-        <button type="button" disabled={busyId !== null || !reference.trim() || !blueprint.trim()} onClick={() => void (async () => {
-          const saved = await submit({ mode: "update_package", packageId: pkg.id,
-            assessmentSource: source, sourceReference: reference,
-            blueprintReference: blueprint, integrityDeclaration: declared }, `pkg-edit-${pkg.id}`);
-          if (saved) setEditing(false);
-        })()} className="rounded-lg bg-brand-700 px-3 py-2 text-xs font-black text-white disabled:opacity-50">Save package changes</button>
-      </div>}
-      <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Review note</span><textarea
-        value={values[noteKey] || ""}
-        onChange={(event) => setValue(noteKey, event.target.value)}
-        placeholder="Review note"
-        rows={2}
-        className="mt-3 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-      /></label>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {["draft", "changes_required"].includes(pkg.moderationState) ? (
-          <MiniButton
-            label="Send for review"
-            busy={busyId === `pkg-submit-${pkg.id}`}
-            onClick={() =>
-              void submit(
-                { mode: "package_action", packageId: pkg.id, action: "submit" },
-                `pkg-submit-${pkg.id}`,
-              )
-            }
-          />
-        ) : null}
-        {pkg.canModerate && pkg.moderationState === "submitted" ? (
-          <>
-            <MiniButton
-              label="Approve paper"
-              busy={busyId === `pkg-approve-${pkg.id}`}
-              onClick={() =>
-                void submit(
-                  {
-                    mode: "package_action",
-                    packageId: pkg.id,
-                    action: "approve",
-                    note: values[noteKey] || null,
-                  },
-                  `pkg-approve-${pkg.id}`,
-                )
-              }
-            />
-            <MiniButton
-              label="Request changes"
-              busy={busyId === `pkg-changes-${pkg.id}`}
-              onClick={() =>
-                void submit(
-                  {
-                    mode: "package_action",
-                    packageId: pkg.id,
-                    action: "request_changes",
-                    note: values[noteKey],
-                  },
-                  `pkg-changes-${pkg.id}`,
-                )
-              }
-            />
-          </>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function ReadinessRow({
-  item,
-  busyId,
-  values,
-  setValue,
-  submit,
-}: {
-  item: KhposOpsReadinessItem;
-  busyId: string | null;
-  values: Record<string, string>;
-  setValue: (key: string, value: string) => void;
-  submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
-}) {
-  const noteKey = `ready-note-${item.id}`;
-  const refKey = `ready-ref-${item.id}`;
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-black text-slate-900">{item.title}</p>
-          <p className="mt-1 text-xs text-slate-600">{item.description}</p>
-          <p className="mt-1 text-[11px] text-slate-500">
-            {readable(item.category)} · due {formatDate(item.dueDate)}
-          </p>
-        </div>
-        <span
-          className={`rounded-full border px-2.5 py-1 text-[11px] font-black capitalize ${statusClass(
-            item.status,
-          )}`}
-        >
-          {readable(item.status)}
-        </span>
-      </div>
-
-      {(item.isOwner || item.canVerify) &&
-      !["verified", "exception_accepted"].includes(item.status) ? (
-        <div className="mt-3 grid gap-2 md:grid-cols-2">
-          <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Completion / review note</span><input
-            value={values[noteKey] || ""}
-            onChange={(event) => setValue(noteKey, event.target.value)}
-            placeholder="Completion / review note"
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-          /></label>
-          <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Evidence / authority reference</span><input
-            value={values[refKey] || ""}
-            onChange={(event) => setValue(refKey, event.target.value)}
-            placeholder="Evidence / authority reference"
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-          /></label>
-        </div>
-      ) : null}
-
-      <div className="mt-2 flex flex-wrap gap-2">
-        {item.isOwner && ["pending", "in_progress"].includes(item.status) ? (
-          <MiniButton
-            label="Submit evidence"
-            busy={busyId === `ready-submit-${item.id}`}
-            onClick={() =>
-              void submit(
-                {
-                  mode: "readiness_action",
-                  itemId: item.id,
-                  action: "submit_evidence",
-                  note: values[noteKey],
-                  evidenceReference: values[refKey],
-                },
-                `ready-submit-${item.id}`,
-              )
-            }
-          />
-        ) : null}
-        {item.canVerify && item.status === "evidence_submitted" ? (
-          <MiniButton
-            label="Verify"
-            busy={busyId === `ready-verify-${item.id}`}
-            onClick={() =>
-              void submit(
-                {
-                  mode: "readiness_action",
-                  itemId: item.id,
-                  action: "verify",
-                },
-                `ready-verify-${item.id}`,
-              )
-            }
-          />
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function IntegrityReportPanel({
-  workspace,
-  values,
-  busyId,
-  setValue,
-  submit,
-}: {
-  workspace: KhposOpsAcademicAssuranceWorkspace;
-  values: Record<string, string>;
-  busyId: string | null;
-  setValue: (key: string, value: string) => void;
-  submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
-}) {
-  const termId =
-    values["int-term"] ||
-    workspace.terms.find((term) => term.status === "active")?.id ||
-    "";
-  const cycleOptions = workspace.cycles.filter((cycle) => cycle.termId === termId);
-  const subjectType = values["int-subject-type"] || "process";
-
-  return (
-    <details className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-      <summary className="cursor-pointer text-sm font-black">
-        Report academic-integrity concern
-      </summary>
-      <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        <select
-          value={termId}
-          onChange={(event) => setValue("int-term", event.target.value)}
-          className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
+          {cycle.readinessItems.ma…2573 tokens truncated…="rounded-xl border border-slate-200 px-3 py-2 text-xs"
         >
           {workspace.terms.map((term) => (
             <option key={term.id} value={term.id}>
