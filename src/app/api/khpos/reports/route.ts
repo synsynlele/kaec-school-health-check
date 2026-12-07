@@ -42,7 +42,7 @@ async function handle(request: Request, write: boolean) {
         },
       });
     }
-    let id: string | undefined;
+    let mutation: Record<string, unknown> | undefined;
     if (write) {
       if (Number(request.headers.get("content-length") || 0) > 150000)
         return reply({ error: "Report request is too large." }, 413);
@@ -87,7 +87,7 @@ async function handle(request: Request, write: boolean) {
           return reply({ error: "Invalid report or role reference." }, 400);
       }
       if (input.mode === "type_delete" && (typeof input.id !== "string" || !UUID_RE.test(input.id) || !Number.isInteger(input.version) || typeof input.note !== "string" || input.note.trim().length < 5 || input.note.length > 3000)) return reply({error:"Choose a schedule and explain the deletion."},400);
-      id = await reportAction(user.id, school, input.mode, input);
+      mutation = input;
     }
     const report = url.searchParams.get("report");
     if (report && !UUID_RE.test(report))
@@ -100,19 +100,24 @@ async function handle(request: Request, write: boolean) {
     if ([from, to].some((d) => d && !/^\d{4}-\d{2}-\d{2}$/.test(d)))
       return reply({ error: "Use a valid reporting date." }, 400);
     const offset = Number(url.searchParams.get("offset") || 0);
-    return reply({
-      id,
-      workspace: await getReports(user.id, school, {
-        view: url.searchParams.get("view") === "review" ? "review" : "mine",
-        query: (url.searchParams.get("q") || "").slice(0, 160),
-        status: url.searchParams.get("status") || "",
-        offset: Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0,
-        report,
-        type: type || undefined,
-        from: from || undefined,
-        to: to || undefined,
-      }),
-    });
+    const filters = {
+      view: url.searchParams.get("view") === "review" ? "review" as const : "mine" as const,
+      query: (url.searchParams.get("q") || "").slice(0, 160),
+      status: url.searchParams.get("status") || "",
+      offset: Number.isFinite(offset) ? Math.max(0, Math.floor(offset)) : 0,
+      report,
+      type: type || undefined,
+      from: from || undefined,
+      to: to || undefined,
+    };
+    if (!mutation) return reply({ workspace: await getReports(user.id, school, filters) });
+    const id = await reportAction(user.id, school, mutation.mode as string, mutation);
+    try {
+      return reply({ id, workspace: await getReports(user.id, school, filters) });
+    } catch {
+      // Do not turn an acknowledged write into an error if only the read failed.
+      return reply({ id, workspace: null, saved: true });
+    }
   } catch (cause) {
     return reply(
       {
