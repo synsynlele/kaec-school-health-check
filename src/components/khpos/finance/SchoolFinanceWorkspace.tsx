@@ -6,6 +6,7 @@ import { BarChart3, BookOpen, CircleDollarSign, ClipboardList, LayoutDashboard, 
 import { currency, toKobo } from "@/lib/khpos/ops/school-finance-shared";
 import { SchoolFinancialHealthWorkspace } from "@/components/khpos/ops/SchoolFinancialHealthWorkspace";
 import { FinanceOversight } from "./FinanceOversight";
+import { FinanceClassSummary } from "./FinanceClassSummary";
 import { FinanceCollection } from "./FinanceCollection";
 import { FinanceLearners } from "./FinanceLearners";
 import { StaffPayroll } from "./StaffPayroll";
@@ -15,7 +16,7 @@ import { Expand, Field, FinanceForm, LoadingState, card, financeFetch, primary, 
   type FinanceCall, type FinanceSurface, type Row, type Write } from "./FinanceControls";
 
 const tabs = [
-  ["Overview",LayoutDashboard],["Learners",BookOpen],["Billing",ReceiptText],["Income & Expenses",CircleDollarSign],
+  ["Overview",LayoutDashboard],["Fees & Receipts",ReceiptText],["Learners",BookOpen],["Billing",ReceiptText],["Income & Expenses",CircleDollarSign],
   ["Salaries",CircleDollarSign],["Budgets",ClipboardList],["Reports & Financial Health",BarChart3],["Settings",Settings2],
 ] as const;
 
@@ -27,6 +28,10 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
   const [termId,setTerm] = useState("");
   const [useLinkedTerm,setUseLinkedTerm] = useState(true);
   const [tab,setTab] = useState<string>(() => directory ? "Learners" : !collection && typeof window!=="undefined" && ["#health","#approvals","#learners"].includes(window.location.hash) ? (window.location.hash==="#health" ? "Reports & Financial Health" : window.location.hash==="#learners" ? "Learners" : "Income & Expenses") : "Overview");
+  const [feesView,setFeesView] = useState<"class" | "payment">("class");
+  const [entry,setEntry] = useState<"income" | "expense" | "">("");
+  const [salaryEntry,setSalaryEntry] = useState(false);
+  const entryTarget = useRef<HTMLDivElement>(null);
   const [learner,setLearner] = useState("");
   const [refresh,setRefresh] = useState(0);
   const [busy,setBusy] = useState(false);
@@ -79,7 +84,13 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
   };
 
   function changeTab(value: string) {
-    setTab(value);setError("");setNotice("");
+    setTab(value);setEntry("");setSalaryEntry(false);setError("");setNotice("");
+  }
+  function focusSection() {
+    requestAnimationFrame(()=>entryTarget.current?.focus());
+  }
+  function openFees(view: "class" | "payment", id = "") {
+    setLearner(id);setFeesView(view);changeTab("Fees & Receipts");focusSection();
   }
   async function openPeriod() {
     try { await write("ledger","openPeriod",{ term:termKey },"Accounting period opened."); }
@@ -101,9 +112,9 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{directory ? "Learners" : collection ? "Fee Collection" : "School Finance"}</h1>
         {campus && !oversightOnly && (directory || collection
           ? <Link className={secondary+" inline-flex items-center"} href={financeUrl}>Back to School Finance</Link>
-          : <Link className={primary+" inline-flex items-center gap-2"} href={financeUrl+"/fee-collection?"+new URLSearchParams({campus:campusKey,period})}>
+          : <button type="button" disabled={busy} className={primary+" inline-flex items-center gap-2"} onClick={()=>openFees("payment")}>
               <ReceiptText className="size-4 shrink-0" aria-hidden="true" /> Fee Collection
-            </Link>)}
+            </button>)}
       </div>
       {campus && <div className="mt-5 grid max-w-2xl gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm font-bold">Campus
@@ -125,11 +136,24 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
     {!directory && context.error && !legacyView && <button className={secondary} onClick={()=>setLegacyView(true)}>Open existing Financial Health statements</button>}
     {!directory && context.error && legacyView && <SchoolFinancialHealthWorkspace organisationId={organisationId} embedded />}
     {directory && campus && oversightOnly && <p role="status">Ask an authorised School Custodian or Finance/Admin Officer to manage learner records.</p>}
-    {!directory && campus && oversightOnly && <FinanceOversight key={campusKey} call={call} />}
+    {!directory && campus && oversightOnly && <FinanceOversight key={campusKey} call={call} school={school} campus={campus?.name ?? ""} />}
     {campus && !oversightOnly && <>
+      {!directory && !collection && period && <section className={card} aria-label="Record school money">
+        <h2 className="text-lg font-bold">Record school money</h2>
+        {closed ? <p className="text-sm text-slate-700">This period is closed. Choose an open term to record money.</p> :
+          accounts.error ? <p role="alert" className="text-sm text-rose-800">Cash and bank accounts could not load. Try reopening Finance.</p> :
+          accounts.loading ? <LoadingState loading /> :
+          !accounts.data?.length ? <button type="button" className={secondary} onClick={()=>{changeTab("Settings");focusSection();}}>Set up a cash or bank account</button> :
+          <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 lg:grid-cols-4">
+            <button type="button" className={primary} disabled={busy} onClick={()=>openFees("payment")}>Record fee payment</button>
+            <button type="button" className={secondary} disabled={busy} onClick={()=>{changeTab("Income & Expenses");setEntry("income");focusSection();}}>Record income</button>
+            <button type="button" className={secondary} disabled={busy} onClick={()=>{changeTab("Income & Expenses");setEntry("expense");focusSection();}}>Record expense</button>
+            <button type="button" className={secondary} disabled={busy} onClick={()=>{changeTab("Salaries");setSalaryEntry(true);focusSection();}}>Record salary payment</button>
+          </div>}
+      </section>}
       {!directory && !collection && <nav aria-label="School Finance sections" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 sm:grid-cols-3 xl:grid-cols-4">
         {tabs.map(([name,Icon])=><button key={name} type="button" aria-current={tab===name?"page":undefined} disabled={busy}
-          onClick={()=>changeTab(name)}
+          onClick={()=>name==="Fees & Receipts" ? openFees("class") : changeTab(name)}
           className={"flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm font-semibold leading-snug "+
             (tab===name ? "border-emerald-800 bg-emerald-800 text-white" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-100")}>
           <Icon aria-hidden="true" className="size-4 shrink-0" /><span className="min-w-0 break-words">{name==="Reports & Financial Health" ? "Reports" : name}</span>
@@ -137,6 +161,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
       </nav>}
       {notice && <p className="rounded-lg bg-emerald-50 p-3 text-sm font-bold text-emerald-950" role="status">{notice}</p>}
       {error && <p className="rounded-lg bg-rose-50 p-3 text-sm font-bold text-rose-900" role="alert">{error}</p>}
+      <div ref={entryTarget} tabIndex={-1} aria-label="Finance section" className="scroll-mt-24 space-y-4">
       {terms.loading || terms.error ? <LoadingState {...terms} /> : <>
         {!directory && !period && tab!=="Settings" && <section className={card}>
           <h2 className="text-lg font-bold">{term ? "Open this accounting period" : "Set up the academic calendar"}</h2>
@@ -151,6 +176,18 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
             initialInvoice={campusKey===collection.campus && period===collection.period ? collection.invoice : ""} />}
         </>}
         {!collection && <>
+        {tab==="Fees & Receipts" && period && <>
+          <div className="flex flex-wrap gap-2" aria-label="Fees and Receipts views">
+            <button type="button" className={feesView==="class"?primary:secondary} aria-pressed={feesView==="class"} disabled={busy} onClick={()=>openFees("class")}>By class</button>
+            <button type="button" className={feesView==="payment"?primary:secondary} aria-pressed={feesView==="payment"} disabled={busy} onClick={()=>openFees("payment")}>Find a learner or record fees</button>
+          </div>
+          {feesView==="class" ? <FinanceClassSummary key={period} call={call} period={period} refresh={refresh}
+            school={school} campus={campus?.name ?? ""} term={[term?.session,term?.name].map(str).join(" · ")} onLearner={id=>openFees("payment",id)} /> : <>
+              <LoadingState {...catalog} />
+              {catalog.data && <FinanceCollection key={period+learner} p={p} classes={catalog.data.classes}
+                initialLearner={learner} initialInvoice="" openStatement={Boolean(learner)} />}
+            </>}
+        </>}
         {tab==="Learners" && <div key={campusKey+termKey} className="space-y-4">
           <LoadingState {...catalog} />
           {catalog.data && <FinanceLearners call={call} write={write} refresh={refresh} busy={busy} classes={catalog.data.classes}
@@ -163,8 +200,8 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
         </div>}
         {tab==="Billing" && period && <FinanceBilling key={period+learner} p={p} classes={catalog.data?.classes??[]} initialLearner={learner} reload={reload} />}
         {tab==="Overview" && period && <FinanceOverview key={period} p={p} open={changeTab} />}
-        {tab==="Income & Expenses" && period && <FinanceTransactions key={period} p={p} />}
-        {tab==="Salaries" && <StaffPayroll key={campusKey} p={p} />}
+        {tab==="Income & Expenses" && period && <FinanceTransactions key={period+entry} p={p} initialKind={entry} />}
+        {tab==="Salaries" && <StaffPayroll key={campusKey+period+salaryEntry} p={p} paymentMode={salaryEntry} />}
         {tab==="Budgets" && period && <div key={period} className="space-y-4"><FinanceBudgets p={p} /><FinanceObligations p={p} /></div>}
         {tab==="Reports & Financial Health" && <>
           {period && <FinanceReports key={period} p={p} />}
@@ -206,6 +243,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
         </>}
         </>}
       </>}
+      </div>
     </>}
   </main>;
 }

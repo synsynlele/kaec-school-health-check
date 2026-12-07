@@ -40,13 +40,14 @@ function PayRow({p,row,month}:{p:OperationProps;row:Salary;month:string}){
   {!!row.payments.length&&<details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-bold">Payment history ({row.payments.length})</summary><div className="mt-2 space-y-2">{row.payments.map(payment=><div key={payment.id} className="flex flex-wrap justify-between gap-2 text-sm"><span>{payment.date} · {payment.reference}</span><span className="font-semibold">{currency(payment.amount)} · {payment.status}</span></div>)}</div></details>}
  </article>;
 }
-export function StaffPayroll({p}:{p:OperationProps}){
+export function StaffPayroll({p,paymentMode=false}:{p:OperationProps;paymentMode?:boolean}){
  const today=financeDate();
  const [month,setMonth]=useState(today.slice(0,7));
  const [page,setPage]=useState(0);
  const result=useFinanceData<Salary[]>(p.call,"payroll","list",{month:month+"-01",offset:page*50},p.refresh);
  return <section className={card}>
-  <h2 className="text-xl font-black">Staff salaries & other payments</h2>
+  <h2 className="text-xl font-black">{paymentMode ? "Record a salary payment" : "Staff salaries & other payments"}</h2>
+  {paymentMode&&<p className="text-sm text-slate-700">Choose the salary month, then open “Record actual payment” next to the staff member. If needed, set their monthly salary first.</p>}
   <p className="text-sm text-slate-700">Manage monthly remuneration using your existing staff register. Record actual payments once; the same finance transaction appears under Staff salaries in Income &amp; Expenses. Existing expense approval and reconciliation rules still apply. Attendance never adjusts pay automatically.</p>
   <label className="grid max-w-xs gap-1 text-sm font-bold">Salary month<input type="month" max={today.slice(0,7)} value={month} onChange={event=>{if(event.target.value){setMonth(event.target.value);setPage(0);}}} className="min-h-11 rounded-xl border px-3"/></label>
   <LoadingState {...result}/>

@@ -4,7 +4,9 @@ import { useState } from "react";
 import { currency } from "@/lib/khpos/ops/school-finance-shared";
 import { LoadingState, card, selectClass, str, useFinanceData, type FinanceCall, type Row } from "./FinanceControls";
 
-export function FinanceOversight({ call }: { call: FinanceCall }) {
+import { FinanceClassSummary } from "./FinanceClassSummary";
+
+export function FinanceOversight({ call, school, campus }: { call: FinanceCall; school: string; campus: string }) {
   const [chosenPeriod, setChosenPeriod] = useState("");
   const periods = useFinanceData<Row[]>(call, "oversight", "periods", {}, 0);
   const period = periods.data?.find(row => row.id === chosenPeriod) ??
@@ -13,10 +15,10 @@ export function FinanceOversight({ call }: { call: FinanceCall }) {
   const summary = useFinanceData<Row>(call, "oversight", "summary", { period: periodId }, 0, Boolean(periodId));
   const report = summary.data;
 
-  return <section className={card} aria-label="Campus finance overview">
+  return <><section className={card} aria-label="Campus finance overview">
     <div>
       <h2 className="text-xl font-bold">Campus finance overview</h2>
-      <p className="text-sm text-slate-600">Read-only figures from the campus ledger.</p>
+      <p className="text-sm text-slate-600">Read-only figures from the campus ledger. Only authorised Finance staff can record money and open individual fee statements.</p>
     </div>
     <LoadingState {...periods} />
     {periods.data?.length === 0 && <p className="text-sm text-slate-700">Finance/Admin has yet to open an accounting period for this campus.</p>}
@@ -46,5 +48,8 @@ export function FinanceOversight({ call }: { call: FinanceCall }) {
         </div>)}
       </dl>
     </>}
-  </section>;
+  </section>
+  {periodId && <FinanceClassSummary key={periodId} call={call} period={periodId} refresh={0} school={school} campus={campus}
+    term={[period?.session,period?.name].map(str).join(" · ")} />}
+  </>;
 }
