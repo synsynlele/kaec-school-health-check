@@ -36,6 +36,7 @@ export function Analyzer({ assessmentId }: { assessmentId: string }) {
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
   const doneRef = useRef(false);
+  const analysisRequest = useRef<{ key: string; promise: Promise<{ res: Response; json: { ok?: boolean; answered?: number; error?: string; reportUrl?: string } | null }> } | null>(null);
 
   useEffect(() => {
     const startedAt = Date.now();
@@ -55,10 +56,14 @@ export function Analyzer({ assessmentId }: { assessmentId: string }) {
 
     (async () => {
       try {
-        const res = await fetch(`/api/assessments/${assessmentId}/analyze`, {
-          method: "POST",
-        });
-        const json = await res.json().catch(() => null);
+        const key = `${assessmentId}:${retryKey}`;
+        if (analysisRequest.current?.key !== key) {
+          const promise = fetch(`/api/assessments/${assessmentId}/analyze`, { method: "POST" })
+            .then(async res => ({ res, json: await res.json().catch(() => null) }));
+          analysisRequest.current = { key, promise };
+        }
+        const { res, json } = await analysisRequest.current.promise;
+        if (cancelled) return;
         if (!res.ok || !json?.ok) {
           if (json?.answered !== undefined) {
             router.replace("/assessment");
