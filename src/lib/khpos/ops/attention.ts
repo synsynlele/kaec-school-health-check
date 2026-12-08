@@ -63,12 +63,13 @@ export async function getKhposAttention(
   userId: string,
   nowMs = Date.now(),
   includeWork = true,
+  includeMeetings = true,
 ): Promise<KhposAttentionSnapshot> {
   const [work, issues, decisions, meetings, handoffs] = await Promise.all([
     includeWork ? getKhposOpsMyWork(organisationId, userId) : null,
     getKhposOpsIssues(organisationId, userId),
     getKhposOpsDecisions(organisationId, userId, { attentionOnly: true }),
-    getMeetingAlerts(organisationId, userId, nowMs),
+    includeMeetings ? getMeetingAlerts(organisationId, userId, nowMs) : Promise.resolve([]),
     getAvailabilityHandoffs(organisationId, userId, true).catch(() => []),
   ]);
 
