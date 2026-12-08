@@ -333,11 +333,21 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
     let schoolRequest: AbortController | undefined;
     let pendingSync: number | undefined;
     let authChanged = false;
+    let lastSyncToken: string | undefined;
+    let lastSyncAt = 0;
 
     const sync = (token: string | undefined) => {
       if (!mounted || !token) return;
+      // Supabase may emit repeated SIGNED_IN events for the same session.
+      // Suppress only a short burst; new tokens and later events revalidate.
+      const now = Date.now();
+      if (token === lastSyncToken && now - lastSyncAt < 5_000) return;
+      lastSyncToken = token;
+      lastSyncAt = now;
       const headers = { Authorization: `Bearer ${token}` };
-      void fetch("/api/kshc/session", { method: "POST", headers }).catch(() => undefined);
+      void fetch("/api/kshc/session", { method: "POST", headers }).then(response => {
+        if (!response.ok && lastSyncToken === token) lastSyncAt = 0;
+      }).catch(() => { if (lastSyncToken === token) lastSyncAt = 0; });
 
       schoolRequest?.abort();
       const request = new AbortController();
@@ -348,6 +358,7 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
         signal: request.signal,
       }).then(async (response) => {
         if (!response.ok) {
+          if (!request.signal.aborted && lastSyncToken === token) lastSyncAt = 0;
           if (!request.signal.aborted && (response.status === 401 || response.status === 403 || response.status === 404)) {
             setSchool(null);
           }
@@ -361,7 +372,9 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
           partnership.entitlements.includes("khpos_core") && name
           ? { id: organisationId, name, membership: partnership.membershipRole, roles: roles ?? [] }
           : null);
-      }).catch(() => undefined);
+      }).catch(() => {
+        if (!request.signal.aborted && lastSyncToken === token) lastSyncAt = 0;
+      });
     };
 
     void client.auth.getSession().then(({ data }) => {
@@ -370,6 +383,8 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
     const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (event === "SIGNED_OUT") {
         authChanged = true;
+        lastSyncToken = undefined;
+        lastSyncAt = 0;
         window.clearTimeout(pendingSync);
         schoolRequest?.abort();
         setSchool(null);
