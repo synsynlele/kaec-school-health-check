@@ -7,11 +7,5 @@
       "*-preview": true,
       "**/*-preview": true
     }
-  },
-  "crons": [
-    {
-      "path": "/api/khpos/ops/learner-roster/cron",
-      "schedule": "15 4 * * *"
-    }
-  ]
+  }
 }
