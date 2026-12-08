@@ -218,6 +218,7 @@ function statusFor(message: string | undefined) {
 export async function getKhposOpsDecisions(
   organisationId: string,
   userId: string,
+  options: { attentionOnly?: boolean } = {},
 ): Promise<KhposOpsDecisionsWorkspace> {
   const { data, error } = await retryFutureIssuedJwtRead(() => admin().rpc("khpos_ops_get_decisions_server", {
     p_actor_user_id: userId,
@@ -232,14 +233,15 @@ export async function getKhposOpsDecisions(
   }
 
   const workspace = data as unknown as KhposOpsDecisionsWorkspace;
-  const [collaborationResult,sectionOptions] = await Promise.all([admin().rpc("khpos_decision_collaboration_server", {p_actor:userId,p_school:organisationId}),admin().rpc("khpos_actor_section_options_server",{p_actor:userId,p_school:organisationId})]);
+  const [collaborationResult,sectionOptions] = await Promise.all([admin().rpc("khpos_decision_collaboration_server", {p_actor:userId,p_school:organisationId}),options.attentionOnly ? Promise.resolve({data:null,error:null}) : admin().rpc("khpos_actor_section_options_server",{p_actor:userId,p_school:organisationId})]);
   if(sectionOptions.error && sectionOptions.error.code!=="PGRST202") throw new KhposOpsDecisionError(sectionOptions.error.message,500);
-  if(!sectionOptions.error)workspace.sectionOptions=sectionOptions.data as NonNullable<KhposOpsDecisionsWorkspace["sectionOptions"]>;
+  if(!options.attentionOnly && !sectionOptions.error)workspace.sectionOptions=sectionOptions.data as NonNullable<KhposOpsDecisionsWorkspace["sectionOptions"]>;
   // Old deployments remain readable before the new database migration is applied.
   if (collaborationResult.error && collaborationResult.error.code !== "PGRST202") throw new KhposOpsDecisionError(collaborationResult.error.message,500);
   if (!collaborationResult.error) workspace.collaboration = collaborationResult.data as DecisionCollaboration;
   const pendingConsultations=new Set(workspace.collaboration?.shares.filter(s=>s.kind==='consult'&&s.status==='pending').map(s=>s.decisionId)??[]);
   workspace.summary.waitingForMe=Math.max(0,workspace.summary.waitingForMe-workspace.items.filter(i=>i.isAuthority&&['submitted','under_review'].includes(i.status)&&pendingConsultations.has(i.id)).length);
+  if (options.attentionOnly) return { ...workspace, items: workspace.items.map(item => ({ ...item, awaitingSeniorGuidance: pendingConsultations.has(item.id) })) };
   if (!workspace.items.length) return workspace;
 
   const { data: outcomes, error: outcomeError } = await admin()
