@@ -78,7 +78,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
   if(scopeError) return json({error:scopeError.message},scopeError.code==="42501"?403:400);
   const workspace=z.uuid().parse(scope.workspace);
   if(selection.action==="settings") return json(scope);
-  if(selection.action==="schedule"){const {data,error}=await db.rpc("khpos_registry_schedule_server",{p_actor:actor.id,p_school:school,p_campus:selection.campus,p_enabled:selection.enabled??null});return error?json({error:error.message},403):json(data);}
+  if(selection.action==="schedule"){if(selection.enabled===true)return json({error:"Automatic sync is disabled. Sync selected records instead."},400);const {data,error}=await db.rpc("khpos_registry_schedule_server",{p_actor:actor.id,p_school:school,p_campus:selection.campus,p_enabled:selection.enabled??null});return error?json({error:error.message},403):json(data);}
   const rows=await fetchKsi(school,workspace,selection.action==="preview"?selection.after:null,selection.action==="import"?selection.parent:null);
   if(selection.action==="preview") return json({rows,after:rows.length===50?rows[49].id:null});
   if(rows.length!==1 || rows[0].id!==selection.parent) return json({error:"Source parent is unavailable."},404);
