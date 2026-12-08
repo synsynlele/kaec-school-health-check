@@ -67,7 +67,7 @@ export async function getKhposAttention(
   const [work, issues, decisions, meetings, handoffs] = await Promise.all([
     includeWork ? getKhposOpsMyWork(organisationId, userId) : null,
     getKhposOpsIssues(organisationId, userId),
-    getKhposOpsDecisions(organisationId, userId),
+    getKhposOpsDecisions(organisationId, userId, { attentionOnly: true }),
     getMeetingAlerts(organisationId, userId, nowMs),
     getAvailabilityHandoffs(organisationId, userId, true).catch(() => []),
   ]);
