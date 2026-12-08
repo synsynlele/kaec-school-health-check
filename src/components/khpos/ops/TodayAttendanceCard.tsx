@@ -158,7 +158,15 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
   useEffect(() => {
     const initial = window.setTimeout(() => { void load(); }, 0);
     const clock = window.setInterval(() => { setNowMs(Date.now()); }, 60_000);
-    const onFocus = () => { setNowMs(Date.now()); void load(); };
+    let lastFocusRefresh = 0;
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      setNowMs(now);
+      if (now - lastFocusRefresh < 2_000) return;
+      lastFocusRefresh = now;
+      void load();
+    };
     const onVisibility = () => { if (document.visibilityState === "visible") onFocus(); };
     const onActivity = (event: Event) => {
       if (event instanceof CustomEvent && event.detail?.organisationId === organisationId) {
