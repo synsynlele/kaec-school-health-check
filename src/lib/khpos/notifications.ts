@@ -60,7 +60,7 @@ export async function getKhposAlerts(
   // A disabled pilot, missing staff identity, or a completed check-in/out
   // produces no attendance reminder. Other operational alerts are unaffected.
   const [attention, attendanceAlerts, announcementAlerts, reportAlerts, meetingAlerts, assessmentAlerts, learnerAlerts, teacherAlerts, networkImprovementAlerts, policyAlerts] = await Promise.all([
-    retryClockSkew(() => getKhposAttention(organisationId, userId, nowMs)),
+    retryClockSkew(() => getKhposAttention(organisationId, userId, nowMs, true, false)),
     retryClockSkew(() =>
     getPresenceWorkspace(organisationId, userId)
   ).then((presence) => {
