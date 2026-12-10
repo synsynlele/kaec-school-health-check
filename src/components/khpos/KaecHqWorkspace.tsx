@@ -119,6 +119,8 @@ export function KaecHqWorkspace() {
   const [editing, setEditing] = useState<HqRecord | null>(null);
   const [memberEmail, setMemberEmail] = useState("");
   const [memberName, setMemberName] = useState("");
+  const [editingMemberEmail, setEditingMemberEmail] = useState("");
+  const [additionalRoles, setAdditionalRoles] = useState<string[]>([]);
   const [memberRole, setMemberRole] = useState("team_member");
   const [memberAction, setMemberAction] = useState("grant");
   const [mfaCode, setMfaCode] = useState("");
@@ -153,7 +155,7 @@ export function KaecHqWorkspace() {
           setReportDesk(reportJson.desk);setReportNotice("");
         } else {setReportDesk(null);setReportNotice("Reporting Centre data is currently unavailable.");}
       } catch {setReportDesk(null);setReportNotice("Reporting schedules could not refresh. Open the Reporting Centre to retry.");}
-      if (["vision_custodian", "system_steward", "alliance_catalyst", "school_pathfinder"].includes(json.snapshot.viewer.role)) {
+      {
         try {
           const schoolResponse = await fetch("/api/khpos/hq/schools", {
             headers: { Authorization: "Bearer " + token }, cache: "no-store",
@@ -287,7 +289,7 @@ export function KaecHqWorkspace() {
   const nextWeek = compareDate ? soonDate.toISOString().slice(0, 10) : "";
   const dueSoon = active.filter((record) => !!record.due_on && !!compareDate
     && record.due_on >= compareDate && record.due_on <= nextWeek);
-  const reviewable = waitingReview.filter((record) => snapshot && canReviewVisibleRecord(record, snapshot.viewer.role, snapshot.viewer.userId));
+  const reviewable = waitingReview.filter((record) => snapshot && (snapshot.viewer.roles ?? [snapshot.viewer.role]).some(role => canReviewVisibleRecord(record, role, snapshot.viewer.userId)));
   const reviewersFor = (record: HqRecord) => (snapshot?.members ?? []).filter((person) =>
     person.status === "active" && person.user_id !== record.created_by && person.user_id !== record.owner_user_id &&
     (person.role === "vision_custodian" ||
@@ -333,7 +335,7 @@ export function KaecHqWorkspace() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-              <span className="rounded-xl border border-white/15 bg-white/5 px-3 py-2">{roleNames[snapshot.viewer.role] ?? snapshot.viewer.role}</span>
+              <span className="rounded-xl border border-white/15 bg-white/5 px-3 py-2">{(snapshot.viewer.roles ?? [snapshot.viewer.role]).map(role => roleNames[role]).join(" · ")}</span>
               <span className={snapshot.viewer.aal === "aal2"
                 ? "rounded-xl border border-emerald-300/40 bg-emerald-900/40 px-3 py-2 text-emerald-200"
                 : "rounded-xl border border-amber-300/40 bg-amber-900/30 px-3 py-2 text-amber-100"}>
@@ -477,8 +479,13 @@ export function KaecHqWorkspace() {
             <p className="mt-1 text-xs text-slate-600">A school position does not create a KAEC-NG corporate appointment.</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
               {snapshot.members.map((member) => <div key={member.user_id} className="rounded-xl bg-slate-50 p-3">
-                <p className="text-sm font-bold">{member.display_name}</p><p className="text-xs text-slate-600">{roleNames[member.role]} · {pretty(member.status)}</p>
+                <p className="text-sm font-bold">{member.display_name}</p><p className="text-xs text-slate-600">{[member.role, ...(member.additional_roles ?? [])].map(role => roleNames[role]).join(" · ")} · {pretty(member.status)}</p>
                 {privileged && <p className="mt-1 break-all text-xs text-slate-500">{member.email}</p>}
+                {privileged && member.role !== "vision_custodian" && <button type="button" className="mr-3 mt-2 text-xs font-bold text-emerald-800 underline"
+                  onClick={() => {
+                    setMemberAction("grant"); setEditingMemberEmail(member.email); setMemberEmail(member.email); setMemberName(member.display_name);
+                    setMemberRole(member.role); setAdditionalRoles(member.additional_roles ?? []);
+                  }}>Edit roles</button>}
                 {privileged && member.role !== "vision_custodian" && <button disabled={busy || snapshot.viewer.aal !== "aal2"} className="mt-2 text-xs font-bold text-emerald-800 underline disabled:opacity-40"
                   onClick={() => void act("member",{ memberAction: member.status === "active" ? "suspend" : "reactivate", email: member.email, display_name: member.display_name, role: member.role })}>
                   {member.status === "active" ? "Suspend corporate access" : "Reactivate corporate access"}
@@ -487,17 +494,28 @@ export function KaecHqWorkspace() {
             </div>
             {privileged && <form className="mt-5 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2" onSubmit={(event) => {
               event.preventDefault();
-              void act("member", { memberAction, email: memberEmail, display_name: memberName, role: memberRole }).then((done) => { if (done) {setMemberEmail("");setMemberName("");} });
+              void act("member", { memberAction, email: memberEmail, display_name: memberName, role: memberRole, additional_roles: editingMemberEmail === memberEmail || additionalRoles.length ? additionalRoles : undefined }).then((done) => { if (done) {setMemberEmail("");setMemberName("");setAdditionalRoles([]);setEditingMemberEmail("");} });
             }}>
               <h4 className="sm:col-span-2 text-sm font-black">Manage a verified KAEC account</h4>
               <label className={clsLabel}>Appointment action<select className={clsInput} value={memberAction} onChange={(e) => setMemberAction(e.target.value)}>
                 <option value="grant">Grant or change role</option><option value="suspend">Suspend access</option><option value="reactivate">Reactivate access</option>
               </select></label>
-              <label className={clsLabel}>Email<input required type="email" value={memberEmail} onChange={(e) => setMemberEmail(e.target.value)} className={clsInput}/></label>
+              <label className={clsLabel}>Email<input required type="email" value={memberEmail} onChange={(e) => { setMemberEmail(e.target.value); setEditingMemberEmail(""); setAdditionalRoles([]); }} className={clsInput}/></label>
               <label className={clsLabel}>Name<input required minLength={2} value={memberName} onChange={(e) => setMemberName(e.target.value)} className={clsInput}/></label>
-              <label className={clsLabel}>Company role<select className={clsInput} value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
+              <label className={clsLabel}>Primary company role<select className={clsInput} value={memberRole} onChange={(e) => setMemberRole(e.target.value)}>
                 {Object.entries(roleNames).filter(([key]) => key !== "vision_custodian").map(([key,value]) => <option key={key} value={key}>{value}</option>)}
               </select></label>
+              {memberAction === "grant" && <fieldset className="grid gap-2 rounded-xl border p-3 sm:col-span-2 sm:grid-cols-2">
+                <legend className="px-1 text-sm font-bold">Additional company roles</legend>
+                {Object.entries(roleNames).filter(([role]) => !["vision_custodian", "school_pathfinder", memberRole].includes(role)).map(([role, label]) => (
+                  <label key={role} className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={additionalRoles.includes(role)} onChange={event => {
+                      setAdditionalRoles(current => event.target.checked ? [...current, role] : current.filter(value => value !== role));
+                    }} />{label}
+                  </label>
+                ))}
+                <p className="text-xs text-slate-600 sm:col-span-2">Any active HQ member can be assigned Pathfinder work.</p>
+              </fieldset>}
               <button disabled={busy || snapshot.viewer.aal !== "aal2"} className="self-end rounded-xl bg-emerald-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-40">Approve appointment</button>
               <p className="sm:col-span-2 text-xs text-slate-500">Requires Vision Custodian permission and verified MFA. Suspensions and succession approvals must remain approved actions.</p>
             </form>}
@@ -581,15 +599,15 @@ export function KaecHqWorkspace() {
                   {record.evidence_note && <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-700"><strong>Evidence/progress:</strong> <span className="whitespace-pre-wrap">{record.evidence_note}</span></div>}
                   {record.review_note && <div className="mt-2 rounded-lg bg-blue-50 p-3 text-xs leading-5 text-blue-900"><strong>{record.reviewed_by ? "Independent review:" : "Completion method:"}</strong> <span className="whitespace-pre-wrap">{record.review_note}</span></div>}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {record.status !== "completed" && record.status !== "cancelled" && record.status !== "in_review" && canEditVisibleRecord(record,snapshot.viewer.role,snapshot.viewer.userId) &&
+                    {record.status !== "completed" && record.status !== "cancelled" && record.status !== "in_review" && (snapshot.viewer.roles ?? [snapshot.viewer.role]).some(role => canEditVisibleRecord(record,role,snapshot.viewer.userId)) &&
                       <button disabled={busy} onClick={() => { setTab(record.module);setEditing(record);setForm(recordForm(record)); setActionRecord(null); }}
                         className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-40">Edit record</button>}
-                    {record.status === "active" && canEditVisibleRecord(record,snapshot.viewer.role,snapshot.viewer.userId) && <>
+                    {record.status === "active" && (snapshot.viewer.roles ?? [snapshot.viewer.role]).some(role => canEditVisibleRecord(record,role,snapshot.viewer.userId)) && <>
                       <button disabled={busy} onClick={() => startAction(record,"submit")} className="rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Submit for verification</button>
                       {canCompleteRoutine(record,snapshot.viewer.userId) &&
                         <button disabled={busy} onClick={() => startAction(record,"complete")} className="rounded-lg border border-emerald-600 px-3 py-2 text-xs font-bold text-emerald-900 disabled:opacity-40">Log routine completion</button>}
                     </>}
-                    {canReviewVisibleRecord(record,snapshot.viewer.role,snapshot.viewer.userId) &&
+                    {(snapshot.viewer.roles ?? [snapshot.viewer.role]).some(role => canReviewVisibleRecord(record,role,snapshot.viewer.userId)) &&
                       <>
                         <button disabled={busy} onClick={() => startAction(record,"approve")} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Verify completion</button>
                         <button disabled={busy} onClick={() => startAction(record,"return")} className="rounded-lg border border-amber-500 px-3 py-2 text-xs font-bold text-amber-900 disabled:opacity-40">Return to owner</button>

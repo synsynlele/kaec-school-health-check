@@ -68,7 +68,7 @@ try{
   const testModule={exports:{}};
   new Function("require","module","exports",js)((name)=>{
     if(name==="@supabase/supabase-js")return {createClient:()=>adapter};
-    if(name==="@/lib/khpos/hq")return {HQ_ROLES:roles};
+    if(name==="@/lib/khpos/hq")return {HQ_ROLES:roles, hqMemberRoles:member=>[member.role,...(member.additional_roles??[])]};
     throw Error("Unexpected import "+name);
   },testModule,testModule.exports);
   const svc=testModule.exports;
@@ -83,7 +83,15 @@ try{
   const leader=await svc.getSchoolDesk(vision);
   assert.equal(leader.engagements.length,2);
   assert(!leader.organisations.some(o=>o.name==="KAEC Nigerian Schools"));
-  await assert.rejects(svc.getSchoolDesk(outsider),e=>e.status===403);
+  assert.equal((await svc.getSchoolDesk(outsider)).engagements.length,0);
+  engagements[1].representative_user_id=outsider.id;
+  assert.deepEqual((await svc.getSchoolDesk(outsider)).engagements.map(e=>e.id),[id(21)]);
+  await svc.logSchoolFollowup(outsider,{commitment_id:id(31),mode:"video",outcome:"Confirmed school activities from last week"});
+  followups.pop();
+  engagements[1].representative_user_id=otherGuide.id;
+  members[4].additional_roles=["alliance_catalyst"];
+  assert.equal((await svc.getSchoolDesk(outsider)).viewer.role,"alliance_catalyst");
+  delete members[4].additional_roles;
   await assert.rejects(svc.createSchoolEngagement(guide,{organisation_id:id(11)}),e=>e.status===403);
   await assert.rejects(svc.logSchoolFollowup(guide,{commitment_id:id(31),mode:"whatsapp",outcome:"Confirmed school activities from last week"}),e=>e.status===403);
   await assert.rejects(svc.updateSchoolCommitment(otherGuide,{id:id(30),status:"in_progress",progress_note:"School reports work started as expected"}),e=>e.status===403);

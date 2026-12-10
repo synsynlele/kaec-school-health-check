@@ -44,7 +44,7 @@ export function NetworkGovernanceDesk(){
   setBusy(true);setNotice("");setError("");
   try{if(await request(payload))setNotice(message);}finally{setBusy(false);}
  }
- const pathfinders=snapshot?.people.filter(p=>p.role==="school_pathfinder")??[];
+ const pathfinders=snapshot?.people??[];
  function portfolio(rows:Portfolio[],kind:"kns"|"partners",manage:boolean){
   return rows.length===0?<p className="text-sm text-slate-500">No authorised schools in this portfolio yet.</p>:<div className="khpos-network-card-grid">{rows.map(row=>
    <article key={row.id} className="rounded-xl border border-slate-200 p-3">
@@ -69,7 +69,7 @@ export function NetworkGovernanceDesk(){
   {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {notice&&<p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
   {loading&&<LoadingScreen />}
-  {snapshot&&<nav aria-label="Network workspace" className="khpos-network-tabs rounded-xl border border-slate-200 bg-white p-2 sm:p-3">{[{key:"overview",label:"Overview",allowed:true},{key:"appointments",label:"Appointments & portfolios",allowed:true},{key:"supervision",label:"School supervision",allowed:snapshot.knsLead||snapshot.kns.length>0||snapshot.partnerLead},{key:"launch",label:"Campus launch",allowed:snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder"},{key:"standard",label:"Campus standards",allowed:snapshot.knsLead},{key:"operations",label:"Operating indicators",allowed:snapshot.knsLead}].filter(t=>t.allowed).map(t=><button type="button" key={t.key} aria-pressed={view===t.key} className={"min-h-11 min-w-0 rounded-lg border px-2 py-2 text-center text-sm font-bold sm:px-3 "+(view===t.key?"bg-emerald-800 text-white border-emerald-800":"bg-white text-slate-800 border-slate-300")} onClick={()=>{setTarget(null);setView(t.key);}}>{t.label}</button>)}</nav>}
+  {snapshot&&<nav aria-label="Network workspace" className="khpos-network-tabs rounded-xl border border-slate-200 bg-white p-2 sm:p-3">{[{key:"overview",label:"Overview",allowed:true},{key:"appointments",label:"Appointments & portfolios",allowed:true},{key:"supervision",label:"School supervision",allowed:snapshot.knsLead||snapshot.kns.length>0||snapshot.partnerLead},{key:"launch",label:"Campus launch",allowed:snapshot.knsLead||Boolean(snapshot.viewer?.role)},{key:"standard",label:"Campus standards",allowed:snapshot.knsLead},{key:"operations",label:"Operating indicators",allowed:snapshot.knsLead}].filter(t=>t.allowed).map(t=><button type="button" key={t.key} aria-pressed={view===t.key} className={"min-h-11 min-w-0 rounded-lg border px-2 py-2 text-center text-sm font-bold sm:px-3 "+(view===t.key?"bg-emerald-800 text-white border-emerald-800":"bg-white text-slate-800 border-slate-300")} onClick={()=>{setTarget(null);setView(t.key);}}>{t.label}</button>)}</nav>}
   {snapshot&&view==="overview"&&<NetworkIntelligence onOpen={item=>{if(item.kind==="partners"&&!snapshot.partnerLead){window.location.assign("/khpos/hq/schools");return;}setTarget(item);setView(item.kind==="launch"?"launch":"supervision");}}/>}
   {snapshot&&view==="appointments"&&<>
    {snapshot.vision&&<section className={panel}><h2 className="text-lg font-bold">Network leadership appointments</h2><p className="mt-1 text-sm text-slate-600">Appoint an existing active Team Member to the scoped network role. This does not grant corporate ownership or private school-record access. Verify MFA before changes.</p>
@@ -94,7 +94,7 @@ export function NetworkGovernanceDesk(){
   </>}
   {snapshot&&view==="supervision"&&(snapshot.knsLead||snapshot.kns.length>0)&&(!target||target.kind==="kns")&&<NetworkCampusOversight initialPortfolio={target?.id}/>}
   {snapshot?.partnerLead&&view==="supervision"&&(!target||target.kind==="partners")&&<NetworkPartnerOversight initialEngagement={target?.id}/>}
-  {snapshot&&view==="launch"&&(snapshot.knsLead||snapshot.viewer?.role==="school_pathfinder")&&<CampusLaunchCentre initialProject={target?.kind==="launch"?target.id:undefined}/>}
+  {snapshot&&view==="launch"&&(snapshot.knsLead||Boolean(snapshot.viewer?.role))&&<CampusLaunchCentre initialProject={target?.kind==="launch"?target.id:undefined}/>}
   {snapshot?.knsLead&&view==="standard"&&<CampusReportStandard/>}
   {snapshot?.knsLead&&view==="operations"&&<NetworkOperationalIndicators/>}
  </main>;
