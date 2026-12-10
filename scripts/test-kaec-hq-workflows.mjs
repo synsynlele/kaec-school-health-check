@@ -117,6 +117,10 @@ await assert.rejects(svc.withdrawHqSubmission(worker,{id:uuid(14)}),e=>e.status=
 await svc.withdrawHqSubmission(vision,{id:uuid(14)});
 assert.equal(rows.find(r=>r.id===uuid(14)).status,"draft");
 assert.match(rows.find(r=>r.id===uuid(14)).review_note,/no approval/i);
+assert.match(ui, /JSON\.stringify\(\{ \.\.\.values, action \}\)/);
+assert.match(ui, /act\("member", \{ memberAction,/);
+assert.match(ui, /act\("member",\{ memberAction: member\.status/);
+assert.match(route, /case "member": snapshot = await changeHqMember\(user, \{ \.\.\.body, action: body\.memberAction \}\)/);
 assert(route.includes('case "withdraw"'));
 assert(route.includes('case "submit"') && route.includes('case "complete"'));
 assert(ui.includes('Log routine completion') && ui.includes('Submit for verification') && ui.includes('Reviewer decision and reason'));

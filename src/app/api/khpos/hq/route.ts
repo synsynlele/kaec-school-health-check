@@ -50,7 +50,7 @@ export async function POST(request: Request) {
       case "complete": snapshot = await completeRoutineHqRecord(user, body); break;
       case "review": snapshot = await reviewHqRecord(user, body); break;
       case "withdraw": snapshot = await withdrawHqSubmission(user, body); break;
-      case "member": snapshot = await changeHqMember(user, body); break;
+      case "member": snapshot = await changeHqMember(user, { ...body, action: body.memberAction }); break;
       default: return json({ ok: false, error: "Unknown KAEC HQ operation." }, 400);
     }
     return json({ ok: true, snapshot });

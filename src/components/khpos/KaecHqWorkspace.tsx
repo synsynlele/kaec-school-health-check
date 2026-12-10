@@ -184,7 +184,7 @@ export function KaecHqWorkspace() {
       const res = await fetch("/api/khpos/hq", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-        body: JSON.stringify({ action, ...values }),
+        body: JSON.stringify({ ...values, action }),
       });
       const result = await res.json() as { ok?: boolean; snapshot?: HqSnapshot; error?: string };
       if (!res.ok || !result.ok || !result.snapshot) {
@@ -480,14 +480,14 @@ export function KaecHqWorkspace() {
                 <p className="text-sm font-bold">{member.display_name}</p><p className="text-xs text-slate-600">{roleNames[member.role]} · {pretty(member.status)}</p>
                 {privileged && <p className="mt-1 break-all text-xs text-slate-500">{member.email}</p>}
                 {privileged && member.role !== "vision_custodian" && <button disabled={busy || snapshot.viewer.aal !== "aal2"} className="mt-2 text-xs font-bold text-emerald-800 underline disabled:opacity-40"
-                  onClick={() => void act("member",{ action: member.status === "active" ? "suspend" : "reactivate", email: member.email, display_name: member.display_name, role: member.role })}>
+                  onClick={() => void act("member",{ memberAction: member.status === "active" ? "suspend" : "reactivate", email: member.email, display_name: member.display_name, role: member.role })}>
                   {member.status === "active" ? "Suspend corporate access" : "Reactivate corporate access"}
                 </button>}
               </div>)}
             </div>
             {privileged && <form className="mt-5 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2" onSubmit={(event) => {
               event.preventDefault();
-              void act("member", { action: memberAction, email: memberEmail, display_name: memberName, role: memberRole }).then((done) => { if (done) {setMemberEmail("");setMemberName("");} });
+              void act("member", { memberAction, email: memberEmail, display_name: memberName, role: memberRole }).then((done) => { if (done) {setMemberEmail("");setMemberName("");} });
             }}>
               <h4 className="sm:col-span-2 text-sm font-black">Manage a verified KAEC account</h4>
               <label className={clsLabel}>Appointment action<select className={clsInput} value={memberAction} onChange={(e) => setMemberAction(e.target.value)}>
