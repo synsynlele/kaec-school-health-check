@@ -120,7 +120,7 @@ export function SchoolPathfinderDesk() {
   }
   function canLog(e:SchoolEngagement){
     return !!desk && e.engagement_status==="active" &&
-      (canGovern || (desk.viewer.role==="school_pathfinder" && e.representative_user_id===desk.viewer.userId));
+      (canGovern || e.representative_user_id===desk.viewer.userId);
   }
   function openAction(kind:"progress"|"followup"|"verify",item:SchoolCommitment){
     setCurrentAction({kind,id:item.id});setActionStatus("in_progress");setActionNote("");
@@ -280,7 +280,7 @@ export function SchoolPathfinderDesk() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className={label}>KAEC School Pathfinder<select className={control} value={agreement.representative_user_id} onChange={e=>setAgreement({...agreement,representative_user_id:e.target.value})}>
                     <option value="">Unassigned</option>
-                    {desk.members.filter(m=>m.status==="active"&&["school_pathfinder","alliance_catalyst","vision_custodian"].includes(m.role)).map(m=><option value={m.user_id} key={m.user_id}>{m.display_name} — {labelOf(m.role)}</option>)}
+                    {desk.members.filter(m=>m.status==="active").map(m=><option value={m.user_id} key={m.user_id}>{m.display_name} — {labelOf(m.role)}</option>)}
                   </select></label>
                   <label className={label}>School liaison (role/name)<input className={control} value={agreement.school_liaison} maxLength={140} onChange={e=>setAgreement({...agreement,school_liaison:e.target.value})}/></label>
                   <label className={label}>Next virtual check<input className={control} type="date" value={agreement.next_virtual_check_on} onChange={e=>setAgreement({...agreement,next_virtual_check_on:e.target.value})}/></label>

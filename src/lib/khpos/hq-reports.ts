@@ -86,24 +86,24 @@ async function checkReporterAndReviewer(reporter:string,reviewer:string,role:str
   team_member:["system_steward","alliance_catalyst","vision_custodian"],
   vision_custodian:["system_steward"],
  };
- if(!reportingHierarchy[person.role]?.includes(lead.role))
+ const reportingRole = engagementId ? "school_pathfinder" : person.role;
+ if(!reportingHierarchy[reportingRole]?.includes(lead.role))
   throw new HqError("This recipient does not follow the KAEC corporate reporting hierarchy.");
- if(person.role==="finance_steward" && role!=="vision_custodian")
+ if(reportingRole==="finance_steward" && role!=="vision_custodian")
   throw new HqError("Only the Vision Custodian can establish sensitive finance reporting routes.",403);
  if(role==="system_steward"&&
-   (person.role==="vision_custodian"||lead.role==="finance_steward"||lead.role==="alliance_catalyst"))
+   (reportingRole==="vision_custodian"||lead.role==="finance_steward"||lead.role==="alliance_catalyst"))
   throw new HqError("System Stewards cannot assign Vision Custodian or independent Finance/Alliance reporting routes.",403);
  if(role==="alliance_catalyst"&&
-  (person.role!=="school_pathfinder"||reviewer!==userId||!engagementId))
+  (reportingRole!=="school_pathfinder"||reviewer!==userId||!engagementId))
   throw new HqError("Alliance Catalysts can configure only their own school Pathfinder reporting lines.",403);
- if(person.role==="school_pathfinder"){
+ if(reportingRole==="school_pathfinder"){
   if(!engagementId)throw new HqError("School Pathfinder reports must be tied to an assigned active partner school.");
   const {data:school,error:schoolError}=await db().from("kaec_hq_school_engagements").select("id,engagement_status,representative_user_id")
     .eq("id",engagementId).maybeSingle();
   if(schoolError||!school||school.engagement_status!=="active"||school.representative_user_id!==reporter)
    throw new HqError("The Pathfinder must be assigned to the active school named in this reporting line.");
- }else if(engagementId){
-  throw new HqError("School-specific reporting lines are reserved for appointed School Pathfinders.");
+
  }
 }
 export async function getHqReportingDesk(user:VerifiedKhposUser):Promise<HqReportingDesk>{

@@ -32,6 +32,7 @@ export interface HqMember {
   email: string;
   display_name: string;
   role: HqRole;
+  additional_roles?: HqRole[];
   status: "active" | "suspended";
 }
 export interface HqRecord {
@@ -62,7 +63,7 @@ export interface HqRecord {
   updated_at: string;
 }
 export interface HqSnapshot {
-  viewer: { userId: string; role: HqRole; email: string; aal: string };
+  viewer: { userId: string; role: HqRole; email: string; aal: string; roles?: HqRole[] };
   allowedModules: readonly HqModule[];
   records: HqRecord[];
   members: HqMember[];
@@ -112,30 +113,37 @@ function ensureObject(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 async function memberFor(user: VerifiedKhposUser): Promise<HqMember> {
-  const { data, error } = await db().from("kaec_hq_members").select("user_id,email,display_name,role,status").eq("user_id", user.id).maybeSingle();
+  const { data, error } = await db().from("kaec_hq_members").select("user_id,email,display_name,role,additional_roles,status").eq("user_id", user.id).maybeSingle();
   if (error) throw new HqError("KAEC HQ roles could not be checked.", 503);
   if (!data || data.status !== "active" || !isRole(data.role) || data.email.toLowerCase() !== user.email) {
     throw new HqError("Your school account does not grant access to KAEC HQ. An authorised corporate appointment is required.", 403);
   }
   return data as HqMember;
 }
+export function hqMemberRoles(member: Pick<HqMember, "role" | "additional_roles">): HqRole[] {
+  return [...new Set([member.role, ...(member.additional_roles ?? []).filter(role => isRole(role) && role !== "vision_custodian")])];
+}
 function canAccess(member: HqMember, module: HqModule) {
-  return allowedModules[member.role].includes(module);
+  return hqMemberRoles(member).some(role => allowedModules[role].includes(module));
+}
+function isSelfScoped(member: HqMember) {
+  return hqMemberRoles(member).every(role => role === "team_member" || role === "school_pathfinder");
 }
 function canEditRecord(member: HqMember, record: HqRecord, userId: string) {
   if (!canAccess(member, record.module)) return false;
-  if (member.role === "vision_custodian" || member.role === "system_steward") return true;
-  if (record.module === "finance" && member.role === "finance_steward") return true;
-  if (record.module === "partnerships" && member.role === "alliance_catalyst") return true;
-  if (record.module === "products" && ["product_architect", "movement_curator"].includes(member.role)) return true;
-  return [record.owner_user_id, record.backup_user_id, record.created_by].includes(userId);
+  return hqMemberRoles(member).some(role =>
+    role === "vision_custodian" || (role === "system_steward" && record.module !== "finance") ||
+    (record.module === "finance" && role === "finance_steward") ||
+    (record.module === "partnerships" && role === "alliance_catalyst") ||
+    (record.module === "products" && ["product_architect", "movement_curator"].includes(role)),
+  ) || [record.owner_user_id, record.backup_user_id, record.created_by].includes(userId);
 }
 function canReviewRecord(member: HqMember, record: HqRecord, actor: string) {
-  if (!canAccess(member, record.module)) return false;
-  if (record.created_by === actor || record.owner_user_id === actor) return false;
-  if (member.role === "vision_custodian") return true;
-  if (member.role === "system_steward" && record.module !== "finance") return true;
-  return member.role === "finance_steward" && record.module === "finance";
+  if (!canAccess(member, record.module) || record.created_by === actor || record.owner_user_id === actor) return false;
+  return hqMemberRoles(member).some(role =>
+    role === "vision_custodian" || (role === "system_steward" && record.module !== "finance") ||
+    (role === "finance_steward" && record.module === "finance"),
+  );
 }
 function isRoutineSelfCompletion(record: HqRecord) {
   return record.module === "work" && ["task", "meeting_action", "recurring_obligation"].includes(record.record_type)
@@ -199,19 +207,19 @@ async function loadRecord(id: string) {
 }
 export async function getHqSnapshot(user: VerifiedKhposUser): Promise<HqSnapshot> {
   const member = await memberFor(user);
-  const visible = allowedModules[member.role].filter((x) => x !== "command") as HqDataModule[];
+  const visible = HQ_MODULES.filter(module => module !== "command" && canAccess(member, module)) as HqDataModule[];
   let query = db().from("kaec_hq_records").select("*").in("module", visible).order("updated_at", { ascending: false }).limit(301);
-  if (member.role === "team_member" || member.role === "school_pathfinder") {
+  if (isSelfScoped(member)) {
     query = query.or("owner_user_id.eq." + user.id + ",backup_user_id.eq." + user.id + ",created_by.eq." + user.id);
   }
-  let membersQuery = db().from("kaec_hq_members").select("user_id,email,display_name,role,status").order("display_name");
+  let membersQuery = db().from("kaec_hq_members").select("user_id,email,display_name,role,additional_roles,status").order("display_name");
   if (member.role !== "vision_custodian") membersQuery = membersQuery.eq("status", "active");
   const [recordsResult, membersResult] = await Promise.all([query, membersQuery]);
   if (recordsResult.error || membersResult.error) throw new HqError("KAEC HQ could not load corporate records.", 503);
   const records = (recordsResult.data ?? []) as HqRecord[];
   return {
-    viewer: { userId: user.id, email: user.email, role: member.role, aal: user.aal },
-    allowedModules: allowedModules[member.role],
+    viewer: { userId: user.id, email: user.email, role: member.role, roles: hqMemberRoles(member), aal: user.aal },
+    allowedModules: HQ_MODULES.filter(module => canAccess(member, module)),
     records: records.slice(0, 300),
     members: ((membersResult.data ?? []) as HqMember[]).map((person) => ({
       ...person,
@@ -227,7 +235,7 @@ export async function createHqRecord(user: VerifiedKhposUser, raw: unknown): Pro
   if (input.module === "finance") requireMfa(user);
   const values = validateRecordFields(input, input.module, user.id);
   if (values.status === "completed" || values.status === "in_review" || values.status === "cancelled") throw new HqError("Start new records as drafts or active work.");
-  if (["team_member","school_pathfinder"].includes(actor.role) && values.owner_user_id !== user.id) throw new HqError("Team members may create work only for themselves.", 403);
+  if (isSelfScoped(actor) && values.owner_user_id !== user.id) throw new HqError("Team members may create work only for themselves.", 403);
   await checkAppointedUsers([values.owner_user_id, values.backup_user_id]);
   const { error } = await db().from("kaec_hq_records").insert({ ...values, created_by: user.id, updated_by: user.id });
   if (error) throw new HqError("Could not create the corporate record: " + error.message, 500);
@@ -247,7 +255,7 @@ export async function updateHqRecord(user: VerifiedKhposUser, raw: unknown): Pro
   if (values.status === "completed" || values.status === "in_review") {
     throw new HqError("Use Submit for review or Log routine completion to progress work.");
   }
-  if (["team_member","school_pathfinder"].includes(actor.role) && values.owner_user_id !== user.id) throw new HqError("Team members cannot reassign work to another person.", 403);
+  if (isSelfScoped(actor) && values.owner_user_id !== user.id) throw new HqError("Team members cannot reassign work to another person.", 403);
   await checkAppointedUsers([values.owner_user_id, values.backup_user_id]);
   const { data, error } = await db().from("kaec_hq_records").update({ ...values, review_note: "", reviewed_by: null, reviewed_at: null, updated_by: user.id, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", previous.updated_at).select("id");
   if (error) throw new HqError("Could not update the corporate record.", 500);
@@ -349,22 +357,33 @@ export async function changeHqMember(user: VerifiedKhposUser, raw: unknown): Pro
   const email = stringValue(input.email, 254, "email", 5).toLowerCase();
   const role = pick(input.role, HQ_ROLES, "role");
   if (role === "vision_custodian") throw new HqError("Additional Vision Custodian appointments require separate board governance.", 403);
-  if (email === user.email && action === "suspend") throw new HqError("You cannot suspend yourself.", 403);
+  if (email === user.email) throw new HqError("The Vision Custodian appointment requires separate board governance.", 403);
+  const additionalRoles = input.additional_roles === undefined ? undefined : (() => {
+    if (!Array.isArray(input.additional_roles) || input.additional_roles.length > HQ_ROLES.length) throw new HqError("Select valid additional roles.");
+    const selected = input.additional_roles.map(value => pick(value, HQ_ROLES, "additional role"));
+    if (selected.includes("vision_custodian")) throw new HqError("Vision Custodian appointments require separate board governance.", 403);
+    return [...new Set(selected.filter(value => value !== role))];
+  })();
   const name = stringValue(input.display_name, 120, "display name", 2);
   const { data: list, error: listError } = await db().auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (listError) throw new HqError("Identity directory could not be checked.", 503);
   const existing = list.users.find((u) => u.email?.toLowerCase() === email && u.email_confirmed_at);
   if (!existing) throw new HqError("This person must first sign in and verify their KAEC account.", 404);
+  const { data: current, error: memberError } = await db().from("kaec_hq_members")
+    .select("role,additional_roles").eq("user_id", existing.id).maybeSingle();
+  if (memberError) throw new HqError("Existing corporate roles could not be checked.", 503);
+  if (current?.role === "vision_custodian") throw new HqError("The Vision Custodian appointment requires separate board governance.", 403);
   if (action === "grant") {
     const { error } = await db().from("kaec_hq_members").upsert({
       user_id: existing.id, email, display_name: name, role, status: "active",
+      additional_roles: additionalRoles ?? (current?.additional_roles ?? []).filter((value: HqRole) => value !== role),
       granted_by: user.id, updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     if (error) throw new HqError("Could not grant this corporate role.", 500);
   } else {
     const { data, error } = await db().from("kaec_hq_members").update({
       status: action === "suspend" ? "suspended" : "active",
-      role, display_name: name, granted_by: user.id, updated_at: new Date().toISOString(),
+      granted_by: user.id, updated_at: new Date().toISOString(),
     }).eq("user_id", existing.id).select("user_id");
     if (error || !data?.length) throw new HqError("This corporate appointment does not exist.", 404);
   }

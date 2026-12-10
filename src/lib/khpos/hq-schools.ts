@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { VerifiedKhposUser } from "@/lib/khpos/auth";
-import { HQ_ROLES, type HqRole } from "@/lib/khpos/hq";
+import { HQ_ROLES, hqMemberRoles, type HqRole } from "@/lib/khpos/hq";
 
 export type SchoolEngagement = {
   id: string; organisation_id: string; engagement_status: "setup"|"active"|"paused"|"ended";
@@ -77,15 +77,16 @@ function dateOrNull(v:unknown,label:string):string|null {
     throw new SchoolDeskError("Invalid "+label+" date.");
   return d;
 }
-type Member={user_id:string;email:string;role:HqRole;status:string};
+type Member={user_id:string;email:string;role:HqRole;additional_roles?:HqRole[];status:string};
 async function actorFor(user:VerifiedKhposUser):Promise<Member> {
-  const {data,error}=await db().from("kaec_hq_members").select("user_id,email,role,status").eq("user_id",user.id).maybeSingle();
+  const {data,error}=await db().from("kaec_hq_members").select("user_id,email,role,additional_roles,status").eq("user_id",user.id).maybeSingle();
   if(error)throw new SchoolDeskError("Corporate role could not be checked.",503);
   if(!data || data.status!=="active" || data.email.toLowerCase()!==user.email || !HQ_ROLES.includes(data.role))
     throw new SchoolDeskError("An active KAEC corporate role is required.",403);
-  if(!["vision_custodian","system_steward","alliance_catalyst","school_pathfinder"].includes(data.role))
-    throw new SchoolDeskError("School oversight is not assigned to your corporate role.",403);
-  return data as Member;
+  const member = data as Member;
+  const roles = hqMemberRoles(member);
+  const deskRole = (["vision_custodian", "alliance_catalyst", "system_steward"] as const).find(role => roles.includes(role));
+  return { ...member, role: deskRole ?? "school_pathfinder" };
 }
 function requireMfa(user:VerifiedKhposUser) {
   if(user.aal!=="aal2")throw new SchoolDeskError("Verify MFA for licensed agreement activation.",403);
@@ -93,7 +94,7 @@ function requireMfa(user:VerifiedKhposUser) {
 function mayGovern(member:Member) {return ["vision_custodian","alliance_catalyst"].includes(member.role);}
 function maySeeAll(member:Member) {return ["vision_custodian","system_steward","alliance_catalyst"].includes(member.role);}
 function canExecute(member:Member,engagement:SchoolEngagement,user:VerifiedKhposUser) {
-  return mayGovern(member) || (member.role==="school_pathfinder" && engagement.representative_user_id===user.id);
+  return mayGovern(member) || engagement.representative_user_id===user.id;
 }
 async function loadEngagement(id:string):Promise<SchoolEngagement> {
   const {data,error}=await db().from("kaec_hq_school_engagements").select("*").eq("id",id).maybeSingle();
@@ -119,8 +120,8 @@ async function validPartner(organisationId:string) {
 }
 async function validRepresentative(rep:string) {
   const {data,error}=await db().from("kaec_hq_members").select("user_id,role,status").eq("user_id",rep).maybeSingle();
-  if(error || !data || data.status!=="active" || !["school_pathfinder","alliance_catalyst","vision_custodian"].includes(data.role))
-    throw new SchoolDeskError("Assign an active School Pathfinder, Alliance Catalyst or interim Vision Custodian.",400);
+  if(error || !data || data.status!=="active")
+    throw new SchoolDeskError("Assign an active KAEC HQ member.",400);
 }
 export async function getSchoolDesk(user:VerifiedKhposUser):Promise<SchoolDeskSnapshot> {
   const member=await actorFor(user);
