@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
 import { activeSchoolDoors, workspaceDoorMode, workspaceLaunchDestination } from "../src/lib/khpos/workspace-doors.ts";
 
+import { getHqAuthenticator } from "../src/lib/khpos/hq-mfa-setup.ts";
+
 const active = { organisationId: "school-a", partnerStatus: "active", membershipStatus: "active" };
 const schools = [active, { ...active, organisationId: "school-b", membershipStatus: "suspended" }, { ...active, organisationId: "school-c", partnerStatus: "ended" }];
 assert.deepEqual(activeSchoolDoors(schools), [active]);
@@ -55,3 +57,19 @@ assert.ok(launch.includes('display: showSchool ? "contents" : "none"'));
 assert.match(launch, /setTimeout\(finishAtSchool, 8000\)/);
 assert.match(launch, /<noscript>/);
 console.log("The server-rendered launch hides the public entrance until routing resolves, with a bounded and script-free fallback.");
+
+const original = "KAEC HQ Corporate Access";
+const pendingMfa = { id: "pending", factor_type: "totp", status: "unverified", friendly_name: original };
+const verifiedMfa = { ...pendingMfa, id: "verified", status: "verified", friendly_name: original + " (2)" };
+assert.deepEqual(getHqAuthenticator([]), { verified: undefined, unfinished: undefined, setupName: original });
+assert.deepEqual(getHqAuthenticator([pendingMfa]), { verified: undefined, unfinished: pendingMfa, setupName: original + " (2)" });
+assert.equal(getHqAuthenticator([pendingMfa, verifiedMfa]).verified, verifiedMfa);
+assert.equal(getHqAuthenticator([pendingMfa, verifiedMfa]).setupName, original + " (3)");
+assert.equal(getHqAuthenticator([{ ...pendingMfa, factor_type: "phone" }]).unfinished, undefined);
+const hqView = read("src/components/khpos/KaecHqWorkspace.tsx", "utf8");
+assert.match(hqView, /if \(verified\) \{/);
+assert.match(hqView, /unfinished && !restart/);
+assert.match(hqView, /setUpMfa\(true\)/);
+assert.match(hqView, /challengeAndVerify\(/);
+assert.doesNotMatch(hqView, /\.unenroll\(/);
+console.log("HQ MFA respects existing verified factors and gives unfinished setups a non-destructive retry.");
