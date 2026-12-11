@@ -137,6 +137,7 @@ for (const route of adminRoutes) {
   assert(!text.includes('<AdminNav'), 'Admin route must not render a second navigation: ' + route.route);
 }
 function routeFamily(route) {
+  if (route === '/khpos/hq/entrance') return 'entry-or-network';
   return route.startsWith('/khpos/[organisationId]') ? 'school'
     : route.startsWith('/khpos/hq') ? 'hq'
     : route.startsWith('/khpos/admin') ? 'admin'
