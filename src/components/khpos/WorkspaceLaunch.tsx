@@ -48,6 +48,6 @@ export function WorkspaceLaunch({ children }: { children: ReactNode }) {
   return <>
     <noscript><style>{`[data-khpos-launch-loader]{display:none!important}[data-khpos-launch-school]{display:contents!important}`}</style></noscript>
     {!showSchool && <div data-khpos-launch-loader><LoadingScreen /></div>}
-    <div data-khpos-launch-school hidden={!showSchool} style={{ display: showSchool ? "contents" : "none" }}>{children}</div>
+    <div data-khpos-launch-school style={{ display: showSchool ? "contents" : "none" }}>{children}</div>
   </>;
 }
