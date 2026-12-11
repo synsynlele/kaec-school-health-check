@@ -1,20 +1,11 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ClipboardCheck, Network, ShieldCheck } from "lucide-react";
 
-function HqNetworkMarkPaths() {
-  return <>
-    <rect x="1" y="1" width="54" height="54" rx="14" fill="#172554" stroke="#a5b4fc" strokeWidth="2" />
-    <path d="M28 21v9m-13 6v-6h26v6" fill="none" stroke="#e0e7ff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    <rect x="22" y="10" width="12" height="12" rx="3" fill="#fbbf24" />
-    <rect x="9" y="35" width="12" height="11" rx="3" fill="#a5b4fc" />
-    <rect x="35" y="35" width="12" height="11" rx="3" fill="#a5b4fc" />
-  </>;
-}
+const KAEC_LOGO_SRC = "/kaec-ng-logo.webp";
 
 export function KaecHqMark({ className = "size-12" }: { className?: string }) {
-  return <svg aria-hidden="true" focusable="false" viewBox="0 0 56 56" className={className}>
-    <HqNetworkMarkPaths />
-  </svg>;
+  return <Image src={KAEC_LOGO_SRC} alt="" width={192} height={192} unoptimized className={`${className} shrink-0 object-contain`} />;
 }
 
 function ConnectedSchools() {
@@ -28,9 +19,7 @@ function ConnectedSchools() {
     <g stroke="#e0e7ff" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
       {[[88,62],[271,50],[81,188],[280,191]].map(([x,y])=><path key={x} d={`M${x-16} ${y}l16-10 16 10m-28-1v13h24v-13m-14 13v-9h5v9`} />)}
     </g>
-    <g transform="translate(143 83) scale(1.32)">
-      <HqNetworkMarkPaths />
-    </g>
+    <image href={KAEC_LOGO_SRC} x="142" y="82" width="76" height="76" />
     <circle cx="120" cy="82" r="4" fill="#fbbf24" /><circle cx="237" cy="75" r="4" fill="#fbbf24" /><circle cx="118" cy="166" r="4" fill="#fbbf24" /><circle cx="245" cy="165" r="4" fill="#fbbf24" />
   </svg>;
 }
