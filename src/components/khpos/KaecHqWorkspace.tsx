@@ -16,6 +16,7 @@ import {
   ClipboardCheck, FolderKanban, LayoutDashboard, LockKeyhole,
   Plus, RefreshCw, ShieldCheck, Users, Wallet, LogOut, type LucideIcon,
 } from "lucide-react";
+import { getHqAuthenticator } from "@/lib/khpos/hq-mfa-setup";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import type { HqDataModule, HqModule, HqRecord, HqSnapshot } from "@/lib/khpos/hq";
 import type { SchoolDeskSnapshot } from "@/lib/khpos/hq-schools";
@@ -128,6 +129,8 @@ export function KaecHqWorkspace() {
   const [mfaCode, setMfaCode] = useState("");
   const [mfaFactor, setMfaFactor] = useState("");
   const [mfaQr, setMfaQr] = useState("");
+  const [mfaHint, setMfaHint] = useState("");
+  const [mfaCanRestart, setMfaCanRestart] = useState(false);
   const [actionRecord, setActionRecord] = useState<HqRecord | null>(null);
   const [actionMode, setActionMode] = useState<ActionMode>("submit");
   const [actionNote, setActionNote] = useState("");
@@ -206,30 +209,58 @@ export function KaecHqWorkspace() {
       setBusy(false);
     }
   }
-  async function setUpMfa() {
-    if (!client) return;
-    setBusy(true); setError("");
-    const { data, error: authError } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: "KAEC HQ Corporate Access" });
-    setBusy(false);
-    if (authError) { setError(authError.message); return; }
-    setMfaFactor(data.id); setMfaQr(data.totp.qr_code);
+  async function setUpMfa(restart = false) {
+    if (!client || busy || mfaQr) return;
+    setBusy(true); setError(""); setMfaHint(""); setMfaCanRestart(false);
+    try {
+      const { data: factors, error: factorsError } = await client.auth.mfa.listFactors();
+      if (factorsError) throw factorsError;
+      const { verified, unfinished, setupName } = getHqAuthenticator(factors.all);
+      if (verified) {
+        setMfaFactor(verified.id);
+        setMfaHint(`An authenticator is already set up${verified.friendly_name ? ` (${verified.friendly_name})` : ""}. Enter its current code below. If you no longer have it, ask your KAEC administrator about account recovery.`);
+        return;
+      }
+      if (unfinished && !restart) {
+        setMfaFactor(unfinished.id);
+        setMfaCanRestart(true);
+        setMfaHint("There’s an unfinished setup. Enter its current code if you added it to your authenticator app. If you didn’t, start a fresh setup below.");
+        return;
+      }
+      const { data, error: authError } = await client.auth.mfa.enroll({ factorType: "totp", friendlyName: setupName });
+      if (authError) {
+        if (authError.code === "mfa_factor_name_conflict") setError("An authenticator was just added. Tap Set up authenticator again to check its status.");
+        else if (authError.code === "too_many_enrolled_mfa_factors") setError("This account has reached its authenticator limit. Ask your KAEC administrator about account recovery.");
+        else setError("Could not start authenticator setup. Check your connection and try again.");
+        return;
+      }
+      setMfaFactor(data.id); setMfaQr(data.totp.qr_code);
+      if (restart) setMfaCode("");
+    } catch {
+      setError("Could not check your authenticators. Check your connection and try again.");
+    } finally { setBusy(false); }
   }
   async function verifyMfa() {
-    if (!client || !mfaCode.trim()) return;
+    if (!client || busy || !/^\d{6}$/.test(mfaCode.trim())) return;
     setBusy(true); setError("");
-    let factorId = mfaFactor;
-    if (!factorId) {
-      const { data, error: factorsError } = await client.auth.mfa.listFactors();
-      if (factorsError) { setBusy(false); setError(factorsError.message); return; }
-      factorId = data.totp.find((factor) => factor.status === "verified")?.id ?? "";
-    }
-    if (!factorId) { setBusy(false); setError("Set up an authenticator first."); return; }
-    const { error: authError } = await client.auth.mfa.challengeAndVerify({ factorId, code: mfaCode.trim() });
-    setBusy(false);
-    if (authError) { setError("The authenticator code could not be verified."); return; }
-    await client.auth.refreshSession();
-    setMfaQr(""); setMfaFactor(""); setMfaCode("");
-    await load();
+    try {
+      let factorId = mfaFactor;
+      if (!factorId) {
+        const { data, error: factorsError } = await client.auth.mfa.listFactors();
+        if (factorsError) throw factorsError;
+        const { verified, unfinished } = getHqAuthenticator(data.all);
+        factorId = verified?.id ?? unfinished?.id ?? "";
+        if (unfinished && !verified) setMfaCanRestart(true);
+      }
+      if (!factorId) { setError("Set up an authenticator first."); return; }
+      const { error: authError } = await client.auth.mfa.challengeAndVerify({ factorId, code: mfaCode.trim() });
+      if (authError) { setError("That code could not be verified. Check that you’re using the current code from the correct authenticator entry."); return; }
+      await client.auth.refreshSession();
+      setMfaQr(""); setMfaFactor(""); setMfaCode(""); setMfaHint(""); setMfaCanRestart(false);
+      await load();
+    } catch {
+      setError("The authenticator could not be reached. Check your connection and try again.");
+    } finally { setBusy(false); }
   }
   async function signOut() {
     if (!client || busy) return;
@@ -380,11 +411,13 @@ export function KaecHqWorkspace() {
           {snapshot.viewer.aal !== "aal2" && <section className="rounded-2xl border border-amber-200 bg-white p-5">
             <h3 className="flex items-center gap-2 text-sm font-bold"><LockKeyhole className="size-4"/> Strengthen your account security</h3>
             <p className="mt-1 text-xs leading-6 text-slate-600">MFA is required for financial changes, corporate appointments and high-risk reviews. You can still read your authorised work.</p>
+            {mfaHint && <p role="status" className="mt-2 text-sm text-slate-700">{mfaHint}</p>}
             {mfaQr && <div className="mt-3 flex flex-wrap items-center gap-3"><img src={mfaQr} width={150} height={150} alt="Authenticator setup QR code"/><p className="max-w-xs text-xs text-slate-600">Scan with your authenticator app, then enter its current six-digit code.</p></div>}
             <div className="mt-3 flex flex-wrap items-end gap-2">
-              <button onClick={() => void setUpMfa()} disabled={busy} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">Set up authenticator</button>
-              <label className="text-xs font-semibold">Authentication code<input className={clsInput + " mt-1 w-40"} inputMode="numeric" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} maxLength={8}/></label>
-              <button onClick={() => void verifyMfa()} disabled={busy || !mfaCode.trim()} className="rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Verify MFA</button>
+              <button onClick={() => void setUpMfa()} disabled={busy || !!mfaQr} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-40">Set up authenticator</button>
+              {mfaCanRestart && <button type="button" disabled={busy} onClick={() => void setUpMfa(true)} className="min-h-11 rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold">Start a fresh setup</button>}
+              <label className="text-xs font-semibold">Authentication code<input className={clsInput + " mt-1 w-40"} inputMode="numeric" autoComplete="one-time-code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} maxLength={6}/></label>
+              <button onClick={() => void verifyMfa()} disabled={busy || !/^\d{6}$/.test(mfaCode.trim())} className="rounded-lg bg-slate-950 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Verify MFA</button>
             </div>
           </section>}
 
