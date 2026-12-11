@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { KaecHqMark } from "@/components/khpos/KaecHqEntrance";
-import { activeSchoolDoors, workspaceDoorMode } from "@/lib/khpos/workspace-doors";
+import { workspaceDoorMode } from "@/lib/khpos/workspace-doors";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Building2, CheckCircle2, LogOut, Mail, ShieldCheck, UserPlus } from "lucide-react";
@@ -207,7 +207,7 @@ export function AccountAccess() {
     </main>;
   }
 
-  const activeSchools = activeSchoolDoors(partnerships);
+  const activeSchools = partnerships.filter(item => item.partnerStatus === "active" && item.membershipStatus === "active");
   const doorMode = workspaceDoorMode(hqAvailable === true, activeSchools.length);
 
   if (state === "signed_out") {
