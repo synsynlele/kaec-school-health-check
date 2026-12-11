@@ -120,6 +120,16 @@ async function memberFor(user: VerifiedKhposUser): Promise<HqMember> {
   }
   return data as HqMember;
 }
+export async function hasHqWorkspaceAccess(user: VerifiedKhposUser): Promise<boolean | null> {
+  try {
+    await memberFor(user);
+    return true;
+  } catch (error) {
+    if (error instanceof HqError && error.status === 403) return false;
+    console.warn("[kaec-hq] Workspace eligibility could not be checked");
+    return null;
+  }
+}
 export function hqMemberRoles(member: Pick<HqMember, "role" | "additional_roles">): HqRole[] {
   return [...new Set([member.role, ...(member.additional_roles ?? []).filter(role => isRole(role) && role !== "vision_custodian")])];
 }

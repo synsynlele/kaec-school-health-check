@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import { KaecHqMark } from "@/components/khpos/KaecHqEntrance";
+import { WorkspaceSwitchLink } from "@/components/khpos/WorkspaceSwitchLink";
 import { usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useActiveNavScroll } from "./useActiveNavScroll";
@@ -27,16 +28,17 @@ export function HqSectionNavigation() {
       <div className={`mx-auto flex ${pathname==="/khpos/hq/networks"?"w-full":"max-w-7xl"} min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6`}>
         <Link href="/khpos/hq" className="inline-flex min-h-11 items-center gap-2.5 rounded-lg focus-visible:outline-offset-4">
           <span className="grid size-9 place-items-center rounded-xl bg-emerald-300 text-slate-950">
-            <Image src="/khpos-icon-192.png" alt="" width={36} height={36} className="size-9 rounded-lg" />
+            <KaecHqMark className="size-9" />
           </span>
           <span className="min-w-0">
             <strong className="block text-sm leading-5">KAEC HQ</strong>
             <span className="block text-[11px] text-slate-300">Corporate operations</span>
           </span>
         </Link>
+        <div className="flex flex-wrap items-center gap-2"><WorkspaceSwitchLink />
         <Link href="/account" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 text-xs font-bold hover:bg-white/10">
           <ArrowLeft aria-hidden="true" className="size-4" /> Account
-        </Link>
+        </Link></div>
       </div>
       <nav ref={navRef} aria-label="KAEC HQ workspace" className={`mx-auto ${pathname==="/khpos/hq/networks"?"w-full":"max-w-7xl"} min-w-0 overflow-x-auto px-4 pb-2 sm:px-6`}>
         <div className="flex w-max min-w-full items-center gap-2">

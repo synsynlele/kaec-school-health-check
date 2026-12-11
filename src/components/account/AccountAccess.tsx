@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { KaecHqMark } from "@/components/khpos/KaecHqEntrance";
+import { workspaceDoorMode } from "@/lib/khpos/workspace-doors";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Building2, CheckCircle2, LogOut, Mail, ShieldCheck, UserPlus } from "lucide-react";
@@ -36,6 +38,8 @@ export function AccountAccess() {
   );
   const [email, setEmail] = useState("");
   const [accountEmail, setAccountEmail] = useState("");
+  const [hqAvailable, setHqAvailable] = useState<boolean | null>(false);
+  const [hqLogin, setHqLogin] = useState(false);
   const [partnerships, setPartnerships] = useState<KhposPartnerSnapshot[]>([]);
   const [assessments, setAssessments] = useState<Array<{ id: string; schoolName: string; completed: boolean; createdAt: string }>>([]);
   const [sharedReports, setSharedReports] = useState<Array<{ id: string; schoolName: string; completedAt: string | null }>>([]);
@@ -51,13 +55,16 @@ export function AccountAccess() {
     let active = true;
     void supabase.auth.getSession().then(async ({ data, error: sessionError }) => {
       if (!active) return;
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("next");
+      setHqLogin(next === "/khpos/hq");
       const token = data.session?.access_token;
       if (!token) {
         if (sessionError && (!sessionError.status || sessionError.status >= 500 || sessionError.status === 429)) throw sessionError;
         setState("signed_out");
         return;
       }
-      const response = await fetch("/api/account?view=schools", {
+      const response = await fetch(next === "/khpos/hq" ? "/api/account?view=schools" : "/api/account?view=workspaces", {
         headers: { Authorization: `Bearer ${token}` },
         cache: "no-store",
         signal: AbortSignal.timeout(32000),
@@ -66,6 +73,7 @@ export function AccountAccess() {
         ok?: boolean;
         account?: { email: string };
         partnerships?: KhposPartnerSnapshot[];
+        hqAvailable?: boolean | null;
         assessments?: Array<{ id: string; schoolName: string; completed: boolean; createdAt: string }>;
         sharedReports?: Array<{ id: string; schoolName: string; completedAt: string | null }>;
         error?: string;
@@ -83,7 +91,7 @@ export function AccountAccess() {
       }
       setAccountEmail(body.account.email);
       setPartnerships(body.partnerships ?? []);
-      const next = new URLSearchParams(window.location.search).get("next");
+      setHqAvailable(body.hqAvailable === null ? null : body.hqAvailable === true);
       if (next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")) {
         window.location.replace(next);
         return;
@@ -199,31 +207,34 @@ export function AccountAccess() {
     </main>;
   }
 
+  const activeSchools = partnerships.filter(item => item.partnerStatus === "active" && item.membershipStatus === "active");
+  const doorMode = workspaceDoorMode(hqAvailable === true, activeSchools.length);
+
   if (state === "signed_out") {
     return (
       <main className="min-h-screen bg-slate-50 px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-xl rounded-[32px] border border-slate-200 bg-white p-7 shadow-lift sm:p-10">
-          <Link href="/khpos" className="text-sm font-bold text-brand-700">← Back to KHP-OS entrance</Link>
+          <Link href={hqLogin ? "/khpos/hq" : "/khpos"} className="text-sm font-bold text-brand-700">{hqLogin ? "← Back to KAEC HQ entrance" : "← Back to KHP-OS entrance"}</Link>
           <div className="mt-8 inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-brand-800">
-            <Image src="/khpos-icon-192.png" alt="" width={24} height={24} className="rounded-md" /> KHP-OS · School account
+            {hqLogin ? <KaecHqMark className="size-6" /> : <Image src="/khpos-icon-192.png" alt="" width={24} height={24} className="rounded-md" />} {hqLogin ? "KAEC HQ · Corporate account" : "KHP-OS · School account"}
           </div>
-          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950">Sign in or create your account</h1>
+          <h1 className="mt-4 text-3xl font-black tracking-tight text-slate-950">{hqLogin ? "Sign in to KAEC HQ" : "Sign in or create your account"}</h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
-            Use the email your school invited. New schools can create a free account for the School Health Check and request KHP-OS access after their report. Creating an account does not grant KHP-OS access. School workspaces require partnership approval and an authorised role.
+            {hqLogin ? "Use the email attached to your KAEC HQ appointment. A school account alone does not grant HQ access." : "Use the email your school invited. New schools can create a free account for the School Health Check and request KHP-OS access after their report. Creating an account does not grant KHP-OS access. School workspaces require partnership approval and an authorised role."}
           </p>
 
-          <div className="mt-7 grid grid-cols-2 rounded-2xl bg-slate-100 p-1">
+          {!hqLogin && <div className="mt-7 grid grid-cols-2 rounded-2xl bg-slate-100 p-1">
             {(["signin", "signup"] as const).map((item) => (
               <button key={item} type="button" onClick={() => { setMode(item); setEmailSent(false); setError(""); }} className={`rounded-xl px-4 py-2.5 text-sm font-extrabold ${mode === item ? "bg-white text-slate-950 shadow-sm" : "text-slate-500"}`}>
                 {item === "signin" ? "Sign in" : "Create account"}
               </button>
             ))}
-          </div>
+          </div>}
 
           <button type="button" disabled={busy} onClick={continueWithGoogle} className="mt-6 flex w-full items-center justify-center gap-3 rounded-2xl border border-slate-300 px-5 py-3.5 text-sm font-extrabold text-slate-900 transition hover:bg-slate-50">
             <GoogleMark /> Continue with Google <ArrowRight className="size-4" />
           </button>
-          <p className="mt-2 text-center text-xs text-slate-400">First-time Google users automatically receive a free KSHC account.</p>
+          {!hqLogin && <p className="mt-2 text-center text-xs text-slate-500">First-time Google users automatically receive a free KSHC account.</p>}
 
           <div className="my-6 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400"><span className="h-px flex-1 bg-slate-200" /> or email <span className="h-px flex-1 bg-slate-200" /></div>
 
@@ -233,7 +244,7 @@ export function AccountAccess() {
             </div>
           ) : (
             <form onSubmit={continueWithEmail} className="space-y-3">
-              <label className="block text-sm font-bold text-slate-700">School email<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@school.com" className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" /></label>
+              <label className="block text-sm font-bold text-slate-700">{hqLogin ? "KAEC account email" : "School email"}<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@school.com" className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100" /></label>
               <button disabled={busy} className="w-full rounded-xl bg-slate-950 px-5 py-3 text-sm font-extrabold text-white disabled:opacity-60">{busy ? "Sending…" : mode === "signin" ? "Email me a sign-in link" : "Create account with email"}</button>
             </form>
           )}
@@ -253,7 +264,30 @@ export function AccountAccess() {
 
         {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
-        {partnerships.some(item => item.partnerStatus === "active") && (
+        {hqAvailable === null && <p role="status" className="mt-5 rounded-xl border bg-white p-4 text-sm text-slate-700">HQ access could not be checked. You can still open your school or reload to try again.</p>}
+        {(doorMode === "both" || doorMode === "hq") && (
+          <section aria-labelledby="workspaces-heading" className="mt-7">
+            <h2 id="workspaces-heading" className="text-2xl font-black tracking-tight text-slate-950">{doorMode === "both" ? "Where are you working today?" : "Your workspace"}</h2>
+            <div className={`mt-4 grid gap-4 ${doorMode === "both" ? "md:grid-cols-2" : ""}`}>
+              {doorMode === "both" && <article className="flex min-w-0 flex-col rounded-[26px] border border-emerald-200 bg-white p-5 shadow-soft sm:p-6">
+                <Image src="/khpos-icon-192.png" alt="" width={44} height={44} className="rounded-xl" />
+                <h3 className="mt-4 text-xl font-black text-slate-950">School Operations</h3>
+                <p className="mt-1 text-sm text-slate-600">Run your school day.</p>
+                <div className="mt-4 grid gap-2">
+                  {activeSchools.map(school => <Link key={school.organisationId} prefetch={false} href={`/khpos/${school.organisationId}/work`} className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-emerald-950 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-900"><span className="wrap-anywhere">{school.name}</span><ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>)}
+                </div>
+              </article>}
+              <article className="flex min-w-0 flex-col rounded-[26px] border border-indigo-300/35 bg-indigo-950 p-5 text-white shadow-soft sm:p-6">
+                <KaecHqMark className="size-11" />
+                <h3 className="mt-4 text-xl font-black">KAEC HQ</h3>
+                <p className="mt-1 text-sm text-indigo-100">Support schools. Follow through.</p>
+                <Link href="/khpos/hq" prefetch={false} className="mt-4 inline-flex min-h-11 items-center justify-between gap-2 rounded-xl bg-amber-300 px-4 py-2 text-sm font-black text-slate-950 hover:bg-amber-200">Open KAEC HQ <ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>
+              </article>
+            </div>
+          </section>
+        )}
+
+        {doorMode !== "both" && activeSchools.length > 0 && (
           <section aria-labelledby="continue-school-heading" className="mt-7 overflow-hidden rounded-[28px] border border-brand-200 bg-gradient-to-br from-white via-brand-50/40 to-white p-5 shadow-soft sm:p-7">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -264,7 +298,7 @@ export function AccountAccess() {
               <span className="rounded-full border border-brand-200 bg-white px-3 py-1.5 text-xs font-bold text-brand-800">KHP-OS schools</span>
             </div>
             <div className="mt-5 grid gap-3 lg:grid-cols-2">
-              {partnerships.filter(item => item.partnerStatus === "active").map(item => (
+              {activeSchools.map(item => (
                 <article key={item.organisationId} className="flex min-w-0 flex-col justify-between gap-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md">
                   <div className="flex items-start gap-3">
                     <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">

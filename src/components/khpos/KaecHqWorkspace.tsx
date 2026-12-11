@@ -7,6 +7,8 @@ import { ActionFeedback } from "./ops/ActionFeedback";
 import { useActiveNavScroll } from "./useActiveNavScroll";
 
 import Link from "next/link";
+import { KaecHqEntrance, KaecHqMark } from "@/components/khpos/KaecHqEntrance";
+import { WorkspaceSwitchLink } from "@/components/khpos/WorkspaceSwitchLink";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -297,14 +299,7 @@ export function KaecHqWorkspace() {
       (person.role === "finance_steward" && record.module === "finance")));
 
   if (access === "loading") return <LoadingScreen />;
-  if (access === "signed_out") return <main className="grid min-h-screen place-items-center bg-slate-950 px-5 text-white">
-    <section className="max-w-lg rounded-3xl border border-white/10 bg-white/5 p-8 text-center">
-      <LockKeyhole className="mx-auto size-10 text-emerald-300"/><h1 className="mt-4 text-3xl font-black">KAEC HQ sign-in</h1>
-      <p className="mt-4 text-sm leading-7 text-slate-300">Sign in with your existing KAEC account. Corporate access is a separate appointment; school membership alone does not grant entry.</p>
-      <Link href="/account?next=%2Fkhpos%2Fhq" className="mt-6 inline-block rounded-xl bg-emerald-300 px-5 py-3 text-sm font-bold text-slate-950">Sign in securely</Link>
-      <Link href="/khpos" className="mt-4 block text-sm font-bold text-emerald-300 underline">Back to the main entrance</Link>
-    </section>
-  </main>;
+  if (access === "signed_out") return <KaecHqEntrance />;
   if (access === "denied" || !snapshot) return <main className="grid min-h-screen place-items-center bg-slate-950 px-5 text-white">
     <section className="w-full max-w-xl rounded-3xl border border-white/10 bg-white/5 p-8">
       <ShieldCheck className="size-10 text-emerald-300"/><h1 className="mt-4 text-3xl font-black">Restricted corporate workspace</h1>
@@ -330,7 +325,7 @@ export function KaecHqWorkspace() {
             <div className="flex min-w-0 items-center gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-300 text-slate-950"><Image src="/khpos-icon-192.png" width={44} height={44} alt="" className="size-11 rounded-xl" /></span>
               <div className="min-w-0">
-                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">KAEC-NG · Private corporate workspace</p>
+                <div className="flex items-center gap-2"><KaecHqMark className="size-7 shrink-0" /><p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-300">KAEC-NG · Private corporate workspace</p></div>
                 <h1 className="text-xl font-black tracking-tight sm:text-2xl">KAEC HQ</h1>
               </div>
             </div>
@@ -342,6 +337,7 @@ export function KaecHqWorkspace() {
                 MFA: {snapshot.viewer.aal === "aal2" ? "Verified" : "Not verified"}
               </span>
               <button disabled={busy} onClick={() => void load()} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/20 px-3 hover:bg-white/10 disabled:opacity-40"><RefreshCw className="size-4" aria-hidden="true"/> Refresh</button>
+              <WorkspaceSwitchLink />
               <Link href="/account" className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/20 px-3 hover:bg-white/10"><ArrowLeft className="size-4" aria-hidden="true"/> Account</Link>
               <button disabled={busy} onClick={() => void signOut()} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-white/20 px-3 hover:bg-white/10 disabled:opacity-40"><LogOut className="size-4" aria-hidden="true"/> Sign out</button>
             </div>
