@@ -9,6 +9,7 @@ import {
   getUserPartnerships,
   KhposPartnershipError,
 } from "@/lib/khpos/partnership";
+import { hasHqWorkspaceAccess } from "@/lib/khpos/hq";
 import { getKhposPlatformAccess } from "@/lib/khpos/platform-admin";
 import { listAssessmentsForEmail } from "@/lib/storage";
 import { filterKshcOwnedAssessments, KSHC_SESSION_COOKIE, listKshcLeadershipReports } from "@/lib/kshc-access";
@@ -18,9 +19,13 @@ export async function GET(request: Request) {
     const token = bearerTokenFromRequest(request);
     if (!token) throw new KhposAuthError("Sign in to continue.", 401);
     const view = new URL(request.url).searchParams.get("view");
-    const user = await verifyKhposAccessToken(token, { retryTemporaryFailure: view === "schools" });
-    const { partnerships, platformAdmin, visibleAssessments, sharedReports } =
+    const user = await verifyKhposAccessToken(token, { retryTemporaryFailure: view === "schools" || view === "workspaces" });
+    const { partnerships, platformAdmin, visibleAssessments, sharedReports, hqAvailable } =
       await retryFutureIssuedJwtTask(async () => {
+        if (view === "workspaces") {
+          const [partnerships, hqAvailable] = await Promise.all([getUserPartnerships(user.id), hasHqWorkspaceAccess(user)]);
+          return { partnerships, hqAvailable, platformAdmin: null, visibleAssessments: [], sharedReports: [] };
+        }
         if (view === "admin") return { partnerships: [], platformAdmin: await getKhposPlatformAccess(user.id), visibleAssessments: [], sharedReports: [] };
         const partnerships = await getUserPartnerships(user.id);
         if (view === "schools") return { partnerships, platformAdmin: null, visibleAssessments: [], sharedReports: [] };
@@ -34,7 +39,7 @@ export async function GET(request: Request) {
         return { partnerships, platformAdmin, visibleAssessments, sharedReports: linkedReports.filter(report => !visibleIds.has(report.id)) };
       });
     const response = NextResponse.json(
-      { ok: true, account: { email: user.email }, partnerships, platformAdmin, assessments: visibleAssessments, sharedReports },
+      { ok: true, account: { email: user.email }, partnerships, platformAdmin, assessments: visibleAssessments, sharedReports, ...(view === "workspaces" ? { hqAvailable } : {}) },
       { headers: { "Cache-Control": "private, no-store" } },
     );
     response.cookies.set(KSHC_SESSION_COOKIE, token, {

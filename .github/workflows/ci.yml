@@ -44,6 +44,9 @@ jobs:
       - name: Consolidated workspaces and legacy deep-link safety
         run: node scripts/test-consolidated-workspaces.mjs
 
+      - name: Workspace entrances and chooser
+        run: node --experimental-strip-types scripts/test-workspace-doors.mjs
+
       - name: Foundation and scoring tests
         run: npm test
 

@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { readFileSync as read } from "node:fs";
+import { activeSchoolDoors, workspaceDoorMode } from "../src/lib/khpos/workspace-doors.ts";
+
+const active = { organisationId: "school-a", partnerStatus: "active", membershipStatus: "active" };
+const schools = [active, { ...active, organisationId: "school-b", membershipStatus: "suspended" }, { ...active, organisationId: "school-c", partnerStatus: "ended" }];
+assert.deepEqual(activeSchoolDoors(schools), [active]);
+assert.equal(workspaceDoorMode(true, 1), "both");
+assert.equal(workspaceDoorMode(true, 0), "hq");
+assert.equal(workspaceDoorMode(false, 2), "school");
+assert.equal(workspaceDoorMode(false, 0), "none");
+const account = read("src/app/api/account/route.ts", "utf8");
+assert.match(account, /verifyKhposAccessToken\(token/);
+assert.match(account, /\[getUserPartnerships\(user.id\), hasHqWorkspaceAccess\(user\)\]/);
+assert.doesNotMatch(account, /getHqSnapshot|hq\.records/);
+const entrance = read("src/components/khpos/KaecHqEntrance.tsx", "utf8");
+assert.match(entrance, /<KaecHqMark \/>/);
+assert.match(entrance, /<ConnectedSchools \/>/);
+assert.match(entrance, /next=%2Fkhpos%2Fhq/);
+const change = read("src/components/khpos/WorkspaceSwitchLink.tsx", "utf8");
+assert.match(change, /=== "both"/);
+assert.match(change, /if \(!allowed\) return null/);
+assert.match(change, /window\.confirm/);
+assert.doesNotMatch(change, /api\/khpos\/hq/);
+console.log("Verified school-only, HQ-only, dual and no-access door fixtures; existing authentication and scoped HQ read.");

@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { WorkspaceSwitchLink } from "@/components/khpos/WorkspaceSwitchLink";
 import { LinkPending } from "@/components/navigation/LinkPending";
 import Image from "next/image";
 import { NotificationBell } from "@/components/khpos/NotificationBell";
@@ -450,6 +451,7 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
         </nav>
 
         <div className="border-t border-white/10 p-3">
+          <div className="mb-2 empty:hidden"><WorkspaceSwitchLink /></div>
           <div className="grid grid-cols-2 gap-2">
             <Link
               href="/account"
@@ -489,6 +491,7 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
             </span>
           </Link>
           <div className="flex shrink-0 gap-2">
+            <WorkspaceSwitchLink compact />
             <NotificationBell key={organisationId} organisationId={organisationId} mobile />
             {/* Account and main-entrance links live in the More drawer, not twice in the mobile header. */}
           </div>
