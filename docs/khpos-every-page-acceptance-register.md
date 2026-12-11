@@ -85,6 +85,7 @@ The **School Guardian / an authorised teacher tester** checks school-day, teachi
 | `/khpos/hq/ideas` | KAEC HQ | Source audited | Pending | Pending |
 | `/khpos/hq/meetings` | KAEC HQ | Source audited | Pending | Pending |
 | `/khpos/hq` | KAEC HQ | Source audited | Pending | Pending |
+| `/khpos/hq/entrance` | KAEC HQ entrance | Source audited | Fixture checked | Pending |
 | `/khpos/hq/reports` | KAEC HQ | Source audited | Pending | Pending |
 | `/khpos/hq/networks` | KAEC HQ | Pending CI | Pending | Pending |
 | `/khpos/hq/schools` | KAEC HQ | Source audited | Pending | Pending |

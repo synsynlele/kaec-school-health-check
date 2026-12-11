@@ -70,7 +70,7 @@ export default function KhposAccessPage() {
             <Image src="/khpos-icon-192.png" alt="KHP-OS logo" width={64} height={64} priority className="size-12 shrink-0 rounded-xl sm:size-16" />
             <p className="text-xl font-black tracking-tight text-white sm:text-2xl">KHP-OS <span className="block text-xs font-medium tracking-normal text-slate-300 sm:text-sm">by KAEC-NG</span></p>
           </div>
-          <Link href="/khpos/hq" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-indigo-200/40 px-3 text-sm font-bold text-indigo-100 hover:bg-indigo-300/10">KAEC HQ entrance <ArrowRight className="size-4" aria-hidden="true" /></Link>
+          <Link href="/khpos/hq/entrance" prefetch={false} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-indigo-200/40 px-3 text-sm font-bold text-indigo-100 hover:bg-indigo-300/10">KAEC HQ entrance <ArrowRight className="size-4" aria-hidden="true" /></Link>
         </header>
 
         <div className="flex flex-1 flex-col justify-center gap-4 sm:gap-5">

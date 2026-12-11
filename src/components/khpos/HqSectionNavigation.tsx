@@ -21,7 +21,7 @@ export function HqSectionNavigation() {
   const pathname = usePathname();
   const navRef = useActiveNavScroll<HTMLElement>(pathname);
   // The dashboard already has its own fully featured corporate header.
-  if (pathname === "/khpos/hq") return null;
+  if (pathname === "/khpos/hq" || pathname === "/khpos/hq/entrance") return null;
 
   return (
     <header className="khpos-nav-panel border-b border-slate-800 bg-slate-950 text-white">

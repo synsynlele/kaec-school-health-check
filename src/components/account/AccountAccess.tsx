@@ -214,7 +214,7 @@ export function AccountAccess() {
     return (
       <main className="min-h-screen bg-slate-50 px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-xl rounded-[32px] border border-slate-200 bg-white p-7 shadow-lift sm:p-10">
-          <Link href={hqLogin ? "/khpos/hq" : "/khpos"} className="text-sm font-bold text-brand-700">{hqLogin ? "← Back to KAEC HQ entrance" : "← Back to KHP-OS entrance"}</Link>
+          <Link href={hqLogin ? "/khpos/hq/entrance" : "/khpos"} className="text-sm font-bold text-brand-700">{hqLogin ? "← Back to KAEC HQ entrance" : "← Back to KHP-OS entrance"}</Link>
           <div className="mt-8 inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-brand-800">
             {hqLogin ? <KaecHqMark className="size-6" /> : <Image src="/khpos-icon-192.png" alt="" width={24} height={24} className="rounded-md" />} {hqLogin ? "KAEC HQ · Corporate account" : "KHP-OS · School account"}
           </div>
