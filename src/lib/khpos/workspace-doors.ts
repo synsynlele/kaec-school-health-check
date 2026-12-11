@@ -9,3 +9,9 @@ export function workspaceDoorMode(hasHq: boolean, schoolCount: number) {
   if (hasHq) return "hq";
   return schoolCount > 0 ? "school" : "none";
 }
+
+// Launch routing is a convenience only; destination pages still enforce roles.
+export function workspaceLaunchDestination(hqAvailable: boolean | null | undefined, schoolCount: number) {
+  if (hqAvailable !== true) return null;
+  return schoolCount > 0 ? "/account?choose=workspace" : "/khpos/hq";
+}

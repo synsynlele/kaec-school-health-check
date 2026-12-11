@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
-import { activeSchoolDoors, workspaceDoorMode } from "../src/lib/khpos/workspace-doors.ts";
+import { activeSchoolDoors, workspaceDoorMode, workspaceLaunchDestination } from "../src/lib/khpos/workspace-doors.ts";
 
 const active = { organisationId: "school-a", partnerStatus: "active", membershipStatus: "active" };
 const schools = [active, { ...active, organisationId: "school-b", membershipStatus: "suspended" }, { ...active, organisationId: "school-c", partnerStatus: "ended" }];
@@ -32,3 +32,17 @@ assert.doesNotMatch(dedicatedHq, /redirect\(|getSession|getHqSnapshot|KaecHqWork
 assert.match(read("src/components/khpos/HqSectionNavigation.tsx","utf8"), /pathname === "\/khpos\/hq\/entrance"\) return null/);
 assert.match(entrance, /Continue to KAEC HQ/);
 console.log("The branded HQ entrance is a distinct route for signed-in and signed-out users; the overview keeps its existing access gates.");
+
+assert.equal(workspaceLaunchDestination(true, 1), "/account?choose=workspace");
+assert.equal(workspaceLaunchDestination(true, 2), "/account?choose=workspace");
+assert.equal(workspaceLaunchDestination(true, 0), "/khpos/hq");
+for (const hasHq of [false, null, undefined]) {
+  assert.equal(workspaceLaunchDestination(hasHq, 0), null);
+  assert.equal(workspaceLaunchDestination(hasHq, 1), null);
+}
+const chooser = read("src/components/khpos/WorkspaceChooser.tsx", "utf8");
+for (const label of ["Welcome back", "Where are you working today?", "School Operations", "KAEC HQ", "Sign out", "SchoolIllustration", "ConnectedSchools"]) assert.ok(chooser.includes(label), label);
+assert.doesNotMatch(chooser, /Health Check|Explore KHP-OS|Your assessments/);
+assert.match(chooser, /md:grid-cols-2/);
+assert.match(read("src/components/account/AccountAccess.tsx", "utf8"), /doorMode === "both" && !showAccount/);
+console.log("Launch routing and focused workspace chooser checks passed.");
