@@ -1,5 +1,7 @@
 "use client";
 
+import { WorkspaceChooser } from "@/components/khpos/WorkspaceChooser";
+import { readWorkspaceAccess } from "@/lib/khpos/workspace-access-client";
 import Link from "next/link";
 import Image from "next/image";
 import { KaecHqMark } from "@/components/khpos/KaecHqEntrance";
@@ -40,6 +42,7 @@ export function AccountAccess() {
   const [accountEmail, setAccountEmail] = useState("");
   const [hqAvailable, setHqAvailable] = useState<boolean | null>(false);
   const [hqLogin, setHqLogin] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
   const [partnerships, setPartnerships] = useState<KhposPartnerSnapshot[]>([]);
   const [assessments, setAssessments] = useState<Array<{ id: string; schoolName: string; completed: boolean; createdAt: string }>>([]);
   const [sharedReports, setSharedReports] = useState<Array<{ id: string; schoolName: string; completedAt: string | null }>>([]);
@@ -58,27 +61,17 @@ export function AccountAccess() {
       const params = new URLSearchParams(window.location.search);
       const next = params.get("next");
       setHqLogin(next === "/khpos/hq");
+      setShowAccount(params.get("view") === "account" && params.get("choose") !== "workspace");
       const token = data.session?.access_token;
       if (!token) {
         if (sessionError && (!sessionError.status || sessionError.status >= 500 || sessionError.status === 429)) throw sessionError;
         setState("signed_out");
         return;
       }
-      const response = await fetch(next === "/khpos/hq" ? "/api/account?view=schools" : "/api/account?view=workspaces", {
-        headers: { Authorization: `Bearer ${token}` },
-        cache: "no-store",
-        signal: AbortSignal.timeout(32000),
-      });
-      const body = (await response.json()) as {
-        ok?: boolean;
-        account?: { email: string };
-        partnerships?: KhposPartnerSnapshot[];
-        hqAvailable?: boolean | null;
-        assessments?: Array<{ id: string; schoolName: string; completed: boolean; createdAt: string }>;
-        sharedReports?: Array<{ id: string; schoolName: string; completedAt: string | null }>;
-        error?: string;
-      };
-      if (!response.ok || !body.ok || !body.account) {
+      const response = await readWorkspaceAccess(token, next === "/khpos/hq" ? "schools" : "workspaces");
+      if (!active) return;
+      const { body } = response;
+      if (response.status !== 200 || !body.ok || !body.account) {
         setError(body.error ?? "Your account could not be loaded.");
         if (response.status === 503) {
           // Infrastructure error is not a revoked/expired session.
@@ -254,6 +247,10 @@ export function AccountAccess() {
     );
   }
 
+  if (doorMode === "both" && !showAccount) {
+    return <WorkspaceChooser schools={activeSchools} accountEmail={accountEmail} busy={busy} error={error} onSignOut={signOut} />;
+  }
+
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-12 sm:px-6">
       <div className="mx-auto max-w-4xl">
@@ -265,29 +262,9 @@ export function AccountAccess() {
         {error && <p role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
         {hqAvailable === null && <p role="status" className="mt-5 rounded-xl border bg-white p-4 text-sm text-slate-700">HQ access could not be checked. You can still open your school or reload to try again.</p>}
-        {(doorMode === "both" || doorMode === "hq") && (
-          <section aria-labelledby="workspaces-heading" className="mt-7">
-            <h2 id="workspaces-heading" className="text-2xl font-black tracking-tight text-slate-950">{doorMode === "both" ? "Where are you working today?" : "Your workspace"}</h2>
-            <div className={`mt-4 grid gap-4 ${doorMode === "both" ? "md:grid-cols-2" : ""}`}>
-              {doorMode === "both" && <article className="flex min-w-0 flex-col rounded-[26px] border border-emerald-200 bg-white p-5 shadow-soft sm:p-6">
-                <Image src="/khpos-icon-192.png" alt="" width={44} height={44} className="rounded-xl" />
-                <h3 className="mt-4 text-xl font-black text-slate-950">School Operations</h3>
-                <p className="mt-1 text-sm text-slate-600">Run your school day.</p>
-                <div className="mt-4 grid gap-2">
-                  {activeSchools.map(school => <Link key={school.organisationId} prefetch={false} href={`/khpos/${school.organisationId}/work`} className="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-emerald-950 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-900"><span className="wrap-anywhere">{school.name}</span><ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>)}
-                </div>
-              </article>}
-              <article className="flex min-w-0 flex-col rounded-[26px] border border-indigo-300/35 bg-indigo-950 p-5 text-white shadow-soft sm:p-6">
-                <KaecHqMark className="size-11" />
-                <h3 className="mt-4 text-xl font-black">KAEC HQ</h3>
-                <p className="mt-1 text-sm text-indigo-100">Support schools. Follow through.</p>
-                <Link href="/khpos/hq" prefetch={false} className="mt-4 inline-flex min-h-11 items-center justify-between gap-2 rounded-xl bg-amber-300 px-4 py-2 text-sm font-black text-slate-950 hover:bg-amber-200">Open KAEC HQ <ArrowRight aria-hidden="true" className="size-4 shrink-0" /></Link>
-              </article>
-            </div>
-          </section>
-        )}
+        {doorMode === "hq" && <Link href="/khpos/hq" prefetch={false} className="mt-7 inline-flex min-h-12 items-center gap-3 rounded-xl bg-indigo-950 px-5 font-bold text-white"><KaecHqMark className="size-8" /> Open KAEC HQ <ArrowRight aria-hidden="true" className="size-4" /></Link>}
 
-        {doorMode !== "both" && activeSchools.length > 0 && (
+        {activeSchools.length > 0 && (
           <section aria-labelledby="continue-school-heading" className="mt-7 overflow-hidden rounded-[28px] border border-brand-200 bg-gradient-to-br from-white via-brand-50/40 to-white p-5 shadow-soft sm:p-7">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>

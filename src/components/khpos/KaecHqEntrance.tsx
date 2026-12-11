@@ -8,7 +8,7 @@ export function KaecHqMark({ className = "size-12" }: { className?: string }) {
   return <Image src={KAEC_LOGO_SRC} alt="" width={192} height={192} unoptimized className={`${className} shrink-0 object-contain`} />;
 }
 
-function ConnectedSchools() {
+export function ConnectedSchools() {
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 360 245" className="mx-auto h-auto w-full max-w-[360px]">
     <circle cx="180" cy="120" r="108" fill="#312e81" opacity=".32" /><circle cx="180" cy="120" r="82" fill="none" stroke="#818cf8" strokeDasharray="2 8" opacity=".7" />
     <g fill="none" stroke="#a5b4fc" strokeWidth="2" strokeDasharray="5 6"><path d="M88 63l92 57 90-72M180 120l101 70m-101-70-98 68" /></g>
@@ -29,7 +29,7 @@ export function KaecHqEntrance({ dedicated = false }: { dedicated?: boolean }) {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3"><KaecHqMark /><div><p className="text-xl font-black">KAEC HQ</p><p className="text-xs font-semibold text-indigo-200">KAEC-NG · Private workspace</p></div></div>
-        <Link href="/khpos" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-indigo-100 underline underline-offset-4"><ArrowLeft size={16} aria-hidden="true" /> School Operations</Link>
+        <Link href="/khpos?entry=school" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-indigo-100 underline underline-offset-4"><ArrowLeft size={16} aria-hidden="true" /> School Operations</Link>
       </header>
       <section className="grid min-w-0 items-center gap-4 rounded-[28px] border border-indigo-300/30 bg-indigo-950/50 p-5 sm:p-8 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:p-12">
         <div className="min-w-0">

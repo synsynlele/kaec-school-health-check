@@ -56,7 +56,7 @@ export function Header({ authenticated = false }: { authenticated?: boolean }) {
 
         <div className="flex items-center gap-2">
           {authenticated ? (
-            <Link href="/account" className="hidden items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 lg:inline-flex">
+            <Link href="/account?view=account" className="hidden items-center gap-1.5 rounded-full px-3 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-100 lg:inline-flex">
               My account
             </Link>
           ) : (
@@ -110,7 +110,7 @@ export function Header({ authenticated = false }: { authenticated?: boolean }) {
                 </Link>
               ))}
               {authenticated ? (
-                <Link href="/account" onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "outline" }), "mt-2 w-full")}>
+                <Link href="/account?view=account" onClick={() => setOpen(false)} className={cn(buttonVariants({ variant: "outline" }), "mt-2 w-full")}>
                   My account
                 </Link>
               ) : (
