@@ -23,3 +23,12 @@ assert.match(change, /if \(!allowed\) return null/);
 assert.match(change, /window\.confirm/);
 assert.doesNotMatch(change, /api\/khpos\/hq/);
 console.log("Verified school-only, HQ-only, dual and no-access door fixtures; existing authentication and scoped HQ read.");
+
+const schoolEntrance = read("src/app/khpos/page.tsx", "utf8");
+const dedicatedHq = read("src/app/khpos/hq/entrance/page.tsx", "utf8");
+assert.match(schoolEntrance, /href="\/khpos\/hq\/entrance"[^>]*>KAEC HQ entrance/);
+assert.match(dedicatedHq, /return <KaecHqEntrance dedicated \/>/);
+assert.doesNotMatch(dedicatedHq, /redirect\(|getSession|getHqSnapshot|KaecHqWorkspace/);
+assert.match(read("src/components/khpos/HqSectionNavigation.tsx","utf8"), /pathname === "\/khpos\/hq\/entrance"\) return null/);
+assert.match(entrance, /Continue to KAEC HQ/);
+console.log("The branded HQ entrance is a distinct route for signed-in and signed-out users; the overview keeps its existing access gates.");

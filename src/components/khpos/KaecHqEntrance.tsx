@@ -4,8 +4,10 @@ import { ArrowLeft, ArrowRight, ClipboardCheck, Network, ShieldCheck } from "luc
 export function KaecHqMark({ className = "size-12" }: { className?: string }) {
   return <svg aria-hidden="true" focusable="false" viewBox="0 0 56 56" className={className}>
     <rect x="1" y="1" width="54" height="54" rx="14" fill="#172554" stroke="#a5b4fc" strokeWidth="2" />
-    <path d="M14 38V18m0 11 11-11m-11 11 11 9m8-20v20m10-20v20m-10-10h10" fill="none" stroke="#f8fafc" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx="14" cy="29" r="3" fill="#fbbf24" /><circle cx="43" cy="28" r="3" fill="#fbbf24" />
+    <path d="M28 21v9m-13 6v-6h26v6" fill="none" stroke="#e0e7ff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="22" y="10" width="12" height="12" rx="3" fill="#fbbf24" />
+    <rect x="9" y="35" width="12" height="11" rx="3" fill="#a5b4fc" />
+    <rect x="35" y="35" width="12" height="11" rx="3" fill="#a5b4fc" />
   </svg>;
 }
 
@@ -20,13 +22,14 @@ function ConnectedSchools() {
     <g stroke="#e0e7ff" fill="none" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
       {[[88,62],[271,50],[81,188],[280,191]].map(([x,y])=><path key={x} d={`M${x-16} ${y}l16-10 16 10m-28-1v13h24v-13m-14 13v-9h5v9`} />)}
     </g>
-    <rect x="143" y="83" width="74" height="74" rx="20" fill="#fbbf24" />
-    <path d="M159 132v-22m0 11 13-11m-13 11 13 11m10-22v22m15-22v22m-15-11h15" fill="none" stroke="#172554" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+    <g transform="translate(143 83) scale(1.32)">
+      <KaecHqMark className="size-14" />
+    </g>
     <circle cx="120" cy="82" r="4" fill="#fbbf24" /><circle cx="237" cy="75" r="4" fill="#fbbf24" /><circle cx="118" cy="166" r="4" fill="#fbbf24" /><circle cx="245" cy="165" r="4" fill="#fbbf24" />
   </svg>;
 }
 
-export function KaecHqEntrance() {
+export function KaecHqEntrance({ dedicated = false }: { dedicated?: boolean }) {
   return <main className="min-h-screen bg-[#0b1025] px-4 py-6 text-white sm:px-8 lg:px-12" style={{ minHeight: "100dvh", backgroundImage: "radial-gradient(ellipse at 80% 15%, rgba(67,56,202,.32), transparent 62%)" }}>
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
@@ -38,7 +41,7 @@ export function KaecHqEntrance() {
           <p className="text-xs font-bold uppercase tracking-[.16em] text-amber-300">For KAEC-NG executives and Pathfinders</p>
           <h1 className="mt-3 text-[clamp(2rem,5vw,4rem)] font-black leading-[1.05] tracking-tight">Support schools.<br />Follow through.</h1>
           <p className="mt-4 max-w-lg text-base leading-7 text-indigo-100">See the schools you support, the assignments you own, and the decisions that need your attention.</p>
-          <Link prefetch={false} href="/account?next=%2Fkhpos%2Fhq" className="mt-5 inline-flex min-h-12 items-center gap-3 rounded-xl bg-amber-300 px-5 py-3 text-sm font-black text-slate-950 hover:bg-amber-200">Sign in to KAEC HQ <ArrowRight size={18} aria-hidden="true" /></Link>
+          <Link prefetch={false} href="/account?next=%2Fkhpos%2Fhq" className="mt-5 inline-flex min-h-12 items-center gap-3 rounded-xl bg-amber-300 px-5 py-3 text-sm font-black text-slate-950 hover:bg-amber-200">{dedicated ? "Continue to KAEC HQ" : "Sign in to KAEC HQ"} <ArrowRight size={18} aria-hidden="true" /></Link>
           <p className="mt-3 text-sm leading-6 text-indigo-200">Use your existing KAEC account. An authorised HQ appointment is required.</p>
         </div>
         <ConnectedSchools />
