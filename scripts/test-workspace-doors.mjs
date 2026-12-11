@@ -46,3 +46,12 @@ assert.doesNotMatch(chooser, /Health Check|Explore KHP-OS|Your assessments/);
 assert.match(chooser, /md:grid-cols-2/);
 assert.match(read("src/components/account/AccountAccess.tsx", "utf8"), /doorMode === "both" && !showAccount/);
 console.log("Launch routing and focused workspace chooser checks passed.");
+
+const launch = read("src/components/khpos/WorkspaceLaunch.tsx", "utf8");
+assert.match(schoolEntrance, /<WorkspaceLaunch>\s*<main/);
+assert.match(launch, /useState\(false\)/);
+assert.match(launch, /<LoadingScreen \/>/);
+assert.match(launch, /hidden=\{!showSchool\}/);
+assert.match(launch, /setTimeout\(finishAtSchool, 8000\)/);
+assert.match(launch, /<noscript>/);
+console.log("The server-rendered launch hides the public entrance until routing resolves, with a bounded and script-free fallback.");

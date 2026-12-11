@@ -25,6 +25,7 @@ const startingSteps = [
 
 export default function KhposAccessPage() {
   return (
+    <WorkspaceLaunch>
     <main className="flex min-h-screen w-full flex-col bg-slate-950 px-4 text-white sm:px-8 lg:px-12"
       style={{
         minHeight: "100dvh",
@@ -34,7 +35,6 @@ export default function KhposAccessPage() {
         paddingRight: "max(clamp(1rem, 3vw, 3rem), env(safe-area-inset-right, 0px))",
         backgroundImage: "radial-gradient(ellipse at 85% 0%, rgba(14,116,144,.22), transparent 52%), radial-gradient(ellipse at 0% 100%, rgba(30,64,175,.19), transparent 45%)",
       }}>
-      <WorkspaceLaunch />
       <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-5 lg:gap-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -139,5 +139,6 @@ export default function KhposAccessPage() {
         </footer>
       </div>
     </main>
+    </WorkspaceLaunch>
   );
 }
