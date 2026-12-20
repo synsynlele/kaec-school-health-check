@@ -226,13 +226,12 @@ export async function getKhposKsiWorkspace(
 
   const integration = (integrations?.[0] as IntegrationRow | undefined) ?? null;
   let latest: KsiSignalPayload | null = null;
-  if (integration?.status === "active" && integration.external_tenant_id) {
-    const { data: snapshots, error: snapshotError } = await client
-      .from("khpos_ksi_signal_snapshots")
-      .select("source_generated_at,window_start,window_end,lesson_count,validated_lesson_count,fidelity_check_count,fidelity_pass_count,fidelity_average_score,assessment_count,validated_assessment_count,assessment_from_lesson_count,diagnosis_count,final_diagnosis_count,confirmed_intervention_count,linked_next_lesson_count")
-      .eq("integration_id", integration.id)
-      .order("source_generated_at", { ascending: false })
-      .limit(1);
+  if (integration?.status === "active" && integration.external_tenant_id && integration.last_source_generated_at) {
+    const { data: snapshots, error: snapshotError } = await client.rpc("khpos_current_ksi_signal_server", {
+      p_org: organisationId,
+      p_workspace: integration.external_tenant_id,
+      p_source: integration.last_source_generated_at,
+    });
     if (snapshotError) throw new KhposKsiIntegrationError("KSI learning signals could not be loaded.", 500);
     const row = snapshots?.[0] as SnapshotRow | undefined;
     if (row) latest = toPayload(row, integration.external_tenant_id);
