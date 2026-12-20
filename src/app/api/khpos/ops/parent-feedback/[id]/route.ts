@@ -11,6 +11,23 @@ const batch = z.array(z.object({
 }).strict()).max(25);
 const imported = z.object({ ids: z.array(z.uuid()).max(25), inserted: z.number().int().nonnegative().max(25) });
 
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const token = bearerTokenFromRequest(request);
+  const school = z.uuid().safeParse((await context.params).id);
+  if (!token || !school.success) return json({ campuses: [] }, 401);
+  if (!process.env.KSI_PARENT_FEEDBACK_ORIGIN || (process.env.KSI_PARENT_FEEDBACK_BRIDGE_KEY?.trim().length ?? 0) < 32) {
+    return json({ campuses: [] });
+  }
+  try {
+    const actor = await verifyKhposAccessToken(token);
+    const { data, error } = await rosterServiceClient().rpc("khpos_parent_feedback_controls", {
+      p_actor: actor.id, p_school: school.data,
+    });
+    return error ? json({ campuses: [] }, 503) : json({ campuses: data });
+  } catch {
+    return json({ campuses: [] }, 503);
+  }
+}
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const token = bearerTokenFromRequest(request);
   if (!token) return json({ error: "Sign in to sync feedback." }, 401);
@@ -45,14 +62,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const exportReply = await bridge("export");
     if (!exportReply.ok) return json({ error: "The KSI feedback connection is unavailable." }, 503);
     const rows = batch.parse((await exportReply.json()).rows);
-    if (!rows.length) return json({ imported: 0, acknowledged: true, checkAgain: false });
+    async function respond(inserted: number, acknowledged: boolean) {
+      const receipt = await db.rpc("khpos_parent_feedback_record_sync", {
+        p_actor: actorId, p_school: school.data, p_campus: campus, p_workspace: data,
+        p_inserted: inserted, p_received: rows.length, p_acknowledged: acknowledged,
+      }).then((value) => !value.error, () => false);
+      return json({ imported: inserted, acknowledged, receiptSaved: receipt, checkAgain: !acknowledged || rows.length === 25 });
+    }
+    if (!rows.length) return respond(0, true);
     const result = await db.rpc("khpos_parent_feedback_receive", {
       p_actor: actorId, p_school: school.data, p_campus: campus, p_workspace: data, p_rows: rows,
     });
     if (result.error) return json({ error: "Feedback could not be saved." }, result.error.code === "42501" ? 403 : 503);
     const receipt = imported.parse(result.data);
     const acknowledged = await bridge("ack", receipt.ids).then((reply) => reply.ok).catch(() => false);
-    return json({ imported: receipt.inserted, acknowledged, checkAgain: !acknowledged || rows.length === 25 });
+    return respond(receipt.inserted, acknowledged);
   } catch {
     return json({ error: "Feedback sync could not finish. Retry from the same campus." }, 503);
   }
