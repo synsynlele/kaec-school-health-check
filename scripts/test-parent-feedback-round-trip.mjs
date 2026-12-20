@@ -45,7 +45,7 @@ try {
   await ksi.query("insert into public.workspaces values ($1,'school','active')",[workspace]);
   await ksi.query("insert into private.learning_parent_accounts values ($2,$1,now(),null),($3,$1,now(),null)",[workspace,parent,other]);
   await ksi.exec('insert into private.family_directory select id,workspace_id,id,true from private.learning_parent_accounts');
-  await ksi.query("insert into private.parent_feedback_pilot values ($1,true,'Synthetic safeguarding contact')",[workspace]);
+  await ksi.query("insert into private.parent_feedback_pilot values ($1,true,'Synthetic safeguarding contact','Synthetic independent alternate',now())",[workspace]);
   await ksi.query("insert into private.parent_feedback_bridge_pair values ($1,$2,$3,true)",[workspace,school,campus]);
   await khp.query("insert into public.khpos_ops_campuses values ($1,$2,'active')",[campus,school]);
   await khp.query('insert into public.test_pair values ($1,$2)',[school,workspace]);
