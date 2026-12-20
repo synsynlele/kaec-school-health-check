@@ -18,13 +18,13 @@ export function summariseWeeklyExceptions(input: {
   campusId: string;
   startInclusive: string;
   endExclusive: string;
-  coverage: "complete" | "unverified";
+  coverage: "complete" | "partial" | "unverified";
   histories: readonly ExceptionHistory[];
 }) {
   const start = Date.parse(input.startInclusive), end = Date.parse(input.endExclusive);
   if (!Number.isFinite(start) || end - start !== 7 * 24 * 60 * 60 * 1000) throw new Error("Choose a complete seven-day reporting window.");
   const base = { startInclusive: input.startInclusive, endExclusive: input.endExclusive };
-  if (input.coverage !== "complete") return { ...base, availability: "unverified" as const, counts: null };
+  if (input.coverage !== "complete") return { ...base, availability: input.coverage, counts: null };
 
   const counts = { campusResolved: 0, hqRequired: 0, visionRequired: 0, unclassified: 0, stillOpen: 0, carriedOpen: 0 };
   const seen = new Set<string>();
@@ -64,3 +64,4 @@ export function summariseWeeklyExceptions(input: {
   }
   return { ...base, availability: "complete" as const, counts };
 }
+
