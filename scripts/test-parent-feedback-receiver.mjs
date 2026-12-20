@@ -20,6 +20,7 @@ try {
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/20261220130200_parent_feedback_receiver.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../supabase/migrations/20261220130300_parent_feedback_sync_controls.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261220130400_parent_feedback_inbox_replies.sql',import.meta.url),'utf8'));
   const controls=async (actor)=>(await db.query('select public.khpos_parent_feedback_controls($1,$2) as result',[actor,school])).rows[0].result;
   await db.query("insert into public.khpos_ops_campuses values ($1,$2,'active'),($3,$2,'active')",[campus,school,remote]);
   await db.query('insert into public.test_pair values ($1,$2)',[school,workspace]);
@@ -48,6 +49,17 @@ try {
   assert.equal(last.receipt.acknowledged,false);
   assert.equal(last.receipt.mine,false);
   assert.deepEqual(await controls(teacher),[]);
+  const inbox=async (actor)=>(await db.query('select public.khpos_parent_feedback_inbox($1,$2,$3) as result',[actor,school,campus])).rows[0].result;
+  const prepare=async (actor,body)=>(await db.query('select public.khpos_parent_feedback_prepare_reply($1,$2,$3,$4,$5) as result',[actor,school,campus,source,body])).rows[0].result;
+  await assert.rejects(inbox(teacher),/not available/i);
+  await assert.rejects(prepare(teacher,'Not authorised'),/not available/i);
+  assert.equal((await inbox(guardian))[0].reply,null);
+  const saved=await prepare(guardian,'Thank you, we have reviewed this.');
+  assert.equal(saved.deliveredAt,null);
+  assert.deepEqual(await prepare(guardian,saved.body),saved);
+  await assert.rejects(prepare(guardian,'A different reply'),/different reply/i);
+  await db.query('select public.khpos_parent_feedback_finish_reply($1,$2,$3,$4,$5)',[guardian,school,campus,workspace,source]);
+  assert.ok((await inbox(custodian))[0].deliveredAt);
   await db.exec("reset role; update khpos_private.parent_feedback_inbox set case_status='assigned'; set role service_role");
   assert.deepEqual(await receive(guardian),{ids:[source],inserted:0});
   await assert.rejects(receive(guardian,[{...data[0],body:'Changed text must not overwrite'}]),/conflicts/i);
