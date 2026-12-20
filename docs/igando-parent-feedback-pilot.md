@@ -17,3 +17,8 @@ KSI is the parent entry point. KHP-OS is the management case workspace. Igando o
 - Vision Custodian can initiate only authorised campus sync; standard operator cannot access restricted safeguarding material.
 - Urgent contact is available regardless of sync availability; do not enable collection where a verified local escalation route is missing.
 - Validate with two test campuses and no real family records. No production release without separate permission.
+
+## Code reuse verified on main
+- KSI `components/student/parent-portal.tsx` already renders the authenticated ParentMessages section. That section reads announcements and meetings only. Add a sibling feature rather than repurposing its feed.
+- KSI `app/api/learning/parent-messages/route.ts` resolves `get_my_parent_registry_context` from the signed-in parent's token; KHP-OS `src/app/api/khpos/ops/parent-messages/route.ts` separately offers scoped reads through `khpos_parent_messages_server`. Reuse the established identity and pairing patterns, not the roster-bridge credential or read endpoint for feedback writes. Resolve authoritative campus server-side; never accept a client-supplied campus without revalidation.
+- KHP-OS already has a manual family sync route and issue ownership/resolution module. Keep feedback transfer distinct from family directory sync. Classify ordinary feedback before exposing it to the standard queue; test the dedicated safeguarding path separately.
