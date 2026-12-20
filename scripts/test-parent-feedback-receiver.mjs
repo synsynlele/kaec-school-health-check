@@ -19,6 +19,8 @@ try {
       'select exists(select 1 from public.test_pair x where x.school=$1 and x.workspace=$2)';
   `);
   await db.exec(await readFile(new URL('../supabase/migrations/20261220130200_parent_feedback_receiver.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../supabase/migrations/20261220130300_parent_feedback_sync_controls.sql',import.meta.url),'utf8'));
+  const controls=async (actor)=>(await db.query('select public.khpos_parent_feedback_controls($1,$2) as result',[actor,school])).rows[0].result;
   await db.query("insert into public.khpos_ops_campuses values ($1,$2,'active'),($3,$2,'active')",[campus,school,remote]);
   await db.query('insert into public.test_pair values ($1,$2)',[school,workspace]);
   await db.query("insert into public.test_members values ($1,$4),($2,$4),($3,$4)",[guardian,custodian,teacher,school]);
@@ -35,9 +37,17 @@ try {
   await db.query('insert into khpos_private.parent_feedback_pair values ($1,$2,$3,true)',[school,campus,workspace]);
   await db.exec('set role service_role');
   await scope(custodian);
+  assert.deepEqual(await controls(teacher),[]);
+  assert.deepEqual(await controls(custodian),[{campus,receipt:null}]);
   await assert.rejects(scope(guardian,remote),/not available/i);
   await assert.rejects(scope(teacher),/not available/i);
   assert.deepEqual(await receive(guardian),{ids:[source],inserted:1});
+  await db.query('select public.khpos_parent_feedback_record_sync($1,$2,$3,$4,1,1,false)',[guardian,school,campus,workspace]);
+  const [last] = await controls(custodian);
+  assert.equal(last.receipt.inserted,1);
+  assert.equal(last.receipt.acknowledged,false);
+  assert.equal(last.receipt.mine,false);
+  assert.deepEqual(await controls(teacher),[]);
   await db.exec("reset role; update khpos_private.parent_feedback_inbox set case_status='assigned'; set role service_role");
   assert.deepEqual(await receive(guardian),{ids:[source],inserted:0});
   await assert.rejects(receive(guardian,[{...data[0],body:'Changed text must not overwrite'}]),/conflicts/i);
@@ -46,7 +56,8 @@ try {
   await db.query("update public.khpos_ops_role_assignments set status='ended' where user_id=$1",[guardian]);
   await db.exec('set role service_role');
   await assert.rejects(receive(guardian),/not available/i);
+  assert.deepEqual(await controls(guardian),[]);
   await db.exec('reset role; set role authenticated');
   await assert.rejects(scope(custodian),/permission denied/i);
-  console.log('Passed: default-off, campus/role/revocation checks, idempotent retries and case-state preservation.');
+  console.log('Passed: default-off, campus/role/revocation checks, idempotent retries, case-state preservation and protected sync receipts.');
 } finally { await db.close(); }
