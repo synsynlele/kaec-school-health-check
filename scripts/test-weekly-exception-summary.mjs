@@ -24,6 +24,10 @@ const input = { startInclusive, endExclusive, campusId: "campus-a", coverage: "c
 assert.deepEqual(summariseWeeklyExceptions(input).counts,
   { campusResolved: 1, hqRequired: 1, visionRequired: 1, unclassified: 1, stillOpen: 2, carriedOpen: 1 });
 assert.equal(summariseWeeklyExceptions({ ...input, coverage: "unverified" }).counts, null);
+assert.equal(summariseWeeklyExceptions({ ...input, coverage: "partial" }).availability, "partial");
+assert.equal(summariseWeeklyExceptions({ ...input, coverage: "partial" }).counts, null);
+assert.equal(summariseWeeklyExceptions({ ...input, coverage: "unverified" }).availability, "unverified");
 assert.throws(() => summariseWeeklyExceptions({ ...input, histories: [...histories, histories[0]] }), /Duplicate/);
 assert.throws(() => summariseWeeklyExceptions({ ...input, endExclusive: startInclusive }), /seven-day/);
 console.log("Passed: weekly windows, highest route, unresolved carryover, missing coverage and disclosure exclusions.");
+
