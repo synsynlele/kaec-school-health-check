@@ -3,6 +3,7 @@
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
+import { ParentFeedbackSync } from "./ParentFeedbackSync";
 
 import { plainLabel } from "@/lib/khpos/plain-language";
 
@@ -98,7 +99,7 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
     <header className="khpos-interface-card space-y-2 p-5 sm:p-7"><p className="text-xs font-black uppercase tracking-[0.14em] text-brand-700">School operations</p><h1 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">Parent Partnership</h1><p className="mt-2 text-slate-600">Receive concerns, assign a campus owner, record what parents actually received, and verify resolution.</p><p className="mt-2 font-semibold text-rose-800">If a child may be unsafe, use the <Link href={`/khpos/${organisationId}/safeguarding`} className="underline">protected safeguarding pathway</Link> immediately. Keep disclosure details out of this workspace.</p></header>
     {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
     {!data && !error && <LoadingScreen />}
-    {data && <><div className="flex flex-wrap gap-3 text-sm font-semibold"><span className="rounded-lg bg-slate-100 px-3 py-2">{openCount} open</span><span className={`rounded-lg px-3 py-2 ${overdueCount ? "bg-rose-50 text-rose-800" : "bg-slate-100"}`}>{overdueCount} overdue</span></div>
+    {data && <><ParentFeedbackSync key={organisationId} organisationId={organisationId} campuses={data.campuses} /><div className="flex flex-wrap gap-3 text-sm font-semibold"><span className="rounded-lg bg-slate-100 px-3 py-2">{openCount} open</span><span className={`rounded-lg px-3 py-2 ${overdueCount ? "bg-rose-50 text-rose-800" : "bg-slate-100"}`}>{overdueCount} overdue</span></div>
       <details className="khpos-interface-card group p-4 sm:p-6"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-lg font-extrabold text-slate-950">Record a parent concern <span aria-hidden="true" className="text-brand-700 group-open:rotate-45">+</span></summary><p className="text-sm text-slate-600">Choose a registered parent from the directory. For an unregistered caller, use a temporary reference without phone numbers or private safeguarding details.</p><div className="grid gap-3 md:grid-cols-3">
         {select("campus", "Campus", data.campuses.map((campus) => ({ value: campus.id, title: campus.name })))}
         {select("category", "Category", categories.map((value) => ({ value, title: label(value) })))}
