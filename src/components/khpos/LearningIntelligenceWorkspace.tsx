@@ -179,9 +179,11 @@ export function LearningIntelligenceWorkspace({ organisationId }: { organisation
           </section>
         ) : (
           <>
-            <section className="grid gap-4 md:grid-cols-2">
+            {workspace.signals.length ? <section className="grid gap-4 md:grid-cols-2">
               {workspace.signals.map((signal) => <SignalCard key={signal.key} signal={signal} />)}
-            </section>
+            </section> : <p role="status" className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+              No current learning signals from this KSI connection. A fresh sync is needed before showing a score.
+            </p>}
             <section className="rounded-[30px] border border-slate-200 bg-white p-6 sm:p-8">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
