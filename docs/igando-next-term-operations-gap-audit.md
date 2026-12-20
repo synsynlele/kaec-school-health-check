@@ -1,0 +1,19 @@
+# Igando next-term operations: draft gap audit
+Status: repository audit only, 20 December 2026. No signed-in Igando configuration, family records, or deployment inspected. Existing daily usage and Guardian decisions are not in question. Do not create parallel registers or switch on routines from this audit.
+
+| Area | Reuse already in the code | Check with the Guardian in a read-only campus rehearsal |
+| --- | --- | --- |
+| Today and process library | Execution Control already distinguishes mapped, needs mapping, no owner, missing assignment and failed triggers (`src/lib/khpos/ops/execution.ts`); work and briefing are existing workflows. | Sample gate open/close, coverage handoff and late sign-out. For each, check whether the owner and backup see the existing action; map only omissions. |
+| Finance | Consolidated finance API has attention, overview, annual, aged debt, budgets, obligations and statements (`src/app/api/khpos/ops/finance/[id]/route.ts`). | Use the existing term ledger and due obligations. Rehearse a late reconciliation or unresolved variance, not re-entry of payments or approval for every expense. |
+| Exams | The exam timetable satisfies timetable readiness in `20261207110000_use_exam_timetable_for_cycle_readiness.sql`; academic assurance is an existing owner workflow. | Verify current-term timetable plus uncovered invigilation/readiness exceptions. No duplicate exam cycle or timetable. |
+| Young CEO Hub | `src/lib/khpos/ops/young-ceo.ts` already covers cycles, sessions, ventures, milestones and member evidence. | Test a cancelled session, missed milestone and recovery owner. Keep student evidence inside the Hub; use only aggregate exceptions for HQ. |
+| Leadership | `src/lib/khpos/ops/issues.ts` already supports ownership, escalation, resolving and independent verification. Network Governance already presents supervision and launch. | Compare one week's genuine exceptions with what reached the Guardian, HQ, and Vision Custodian. Never infer escalation from a role title or count it as a failure. |
+
+## Weekly exceptions: reuse the existing history
+Use the existing `khpos_ops_issues`, `khpos_ops_issue_events`, and `khpos_ops_issue_escalations` (migration `20260924130809_khpos_ops_o4_issue_engine.sql`). An exception is counted once in the weekly flow, irrespective of note/action volume; exclude restricted safeguarding/parent content, and distinguish missing coverage from a true zero. Show campus-resolved, HQ required, Vision Custodian required, unclassified and still open. Count a valid higher escalation once at its highest explicitly recorded tier. Do not guess role history from current role titles. Keep the report read-only, on demand, and aggregate; carry overdue unresolved items separately, no automatic email.
+
+## One KSI aggregate signal
+Prefer assessment-to-lesson linkage: `assessment_from_lesson_count / validated_assessment_count` only if the source contract confirms the numerator is from that same validated population and time window. Otherwise use the published validated-assessment count with an explicit denominator or select a different verified signal; do not display an invented rate. `src/lib/khpos/ksi-integration.ts` already loads paired/versioned snapshots; inactive or mismatched pair and stale data are not a current score. Verify with two synthetic schools; don't send learner names, diagnoses, or lesson text. An isolated draft contract test is not a verified live school pairing.
+
+## Founders and campus gates
+Keep public applications and Summit registration separate. Reuse Campus Launch Centre (12 independent evidence gates, linked campus mandatory before certification). The Founder journey adds a pre-launch candidate workflow and post-launch replication; it must not alter or waive the existing 12 evidence gates. See the launch crosswalk for placements. None of these checks grants ownership, opens a campus, or confirms a public date.
