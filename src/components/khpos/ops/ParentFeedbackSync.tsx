@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ParentFeedbackInbox } from "./ParentFeedbackInbox";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
 type Receipt = { completedAt: string; inserted: number; received: number; acknowledged: boolean; mine: boolean };
@@ -94,5 +95,6 @@ export function ParentFeedbackSync({ organisationId, campuses }: Props) {
       {!selected.receipt.acknowledged && " KSI confirmation pending; sync again."}
     </p>}
     <p role="status" className="text-sm">{message}</p>
+    {selected && <ParentFeedbackInbox key={selected.campus} endpoint={endpoint} campus={selected.campus} />}
   </section>;
 }
