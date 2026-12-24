@@ -43,6 +43,7 @@ export interface KhposOpsAcademicTerm {
   startDate: string;
   endDate: string;
   status: "draft" | "active" | "closed" | "cancelled" | "archived" | "removed";
+  academicReviewPending?: boolean;
   revisionNumber?: number;
   archivedAt?: string | null;
   archiveReason?: string | null;
@@ -252,7 +253,7 @@ export async function getKhposOpsAcademicDelivery(
   // The existing O12 RPC provides authoritative access checks and school-scoped
   // records. Decorate ONLY those visible records with the new lifecycle metadata.
   const [{ data: termRecords, error: termError }, { data: streamRecords, error: streamError },
-    { data: historyRecords, error: historyError }, { data: termPermissions, error: permissionError }] = await Promise.all([
+    { data: historyRecords, error: historyError }, { data: termPermissions, error: permissionError }, { data: closeoutStatuses }] = await Promise.all([
     admin().from("khpos_ops_academic_terms")
       .select("id,revision_number,archived_at,archive_reason,removed_at")
       .eq("organisation_id", organisationId),
@@ -263,6 +264,7 @@ export async function getKhposOpsAcademicDelivery(
       .select("id,record_kind,record_id,action,reason,created_at")
       .eq("organisation_id", organisationId).order("created_at", { ascending: false }).limit(250),
     admin().rpc("khpos_ops_academic_term_permissions_server", { p_actor_user_id: userId, p_organisation_id: organisationId }),
+    admin().rpc("khpos_ops_term_closeout_status_server", { p_actor_user_id: userId, p_organisation_id: organisationId }),
   ]);
   if (termError || streamError || historyError) {
     throw new KhposOpsAcademicDeliveryError(
@@ -287,6 +289,7 @@ export async function getKhposOpsAcademicDelivery(
   workspace.terms = workspace.terms.map((term) => {
     const meta = termMeta.get(term.id);
     return { ...term, status: meta?.removed_at ? "removed" as const : meta?.archived_at ? "archived" as const : term.status,
+      academicReviewPending: Array.isArray(closeoutStatuses) && closeoutStatuses.some(item=>item.termId===term.id && item.academicReviewPending),
       revisionNumber: meta?.revision_number ?? 1,
       archivedAt: meta?.archived_at ?? null, archiveReason: meta?.archive_reason ?? null,
       removedAt: meta?.removed_at ?? null,

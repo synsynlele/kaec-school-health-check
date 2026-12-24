@@ -208,12 +208,32 @@ export interface KhposOpsAcademicCloseout {
   canApprove: boolean;
 }
 
+export interface KhposTermCloseoutStatus {
+  termId: string;
+  canPrepare: boolean;
+  canEnd: boolean;
+  canApprove: boolean;
+  operationalEndAt: string | null;
+  academicReviewPending: boolean;
+  openClassSessions: number;
+  openExamSessions: number;
+  historicalInvigilation: Array<{ dutyId:string;title:string;examDay:string;reviewedAt:string|null;reviewNote:string|null }>;
+  cycleCount: number;
+  openCycles: number;
+  highIntegrity: number;
+  openCorrections: number;
+  openDebt: number;
+  unlinkedPriorityDebt: number;
+  openSupport: number;
+}
+
 export interface KhposOpsAcademicAssuranceWorkspace {
   organisation: { id: string; name: string };
   membershipRole: string;
   generatedAt: string;
   canManage: boolean;
   canCoordinate: boolean;
+  termCloseoutStatuses?: KhposTermCloseoutStatus[];
   executiveSummaryOnly: boolean;
   principle: string;
   technologyBoundary: string;
@@ -329,6 +349,11 @@ export async function getKhposOpsAcademicAssurance(
   if (workspace.canManage) {
     const { data: campuses } = await admin().from("khpos_ops_campuses").select("id,name").eq("organisation_id", organisationId);
     const labels = new Map((campuses ?? []).map(c => [c.id,c.name]));
+    const { data: statuses } = await admin().rpc("khpos_ops_term_closeout_status_server", {p_actor_user_id:userId,p_organisation_id:organisationId});
+    if (Array.isArray(statuses)) {
+      workspace.termCloseoutStatuses = statuses as KhposTermCloseoutStatus[];
+      workspace.closeouts = workspace.closeouts.map(item=>({...item,canApprove:item.canApprove && workspace.termCloseoutStatuses!.some(status=>status.termId===item.termId&&status.canApprove)}));
+    }
     workspace.terms = workspace.terms.map(term => ({ ...term, campusName: term.campusId ? labels.get(term.campusId) : "Organisation-wide" }));
   }
   return workspace;
@@ -709,4 +734,12 @@ export async function actOnKhposOpsAcademicCloseout(
     organisationId,
     userId,
   );
+}
+
+export async function endKhposSchoolTerm(organisationId: string, userId: string, termId: string, note: string, acknowledgeMissing: boolean) {
+  return rpc("khpos_ops_end_school_term_server", {p_actor_user_id:userId,p_organisation_id:organisationId,p_term_id:termId,p_note:note,p_acknowledge_missing_invigilation:acknowledgeMissing},organisationId,userId);
+}
+
+export async function reviewKhposHistoricalInvigilation(organisationId: string,userId: string,termId:string,dutyId:string,note:string) {
+  return rpc("khpos_ops_review_historical_invigilation_server",{p_actor_user_id:userId,p_organisation_id:organisationId,p_term_id:termId,p_duty_id:dutyId,p_note:note},organisationId,userId);
 }

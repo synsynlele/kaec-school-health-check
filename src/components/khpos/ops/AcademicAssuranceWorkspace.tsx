@@ -1,6 +1,6 @@
 "use client";
 
-import { actionDestination, focusActionDestination } from "@/components/khpos/actionDestination";
+import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -122,9 +122,7 @@ export function AcademicAssuranceWorkspace({
   }, [organisationId, supabase]);
 
   useEffect(() => {
-    if (!initialCloseTerm || !workspace?.canCoordinate || !workspace.terms.some(t=>t.id===initialCloseTerm)) return;
-    const frame=requestAnimationFrame(()=>focusActionDestination(document.getElementById("assurance-closeout")));
-    return ()=>cancelAnimationFrame(frame);
+    if (initialCloseTerm) window.scrollTo({top:0});
   },[initialCloseTerm,workspace?.canCoordinate,workspace?.terms]);
 
   async function submit(payload: Record<string, unknown>, busyKey: string) {
@@ -194,8 +192,62 @@ export function AcademicAssuranceWorkspace({
   }
 
   const activeTerms = workspace.terms.filter((term) =>
-    ["draft", "active"].includes(term.status),
+    ["draft", "active"].includes(term.status) || workspace.termCloseoutStatuses?.some(status=>status.termId===term.id && status.academicReviewPending),
   );
+
+  const focusedTerm = workspace.terms.find(term => term.id === initialCloseTerm);
+  const focusedStatus = workspace.termCloseoutStatuses?.find(item => item.termId === focusedTerm?.id);
+  if (initialCloseTerm) {
+    const currentCloseout = workspace.closeouts.find(item => item.termId === initialCloseTerm && item.status !== "cancelled");
+    const cycles = workspace.cycles.filter(item => item.termId === initialCloseTerm);
+    const historicalInvigilation = focusedStatus?.historicalInvigilation ?? [];
+    const missingInvigilation = historicalInvigilation.filter(item=>!item.reviewedAt);
+    const blocked = focusedStatus ? [
+      ...(missingInvigilation.length ? [`${missingInvigilation.length} historical invigilation checkout(s) need review.`] : []),
+      ...(focusedStatus.cycleCount === 0 ? ["No governed assessment period is recorded."] : []),
+      ...(focusedStatus.openCycles ? [`${focusedStatus.openCycles} assessment period(s) still open.`] : []),
+      ...(focusedStatus.highIntegrity ? [`${focusedStatus.highIntegrity} high or critical integrity case(s) unresolved.`] : []),
+      ...(focusedStatus.openCorrections ? [`${focusedStatus.openCorrections} result correction(s) unresolved.`] : []),
+      ...(focusedStatus.unlinkedPriorityDebt ? [`${focusedStatus.unlinkedPriorityDebt} priority academic debt item(s) need escalation references.`] : []),
+      ...((focusedStatus.openDebt || focusedStatus.openSupport) && !currentCloseout?.carryoverReference ? ["Open academic debt or learner support needs a carry-over reference."] : []),
+    ] : [];
+    return <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
+      <ActionFeedback busy={Boolean(busyId)} error={error ?? ""} notice={notice} onDismiss={() => { setError(""); setNotice(""); }} />
+      <Link href={`/khpos/${organisationId}/academic-delivery`} className="inline-flex items-center gap-2 text-sm font-bold text-brand-700"><ArrowLeft className="size-4"/>Teaching plans</Link>
+      <header className="khpos-interface-card p-5">
+        <h1 className="text-2xl font-black">Close school term</h1>
+        {focusedTerm && <p className="mt-2 text-sm font-semibold">{focusedTerm.sessionLabel} · {focusedTerm.termName} · {focusedTerm.campusName ?? "Campus"} · {formatDate(focusedTerm.startDate)} to {formatDate(focusedTerm.endDate)}</p>}
+      </header>
+      {!focusedTerm || !focusedStatus ? <Empty text="A current School Guardian or Academic Inspector for this campus is required."/> : <>
+        <section className="rounded-3xl border bg-white p-5 space-y-3">
+          <h2 className="text-lg font-black">1. End school operations</h2>
+          {focusedTerm.status === "closed" ? <p className="font-semibold text-emerald-800">School term ended. You can return to Teaching Plans to activate the next term when ready.</p> : <>
+            <p className="text-sm text-slate-700">End the school calendar and prepare the next term. This does not approve results, complete assessment periods or certify academic review.</p>
+            {focusedStatus.openClassSessions > 0 ? <p className="text-sm font-bold text-amber-900">{focusedStatus.openClassSessions} unfinished class session(s). <Link className="underline" href={`/khpos/${organisationId}/teaching-presence`}>Reconcile in Teaching Presence</Link> first.</p> : focusedStatus.openExamSessions > 0 ? <p className="text-sm font-bold text-amber-900">{focusedStatus.openExamSessions} unfinished exam or invigilation session(s). <Link className="underline" href={`/khpos/${organisationId}/teaching-presence?tab=exams`}>Reconcile in the exam timetable</Link> first.</p> :
+            focusedStatus.canEnd ? <>
+              <label className="flex items-start gap-3 text-sm font-semibold"><input type="checkbox" className="mt-1 size-5" checked={flags["confirm-end"] ?? false} onChange={event=>setFlags(previous=>({...previous,"confirm-end":event.target.checked}))}/>School activities for this term have finished. Any outstanding academic review will continue separately.{missingInvigilation.length>0 && ` I acknowledge ${missingInvigilation.length} missing historical invigilation checkout(s) will remain pending review.`}</label>
+              {missingInvigilation.length>0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><p className="font-bold">{missingInvigilation.length} old invigilation check-out(s) not recorded.</p><p className="mt-1">These paper schedules have ended. No checkout time will be invented; review remains pending.</p></div>}
+              <button type="button" disabled={!flags["confirm-end"] || busyId!==null} className="min-h-11 rounded-xl bg-brand-700 px-4 py-3 text-sm font-black text-white disabled:opacity-50" onClick={()=>void submit({mode:"end_school_term",termId:focusedTerm.id,confirmed:true,acknowledgeMissingInvigilation:missingInvigilation.length>0 && flags["confirm-end"]===true},"end-school-term")}>End school term</button>
+            </> : <p className="text-sm text-slate-600">A School Guardian can end the school term after its scheduled final day.</p>}
+          </>}
+        </section>
+        <section id="assurance-closeout" tabIndex={-1} className="rounded-3xl border bg-white p-5 space-y-4">
+          <h2 className="text-lg font-black">2. Academic review {currentCloseout?.status === "closed" ? "complete" : "pending"}</h2>
+          <p className="text-sm text-slate-700">Review these separately. A different School Guardian must approve the close-out. Your school calendar does not need to wait for that review after the scheduled end date.</p>
+          {blocked.length>0 && <ul className="list-disc space-y-1 pl-5 text-sm text-amber-900">{blocked.map(item=><li key={item}>{item}</li>)}</ul>}
+          {historicalInvigilation.length>0 && <details className="rounded-xl border border-amber-200 p-3"><summary className="cursor-pointer text-sm font-bold">Historical invigilation checkouts ({missingInvigilation.length} pending)</summary><p className="mt-2 text-xs text-slate-700">Review what really happened. If the actual checkout cannot be verified, document why and record the exception. This never changes a recorded attendance time or approves an exam.</p>{historicalInvigilation.map(duty=><div key={duty.dutyId} className="mt-2 rounded-lg border p-3 text-sm"><p className="font-bold">{duty.title} · {formatDate(duty.examDay)}</p>{duty.reviewedAt ? <p className="mt-1 text-xs text-slate-700">Checkout unverified · {duty.reviewNote}</p> : <><label className="mt-2 block text-xs font-bold">Review note<textarea value={value(`invigilation-${duty.dutyId}`)} onChange={event=>setValue(`invigilation-${duty.dutyId}`,event.target.value)} className="mt-1 w-full rounded-md border p-2" rows={2}/></label><button type="button" disabled={!value(`invigilation-${duty.dutyId}`).trim()||busyId!==null} className="mt-2 rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50" onClick={()=>void submit({mode:"review_historical_invigilation",termId:focusedTerm.id,dutyId:duty.dutyId,note:value(`invigilation-${duty.dutyId}`)},`invigilation-${duty.dutyId}`)}>Record checkout as unverified</button></>}</div>)}</details>}
+          <div className="space-y-2">{cycles.map(cycle=><div key={cycle.id} className="rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-bold">{cycle.title}</p><span className={`rounded-full border px-2 py-1 text-xs font-bold ${statusClass(cycle.status)}`}>{readable(cycle.status)}</span></div><p className="mt-1 text-xs text-slate-600">{formatDate(cycle.startsOn)} to {formatDate(cycle.endsOn)}{cycle.examTimetableCount ? ` · ${cycle.examTimetableCount} scheduled papers` : ""}</p>
+            {cycle.canManage && ["draft","planned","ready"].includes(cycle.status) && <details className="mt-2"><summary className="cursor-pointer font-semibold text-sm text-brand-700">Cancel only if this period was not used</summary><label className="mt-2 block text-sm">Why was this period not used?<input className="mt-1 w-full rounded-lg border px-3 py-2" value={value(`cancel-${cycle.id}`)} onChange={event=>setValue(`cancel-${cycle.id}`,event.target.value)}/></label><button type="button" disabled={!value(`cancel-${cycle.id}`).trim() || busyId!==null} className="mt-2 rounded-lg border px-3 py-2 text-sm font-bold disabled:opacity-50" onClick={()=>void submit({mode:"cycle_action",cycleId:cycle.id,action:"cancel",note:value(`cancel-${cycle.id}`)},`cancel-${cycle.id}`)}>Cancel unused assessment period</button></details>}
+            {["in_progress","results_pending"].includes(cycle.status) && <p className="mt-2 text-xs text-slate-600">Review actual examination and result records before completing this period. No automatic completion.</p>}
+          </div>)}</div>
+          <Link className="inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-bold text-brand-700" href={`/khpos/${organisationId}/academic-assurance#assurance-cycles`}>Review assessment periods</Link>
+          <Link className="ml-2 inline-flex min-h-11 items-center rounded-lg border px-3 text-sm font-bold text-brand-700" href={`/khpos/${organisationId}/teaching-presence?tab=exams`}>Exam timetable</Link>
+          {currentCloseout ? <CloseoutCard item={{...currentCloseout,canApprove:focusedStatus.canApprove && currentCloseout.preparedBy!==myUserId}} canEdit={currentCloseout.status==="draft" && currentCloseout.preparedBy===myUserId} canSubmit={blocked.length===0 && currentCloseout.preparedBy===myUserId} values={values} busyId={busyId} setValue={setValue} submit={submit}/> :
+          (focusedTerm.status==="active" || focusedStatus.operationalEndAt) && <CloseoutCreatePanel initialOpen={false} workspace={{...workspace,terms:[focusedTerm]}} values={values} busyId={busyId} setValue={setValue} submit={submit}/>}
+        </section>
+      </>}
+    </main>;
+  }
 
   return (
     <main className="mx-auto w-full max-w-7xl space-y-7 px-4 py-6 sm:px-6 lg:px-8">
@@ -217,8 +269,7 @@ export function AcademicAssuranceWorkspace({
               Assessments & exams
             </h1>
             <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
-              Set up an exam period, send question papers for review, and check that the school is ready.
-              Use the timetable to schedule individual tests and exams.
+              Start with the existing exam timetable. Only use assessment periods for planning, paper review and follow-up where needed. End school operations separately from academic review.
             </p>
           </div>
           <Link href={`/khpos/${organisationId}/teaching-presence?tab=exams`}
@@ -228,11 +279,15 @@ export function AcademicAssuranceWorkspace({
         </div>
       </header>
 
-      {!workspace.executiveSummaryOnly && <ol className="list-decimal space-y-1 rounded-xl border bg-white py-3 pl-9 pr-4 text-sm text-slate-700">
-        <li>Choose a term and create an assessment period, such as Midterm or End-of-term Exams.</li>
-        <li>Add each class and subject’s question-paper reference. Submit it so an authorised reviewer can approve it or ask for changes.</li>
-        <li>Add readiness checks for the timetable, rooms and invigilators. Confirm the required checks before starting the period.</li>
-      </ol>}
+      {!workspace.executiveSummaryOnly && <section className="rounded-2xl border bg-white p-4 space-y-2">
+        <h2 className="font-black">School term</h2>
+        {workspace.terms.filter(term => workspace.termCloseoutStatuses?.some(status=>status.termId===term.id && (term.status==="active" || status.academicReviewPending))).map(term=><Link key={term.id} href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm font-semibold"><span>{term.termName} · {term.campusName ?? "Campus"}</span><span className="text-brand-700">{term.status==="closed" ? "Continue academic review" : "Close school term"}</span></Link>)}
+      </section>}
+      {!workspace.executiveSummaryOnly && <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer text-sm font-bold">How to use assessment periods</summary><ol className="list-decimal space-y-1 rounded-xl border bg-white py-3 pl-9 pr-4 text-sm text-slate-700">
+        <li>Use the test and exam timetable to schedule papers. Existing scheduled exams count toward readiness for internal assessment periods.</li>
+        <li>Only add a separate paper reference if needed for academic review. Avoid entering the timetable again.</li>
+        <li>After real exams, review outstanding results and concerns. End the school calendar independently when the term has finished.</li>
+      </ol></details>}
 
       {!workspace.executiveSummaryOnly && (
         <SectionJumpNav
@@ -275,7 +330,7 @@ export function AcademicAssuranceWorkspace({
         ))}
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-2">
+      <details className="rounded-xl border bg-white p-3"><summary className="cursor-pointer text-sm font-bold">Academic assurance principles</summary><section className="mt-3 grid gap-4 xl:grid-cols-2">
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
           <div className="flex gap-3">
             <ShieldCheck className="mt-0.5 size-5 shrink-0 text-emerald-700" />
@@ -302,7 +357,7 @@ export function AcademicAssuranceWorkspace({
             </div>
           </div>
         </div>
-      </section>
+      </section></details>
 
       {workspace.executiveSummaryOnly ? (
         <section className="rounded-3xl border border-brand-200 bg-brand-50 p-6">
@@ -335,7 +390,7 @@ export function AcademicAssuranceWorkspace({
             {workspace.cycles.length === 0 ? (
               <Empty text="No assessment periods to show." />
             ) : (
-              workspace.cycles.map((cycle) => (
+              workspace.cycles.filter(cycle => !["closed","cancelled"].includes(cycle.status)).map((cycle) => (
                 <CycleCard
                   key={cycle.id}
                   cycle={cycle}
@@ -349,6 +404,7 @@ export function AcademicAssuranceWorkspace({
                 />
               ))
             )}
+            {workspace.cycles.some(cycle=>["closed","cancelled"].includes(cycle.status)) && <details className="rounded-xl border bg-white p-3 space-y-3"><summary className="cursor-pointer text-sm font-bold">Completed and cancelled periods ({workspace.cycles.filter(cycle=>["closed","cancelled"].includes(cycle.status)).length})</summary>{workspace.cycles.filter(cycle=>["closed","cancelled"].includes(cycle.status)).map(cycle=><CycleCard key={cycle.id} cycle={cycle} workspace={workspace} values={values} flags={flags} busyId={busyId} setValue={setValue} setFlags={setFlags} submit={submit}/>)}</details>}
           </section>
 
           <section id="assurance-integrity" className="scroll-mt-24 space-y-4">
@@ -431,6 +487,7 @@ export function AcademicAssuranceWorkspace({
                     key={item.id}
                     item={item}
                     canEdit={item.status === "draft" && item.preparedBy === myUserId}
+                    canSubmit={item.preparedBy === myUserId}
                     values={values}
                     busyId={busyId}
                     setValue={setValue}
@@ -482,7 +539,7 @@ function CreateCyclePanel({
   setFlags: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
 }) {
-  const terms = workspace.terms.filter(item => item.status === "draft" || item.status === "active");
+  const terms = workspace.terms.filter(item => item.status === "draft" || item.status === "active" || workspace.termCloseoutStatuses?.some(status=>status.termId===item.id && status.academicReviewPending));
   const term = values["cycle-term"] || terms.find(item => item.status === "active")?.id || terms[0]?.id || "";
   const cycleType = values["cycle-type"] || "terminal";
   const defaultTitle = cycleType === "terminal" ? "End-of-term exams" : readable(cycleType);
@@ -726,7 +783,7 @@ function CycleCard({
           ) : null}
           {cycle.status === "in_progress" ? (
             <ActionButton
-              label="Results pending"
+              label="Exams finished; review results"
               busy={busyId === `cycle-results-${cycle.id}`}
               onClick={() =>
                 void submit(
@@ -742,7 +799,7 @@ function CycleCard({
           ) : null}
           {cycle.status === "results_pending" ? (
             <ActionButton
-              label="Close cycle"
+              label="Close assessment period"
               busy={busyId === `cycle-close-${cycle.id}`}
               onClick={() =>
                 void submit(
@@ -1881,7 +1938,8 @@ function CloseoutCreatePanel({
   setValue: (key: string, value: string) => void;
   submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
 }) {
-  const termId = workspace.terms.some(t=>t.id===values["close-term"]&&t.status==="active") ? values["close-term"] : "";
+  const eligible = (term: KhposOpsAcademicAssuranceWorkspace["terms"][number]) => workspace.termCloseoutStatuses?.some(status=>status.termId===term.id && status.canPrepare && (term.status==="active" || (term.status==="closed" && status.academicReviewPending)));
+  const termId = workspace.terms.some(t=>t.id===values["close-term"]&&eligible(t)) ? values["close-term"] : "";
   return (
     <details open={initialOpen || undefined} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
       <summary className="cursor-pointer text-sm font-black">
@@ -1895,7 +1953,7 @@ function CloseoutCreatePanel({
         >
           <option value="">Choose the exact term to close</option>
           {workspace.terms
-            .filter((term) => term.status === "active")
+            .filter(eligible)
             .map((term) => (
               <option key={term.id} value={term.id}>
                 {term.sessionLabel} · {term.termName} · {term.campusName ?? (term.campusId ? "Campus " + term.campusId.slice(0,8) : "Organisation-wide")} · {term.startDate} to {term.endDate}
@@ -1963,6 +2021,7 @@ function CloseoutCreatePanel({
 function CloseoutCard({
   item,
   canEdit,
+  canSubmit=true,
   values,
   busyId,
   setValue,
@@ -1970,6 +2029,7 @@ function CloseoutCard({
 }: {
   item: KhposOpsAcademicCloseout;
   canEdit: boolean;
+  canSubmit?: boolean;
   values: Record<string, string>;
   busyId: string | null;
   setValue: (key: string, value: string) => void;
@@ -2073,7 +2133,7 @@ function CloseoutCard({
       /></label>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {item.status === "draft" ? (
+        {item.status === "draft" && canSubmit ? (
           <MiniButton
             label="Submit for school leader review"
             busy={busyId === `closeout-submit-${item.id}`}
