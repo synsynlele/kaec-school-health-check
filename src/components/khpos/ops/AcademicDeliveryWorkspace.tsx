@@ -1289,37 +1289,41 @@ function StreamCard({
                 />
               </div>
 
-              {stream.canPlan && ["approved", "active"].includes(stream.status) && (
+              {stream.canPlan && stream.campusId && workspace.termPermissions?.campusIds.includes(stream.campusId) &&
+                (["approved", "active"].includes(stream.status) || (stream.status==="draft"&&stream.scheduleManaged)) &&
+                workspace.terms.some(term=>term.id===stream.termId&&["draft","active"].includes(term.status)) && (
                 <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-xs font-black">Change deployment</p>
+                  <p className="text-sm font-black">Change teacher</p>
+                  <p className="mt-1 text-xs text-slate-600">Choose the replacement teacher. Existing periods and recorded teaching history stay in place.</p>
                   <select
                     value={selects[teacherKey] ?? stream.teacherAssignmentId}
                     onChange={(event) => setSelect(teacherKey, event.target.value)}
                     className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                   >
-                    {workspace.teacherAssignments.map((teacher) => (
+                    {!workspace.teacherAssignments.some(teacher=>teacher.id===(selects[teacherKey]??stream.teacherAssignmentId))&&<option value={stream.teacherAssignmentId}>Previous teacher unavailable — choose replacement</option>}
+                    {workspace.teacherAssignments.filter(teacher=>(teacher.campusId===null||teacher.campusId===stream.campusId)&&(teacher.unitId===null||teacher.unitId===stream.unitId)).map((teacher) => (
                       <option key={teacher.id} value={teacher.id}>
                         {teacher.displayName}
                       </option>
                     ))}
                   </select>
-                  <input
+                  <details className="mt-2"><summary className="cursor-pointer text-xs font-bold text-slate-700">Timetable reference (optional)</summary><input
                     value={refs[timetableKey] ?? stream.timetableReference}
                     onChange={(event) =>
                       setRef(timetableKey, event.target.value)
                     }
                     className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-                  />
-                  <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Why is Teacher/timetable changing?</span><textarea
+                  /></details>
+                  <label className="mt-2 grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Reason for replacing the teacher</span><textarea
                     value={notes[changeNoteKey] ?? ""}
                     onChange={(event) =>
                       setNote(changeNoteKey, event.target.value)
                     }
-                    placeholder="Why is Teacher/timetable changing?"
+                    placeholder="e.g. previous teacher left; new teacher appointed"
                     className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
                   /></label>
                   <SmallButton
-                    label="Update deployment"
+                    label="Save teacher change"
                     secondary
                     onClick={() =>
                       void submit(
