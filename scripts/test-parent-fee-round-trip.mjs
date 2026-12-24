@@ -41,9 +41,12 @@ try{
  create table public.khpos_integrations(organisation_id uuid,external_tenant_id text,provider text,status text);
  create table public.khpos_ops_campuses(id uuid,organisation_id uuid,status text);
  create table public.khpos_ops_learner_anchors(id uuid,organisation_id uuid,campus_id uuid,status text,display_name text,external_learner_reference text);
- create table public.khpos_finance_learners(school_id uuid,learner_id uuid,admission_number text,academic_term_id uuid);
+ create table public.khpos_finance_learners(school_id uuid,learner_id uuid,admission_number text,academic_term_id uuid,admitted_on date);
  create table public.khpos_finance_periods(id uuid,school_id uuid,campus_id uuid,term_id uuid);
- create table public.khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,campus_id uuid,term_name text,session_label text,start_date date);
+ create table public.khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,campus_id uuid,term_name text,session_label text,start_date date,end_date date,status text,removed_at timestamptz);
+ create table public.khpos_learner_attendance_settings(campus_id uuid,closes_at time);
+ create table public.khpos_learner_attendance_events(id bigint generated always as identity,organisation_id uuid,campus_id uuid,learner_id uuid,school_day date,phase text,mark text);
+ create table public.khpos_school_plan_entries(organisation_id uuid,campus_id uuid,published boolean,start_day date,end_day date,kind text);
  create table public.khpos_finance_invoices(id uuid,school_id uuid,campus_id uuid,learner_id uuid,amount bigint,issued date,period_id uuid);
  create table public.khpos_finance_entries(id uuid,school_id uuid,campus_id uuid,learner_id uuid,kind text,amount bigint,posted date,original_id uuid);
  create table public.khpos_finance_allocations(invoice_id uuid,entry_id uuid,amount bigint);
@@ -54,10 +57,15 @@ try{
  create table public.khpos_family_links(organisation_id uuid,parent_id uuid,learner_id uuid);
  `);
  const old=read(".","20261129111000_learner_fee_summary_receipts");
- const f=(needle)=>{let start=old.indexOf(needle);return old.slice(start,old.indexOf("$$;",start)+3);};
+ const f=(needle,s=old)=>{let start=s.indexOf(needle);assert.ok(start>=0);return s.slice(start,s.indexOf("$$;",start)+3);};
  await khp.exec(f("create function khpos_private.learner_fee_summary"));await khp.exec(read(".","20261129112000_receipt_term_session"));
  await khp.exec(f("create or replace function public.khpos_parent_fee_totals"));
  await khp.exec("revoke all on function public.khpos_parent_fee_totals(uuid,jsonb) from public,anon,authenticated; grant execute on function public.khpos_parent_fee_totals(uuid,jsonb) to service_role");
+ await khp.exec(f("create function khpos_private.school_plan_blocks",read(".","20261106120000_school_calendar_planner")));
+ const attendanceSource=read(".","20261129200000_parent_attendance_history");
+ await khp.exec(f("create function public.khpos_parent_attendance_history_server",attendanceSource));
+ await khp.exec(f("create or replace function public.khpos_parent_attendance_server",attendanceSource));
+ await khp.exec("grant execute on function public.khpos_parent_attendance_server(uuid,jsonb),public.khpos_parent_attendance_history_server(uuid,jsonb,text,date) to service_role");
  await khp.query("insert into organisations values($1,'Synthetic School','active','active',array['khpos_core'])",[school]);
  await khp.query("insert into khpos_integrations values($1,$2::text,'ksi','active')",[school,workspace]);
  await khp.query("insert into khpos_ops_campuses values($1,$2,'active')",[campus,school]);
@@ -65,24 +73,32 @@ try{
  await khp.query("insert into khpos_ops_learner_anchors values($1,$3,$4,'active','Synthetic Learner','SYN-1'),($2,$3,$4,'active','Other Learner','SYN-2')",[anchor,otherAnchor,school,campus]);
  await khp.query("insert into khpos_family_parents values($1,$3,$4,true),($2,$3,$4,true)",[remoteParent,otherParent,school,campus]);
  await khp.query("insert into khpos_family_links values($1,$2,$3),($1,$4,$5)",[school,remoteParent,anchor,otherParent,otherAnchor]);
- await khp.query("insert into khpos_ops_academic_terms values($1,$2,$3,'First Term','2026/2027','2026-09-07')",[term,school,campus]);
+ await khp.query("insert into khpos_ops_academic_terms values($1,$2,$3,'First Term','2026/2027',current_date-30,current_date,'active',null)",[term,school,campus]);
  await khp.query("insert into khpos_finance_periods values($1,$2,$3,$4)",[period,school,campus,term]);
- await khp.query("insert into khpos_finance_learners values($1,$2,'SYN-1',$3)",[school,anchor,term]);
+ await khp.query("insert into khpos_finance_learners(school_id,learner_id,admission_number,academic_term_id) values($1,$2,'SYN-1',$3)",[school,anchor,term]);
  await khp.query("insert into khpos_finance_invoices values($1,$2,$3,$4,100000,current_date-1,$5)",[bill,school,campus,anchor,period]);
+ const day=(await khp.query("select d::date::text as day from generate_series(current_date-7,current_date-1,'1 day'::interval) d where extract(isodow from d)<=5 order by d desc limit 1")).rows[0].day;
+ await khp.query("insert into khpos_learner_attendance_settings values($1,'14:00')",[campus]);
+ await khp.query("insert into khpos_learner_attendance_events(organisation_id,campus_id,learner_id,school_day,phase,mark) values($1,$2,$3,$4,'morning','absent')",[school,campus,anchor,day]);
  await khp.exec("set role service_role");
  let calls=0,legacy=true,brandingCalls=0;
  const db={rpc:async(name,args)=>{
   try {if(name==="khpos_parent_fee_totals")return {data:await value(khp,"select public.khpos_parent_fee_totals($1,$2) v",[args.p_workspace,JSON.stringify(args.p_learners)])};
-   assert.equal(name,"khpos_parent_fee_totals_guarded");
-   return {data:await value(khp,"select public.khpos_parent_fee_totals_guarded($1,$2,$3,$4) v",[args.p_workspace,args.p_parent,JSON.stringify(args.p_parents),JSON.stringify(args.p_learners)])};
+   assert.ok(["khpos_parent_fee_totals_guarded","khpos_parent_attendance_server","khpos_parent_attendance_history_server","khpos_parent_attendance_guarded","khpos_parent_attendance_history_guarded"].includes(name));
+   const a=[args.p_workspace];
+   if(name.endsWith("_guarded"))a.push(args.p_parent,JSON.stringify(args.p_parents));
+   a.push(JSON.stringify(args.p_learners));if(name.includes("history"))a.push(args.p_period,args.p_day);
+   return {data:await value(khp,"select public."+name+"("+a.map((_,i)=>"$"+(i+1)).join(",")+") v",a)};
   }catch(e){return {error:{code:e.code,message:e.message}};}
  },from(table){assert.equal(table,"khpos_receipt_branding");brandingCalls++;return this;},select(){return this;},eq(){return this;},async maybeSingle(){return {data:null};}};
  const pdfRoute=compile(fs.readFileSync("src/lib/khpos/ops/fee-summary-receipt.ts","utf8"),()=>pdf);
- const deps=name=>name==="zod"?zod:name==="node:crypto"?crypto:name.includes("fee-summary")?pdfRoute:{rosterServiceClient:()=>db};
- const oldRoute=compile(execFileSync("git",["show","083322cda61b4daf42789df2ee639415e0aeef93:src/app/api/khpos/ops/parent-fees/route.ts"],{encoding:"utf8"}),deps);
- const guardedRoute=compile(fs.readFileSync("src/app/api/khpos/ops/parent-fees/route.ts","utf8"),deps);
- const serverFetch=async(url,init)=>{calls++;assert.equal(new URL(url).hostname,"synthetic.invalid");const r=await (legacy?oldRoute:guardedRoute).POST(new Request(url,init));return r;};
- const ksiDeps=name=>name.includes("supabase")?{createClient:(_url,_key,options)=>{
+ const attendanceBridge=compile(fs.readFileSync("src/lib/khpos/ops/parent-attendance-bridge.ts","utf8"),name=>name==="zod"?zod:crypto);
+ const deps=name=>name==="zod"?zod:name==="node:crypto"?crypto:name.includes("fee-summary")?pdfRoute:name.includes("parent-attendance-bridge")?attendanceBridge:{rosterServiceClient:()=>db};
+ const routeNames=["parent-fees","parent-attendance","parent-attendance-history"];
+ const oldRoutes=Object.fromEntries(routeNames.map(name=>[name,compile(execFileSync("git",["show","083322cda61b4daf42789df2ee639415e0aeef93:src/app/api/khpos/ops/"+name+"/route.ts"],{encoding:"utf8"}),deps)]));
+ const guardedRoutes=Object.fromEntries(routeNames.map(name=>[name,compile(fs.readFileSync("src/app/api/khpos/ops/"+name+"/route.ts","utf8"),deps)]));
+ const serverFetch=async(url,init)=>{calls++;const endpoint=new URL(url);assert.equal(endpoint.hostname,"synthetic.invalid");const name=endpoint.pathname.split("/").pop();const r=await (legacy?oldRoutes:guardedRoutes)[name].POST(new Request(url,init));return r;};
+ const ksiBaseDeps=name=>name.includes("supabase")?{createClient:(_url,_key,options)=>{
   const auth=options.global.headers.Authorization;
   const identity=auth==="Bearer fresh-other"?[otherAccount,otherSession]:auth==="Bearer stale"?[parentAccount,staleSession]:[parentAccount,parentSession];
   return {rpc:async(name)=>{
@@ -91,24 +107,35 @@ try{
     catch(e){return {error:{code:e.code}};}
   }};
  }}:{getSupabasePublicEnv:()=>({url:"https://synthetic.invalid",publishableKey:"synthetic"})};
+ const parentBridge=compile(fs.readFileSync(resolve(ksiRoot,"lib/integrations/verified-parent-bridge.ts"),"utf8"),ksiBaseDeps,serverFetch);
+ const ksiDeps=name=>name.includes("verified-parent-bridge")?parentBridge:ksiBaseDeps(name);
  const portal=compile(fs.readFileSync(resolve(ksiRoot,"app/api/learning/parent-fees/route.ts"),"utf8"),ksiDeps,serverFetch);
+ const notices=compile(fs.readFileSync(resolve(ksiRoot,"app/api/learning/parent-attendance/route.ts"),"utf8"),ksiDeps,serverFetch);
+ const history=compile(fs.readFileSync(resolve(ksiRoot,"app/api/learning/parent-attendance-history/route.ts"),"utf8"),ksiDeps,serverFetch);
  await ksi.exec("set role authenticated");
  const get=(token="fresh-parent",receipt)=>portal.GET(new Request("https://synthetic.invalid/fees"+(receipt?"?receipt="+receipt:""),{headers:{Authorization:"Bearer "+token}}));
- assert.equal((await get("stale")).status,403);assert.equal(calls,0);
+ const attendance=(token="fresh-parent")=>notices.GET(new Request("https://synthetic.invalid/attendance",{headers:{Authorization:"Bearer "+token}}));
+ const attendanceHistory=(token="fresh-parent")=>history.GET(new Request("https://synthetic.invalid/attendance-history?period=day&day="+day,{headers:{Authorization:"Bearer "+token}}));
+ assert.equal((await get("stale")).status,403);assert.equal((await attendance("stale")).status,403);assert.equal((await attendanceHistory("stale")).status,403);assert.equal(calls,0);
  assert.equal((await get("fresh-parent",otherStudent)).status,404);assert.equal(calls,0);
  // Old KHP route really emits a success for the learner, but it does not
  // prove parent scope; new KSI must refuse both data and PDF.
- assert.equal((await get()).status,503);assert.equal((await get("fresh-parent",student)).status,503);
- await khp.exec("reset role");await khp.exec(read(".","20261224170000_parent_fee_bridge_scope"));await khp.exec(read(".","20261224170100_revoke_legacy_parent_fee_bridge"));await khp.exec("set role service_role");
+ assert.equal((await get()).status,503);assert.equal((await get("fresh-parent",student)).status,503);assert.equal((await attendance()).status,503);assert.equal((await attendanceHistory()).status,503);
+ await khp.exec("reset role");await khp.exec(read(".","20261224170000_parent_fee_bridge_scope"));await khp.exec(read(".","20261224170100_revoke_legacy_parent_fee_bridge"));await khp.exec(read(".","20261224180000_parent_portal_exact_links"));await khp.exec(read(".","20261224180100_parent_attendance_bridge_scope"));await khp.exec(read(".","20261224180200_revoke_legacy_parent_attendance_bridge"));await khp.exec("set role service_role");
  legacy=false;
  const allowed=await get();assert.equal(allowed.status,200);assert.equal((await allowed.json()).fees[0].outstanding,100000);
  const receipt=await get("fresh-parent",student);assert.equal(receipt.status,200);assert.equal(receipt.headers.get("content-type"),"application/pdf");
  assert.equal(receipt.headers.get("cache-control"),"private, no-store");assert.equal((await pdf.PDFDocument.load(new Uint8Array(await receipt.arrayBuffer()))).getPageCount(),1);
+ const ownNotices=await attendance();assert.equal(ownNotices.status,200);assert.deepEqual((await ownNotices.json()).notices,[{id:student,name:"Synthetic Learner",day,status:"absent"}]);
+ const ownHistory=await attendanceHistory();assert.equal(ownHistory.status,200);assert.equal((await ownHistory.json()).learners[0].history.days[0].status,"absent");
+ const otherNotices=await attendance("fresh-other");assert.equal(otherNotices.status,200);assert.deepEqual((await otherNotices.json()).notices,[]);
  const beforeDeny=brandingCalls;
  await khp.exec("reset role");await khp.query("update khpos_family_parents set active=false where id=$1",[remoteParent]);await khp.exec("set role service_role");
- assert.equal((await get()).status,404);assert.equal((await get("fresh-parent",student)).status,404);assert.equal(brandingCalls,beforeDeny);
+ assert.equal((await get()).status,404);assert.equal((await get("fresh-parent",student)).status,404);assert.equal(brandingCalls,beforeDeny);assert.ok((await attendance()).status>=400);assert.ok((await attendanceHistory()).status>=400);
  await khp.exec("reset role");await khp.query("update khpos_family_parents set active=true where id=$1",[remoteParent]);await khp.query("update khpos_family_shares set enabled=false where campus_id=$1",[campus]);await khp.exec("set role service_role");
- assert.equal((await get()).status,404);assert.equal((await get("fresh-parent",student)).status,404);assert.equal(brandingCalls,beforeDeny);
+ assert.equal((await get()).status,404);assert.equal((await get("fresh-parent",student)).status,404);assert.equal(brandingCalls,beforeDeny);assert.ok((await attendance()).status>=400);assert.ok((await attendanceHistory()).status>=400);
  await assert.rejects(value(khp,"select public.khpos_parent_fee_totals($1,$2) v",[workspace,JSON.stringify([{id:student,school,learner:anchor}])]),/permission denied/);
- console.log("Paired KSI + KHP fee portal: actual guarded RPCs and routes; stale session/stolen receipt blocked, old unmarked JSON/PDF rejected, authorized fee/actual PDF works, parent/share revocation unavailable, legacy RPC blocked.");
+ await assert.rejects(value(khp,"select public.khpos_parent_attendance_server($1,$2) v",[workspace,JSON.stringify([{id:student,school,learner:anchor}])]),/permission denied/);
+ await assert.rejects(value(khp,"select public.khpos_parent_attendance_history_server($1,$2,'day',$3) v",[workspace,JSON.stringify([{id:student,school,learner:anchor}]),day]),/permission denied/);
+ console.log("Paired KSI + KHP fee and attendance portal: actual source RPCs and HTTP routes, stale/foreign proof blocked, old unmarked fee/PDF/notices/history rejected, fresh complete scoped fee and attendance success, legitimate empty notices, parent/share revocation unavailable and old RPC grants denied.");
 } finally {await Promise.all([ksi.close(),khp.close()]);}

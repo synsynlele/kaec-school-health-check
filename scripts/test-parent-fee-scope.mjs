@@ -50,6 +50,7 @@ try{
  // Additive install does not change the old endpoint until the explicit
  // revocation gate. The new KSI route requires guarded-response marker.
  await db.exec(fs.readFileSync("supabase/migrations/20261224170100_revoke_legacy_parent_fee_bridge.sql","utf8"));
+ await db.exec(fs.readFileSync("supabase/migrations/20261224180000_parent_portal_exact_links.sql","utf8"));
  await db.exec('set role service_role');
  await assert.rejects(value('select public.khpos_parent_fee_totals($1,$2) v',[workspace,JSON.stringify(links)]),/permission denied/);
  await deny();
