@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const ksiRoot=process.argv[2];
 if (!ksiRoot) throw new Error('Pass the path to the KSI draft checkout.');
-const [school,campus,workspace,guardian,parent,other,nonce]=Array.from({length:7},(_,i)=>'20000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
+const [school,campus,workspace,guardian,parent,other,nonce,parentSession,otherSession,staleSession]=Array.from({length:10},(_,i)=>'20000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
 const ksi=new PGlite(), khp=new PGlite();
 const result=async (db,sql,args=[])=>(await db.query(sql,args)).rows[0].value;
 try {
@@ -15,9 +15,12 @@ try {
     grant usage on schema private to authenticated;
     create function auth.uid() returns uuid language sql stable as
       'select nullif(current_setting(''test.actor'',true),'''')::uuid';
+    create function auth.jwt() returns jsonb language sql stable as
+      'select jsonb_build_object(''session_id'',current_setting(''test.session'',true))';
+    create table auth.sessions(id uuid,user_id uuid,created_at timestamptz);
     create table public.workspaces(id uuid primary key, workspace_type text, access_status text);
-    create table public.students(id uuid, workspace_id uuid, active boolean);
-    create table private.learning_parent_accounts(id uuid primary key, workspace_id uuid, activated_at timestamptz, revoked_at timestamptz);
+    create table public.students(id uuid, workspace_id uuid, active boolean, display_name text);
+    create table private.learning_parent_accounts(id uuid primary key, workspace_id uuid, activated_at timestamptz, revoked_at timestamptz, expires_at timestamptz);
     create table private.family_directory(id uuid, workspace_id uuid, account_id uuid, active boolean);
     create table private.family_khpos_links(workspace_id uuid, school_id uuid, parent_id uuid, khpos_parent_id uuid);
     create table private.learning_parent_links(parent_id uuid, learner_id uuid);
@@ -37,15 +40,16 @@ try {
     create function public.khpos_family_pair_server(uuid,uuid) returns boolean language sql stable as
       'select exists(select 1 from public.test_pair x where x.school=$1 and x.workspace=$2)';
   `);
-  for(const file of ['20261129190200_parent_registry_context','20261220130000_parent_feedback_intake','20261220130100_parent_feedback_bridge_source','20261220130400_parent_feedback_replies']){
+  for(const file of ['20261128050000_parent_fee_links','20261129190200_parent_registry_context','20261220130000_parent_feedback_intake','20261220130100_parent_feedback_bridge_source','20261220130400_parent_feedback_replies','20261224122612_verified_parent_portal_sessions']){
     await ksi.exec(await readFile(resolve(ksiRoot,'supabase/migrations',file+'.sql'),'utf8'));
   }
   for(const file of ['20261220130200_parent_feedback_receiver','20261220130300_parent_feedback_sync_controls','20261220130400_parent_feedback_inbox_replies']){
     await khp.exec(await readFile(new URL('../supabase/migrations/'+file+'.sql',import.meta.url),'utf8'));
   }
   await ksi.query("insert into public.workspaces values ($1,'school','active')",[workspace]);
-  await ksi.query("insert into private.learning_parent_accounts values ($2,$1,now(),null),($3,$1,now(),null)",[workspace,parent,other]);
+  await ksi.query("insert into private.learning_parent_accounts(id,workspace_id,activated_at,revoked_at) values ($2,$1,now()-interval '1 minute',null),($3,$1,now()-interval '1 minute',null)",[workspace,parent,other]);
   await ksi.exec('insert into private.family_directory select id,workspace_id,id,true from private.learning_parent_accounts');
+  await ksi.query("insert into auth.sessions values ($1,$4,now()),($2,$5,now()),($3,$4,now()-interval '2 minutes')",[parentSession,otherSession,staleSession,parent,other]);
   await ksi.query("insert into private.parent_feedback_pilot values ($1,true,'Synthetic safeguarding contact','Synthetic independent alternate',now())",[workspace]);
   await ksi.query("insert into private.parent_feedback_bridge_pair values ($1,$2,$3,true)",[workspace,school,campus]);
   await khp.query("insert into public.khpos_ops_campuses values ($1,$2,'active')",[campus,school]);
@@ -57,6 +61,10 @@ try {
   await khp.query("insert into public.khpos_ops_role_assignments values ($1,$1,$2,'active',current_date,null,null)",[guardian,campus]);
   await ksi.exec('set role authenticated');
   await ksi.query("select set_config('test.actor',$1,false)",[parent]);
+  await ksi.query("select set_config('test.session',$1,false)",[staleSession]);
+  assert.deepEqual(await result(ksi,'select public.get_my_parent_feedback() as value'),{available:false});
+  assert.deepEqual(await result(ksi,"select public.submit_my_parent_feedback($1,'suggestion','Synthetic stale attempt must fail.') as value",[nonce]),{status:"not_available"});
+  await ksi.query("select set_config('test.session',$1,false)",[parentSession]);
   const entry=await result(ksi,"select public.submit_my_parent_feedback($1,'suggestion','Synthetic two-app submission.') as value",[nonce]);
   assert.equal(entry.status,'received');
   await ksi.exec('reset role; set role service_role');
@@ -96,6 +104,7 @@ try {
   const original=await result(ksi,'select public.get_my_parent_feedback() as value');
   assert.equal(original.items[0].reply,reply.body);
   await ksi.query("select set_config('test.actor',$1,false)",[other]);
+  await ksi.query("select set_config('test.session',$1,false)",[otherSession]);
   assert.deepEqual((await result(ksi,'select public.get_my_parent_feedback() as value')).items,[]);
   console.log('Passed: both isolated DBs, durable import + lost local/remote acknowledgement replays, same reply replay and original-parent-only visibility.');
 } finally { await Promise.all([ksi.close(),khp.close()]); }

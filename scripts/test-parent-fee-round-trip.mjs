@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {resolve} from "node:path";
+import {execFileSync} from "node:child_process";
+import ts from "typescript";
+import * as zod from "zod";
+import * as crypto from "node:crypto";
+import * as pdf from "pdf-lib";
+import {PGlite} from "@electric-sql/pglite";
+const ksiRoot=process.argv[2];if(!ksiRoot)throw Error("Pass exact KSI draft checkout path");
+const ksi=new PGlite(),khp=new PGlite();
+const [workspace,school,campus,parentAccount,parentDirectory,remoteParent,student,anchor,otherAccount,otherDirectory,otherStudent,otherAnchor,otherParent,parentSession,otherSession,staleSession,term,period,bill]=Array.from({length:19},(_,i)=>"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"));
+const key="synthetic-paired-fee-bridge-test-key-123",env={KSI_ROSTER_BRIDGE_KEY:key,KHPOS_ROSTER_ORIGIN:"https://synthetic.invalid"};
+const read=(root,file)=>fs.readFileSync(resolve(root,"supabase/migrations",file+".sql"),"utf8");
+const compile=(source,requires,fetcher)=>{const exports={};new Function("exports","require","process","fetch",ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(exports,requires,{env},fetcher);return exports;};
+const value=async(db,sql,args=[])=>(await db.query(sql,args)).rows[0].v;
+try{
+ await ksi.exec(`create role authenticated;create role anon;create role service_role;create schema private;create schema auth;
+ create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''test.actor'',true),'''')::uuid';
+ create function auth.jwt() returns jsonb language sql stable as 'select jsonb_build_object(''session_id'',current_setting(''test.session'',true))';
+ create table auth.sessions(id uuid,user_id uuid,created_at timestamptz);
+ create table public.workspaces(id uuid primary key,workspace_type text,access_status text);
+ create table public.students(id uuid,workspace_id uuid,active boolean,display_name text);
+ create table private.learning_parent_accounts(id uuid primary key,workspace_id uuid,activated_at timestamptz,revoked_at timestamptz,expires_at timestamptz);
+ create table private.family_directory(id uuid,workspace_id uuid,account_id uuid,active boolean);
+ create table private.family_khpos_links(workspace_id uuid,school_id uuid,parent_id uuid,khpos_parent_id uuid);
+ create table private.learning_parent_links(parent_id uuid,learner_id uuid);
+ create table private.khpos_imported_learners(student_id uuid,workspace_id uuid,school_id uuid,khpos_learner_id uuid);
+ `);
+ for(const f of ["20261128050000_parent_fee_links","20261129190200_parent_registry_context","20261224122612_verified_parent_portal_sessions"])await ksi.exec(read(ksiRoot,f));
+ await ksi.query("insert into public.workspaces values($1,'school','active')",[workspace]);
+ await ksi.query("insert into public.students values($1,$3,true,'Synthetic Learner'),($2,$3,true,'Other Learner')",[student,otherStudent,workspace]);
+ await ksi.query("insert into private.learning_parent_accounts values($1,$3,now()-interval '1 minute',null,null),($2,$3,now()-interval '1 minute',null,null)",[parentAccount,otherAccount,workspace]);
+ await ksi.query("insert into private.family_directory values($1,$3,$4,true),($2,$3,$5,true)",[parentDirectory,otherDirectory,workspace,parentAccount,otherAccount]);
+ await ksi.query("insert into private.family_khpos_links values($1,$2,$3,$4),($1,$2,$5,$6)",[workspace,school,parentDirectory,remoteParent,otherDirectory,otherParent]);
+ await ksi.query("insert into private.learning_parent_links values($1,$2),($3,$4)",[parentAccount,student,otherAccount,otherStudent]);
+ await ksi.query("insert into private.khpos_imported_learners values($1,$3,$4,$5),($2,$3,$4,$6)",[student,otherStudent,workspace,school,anchor,otherAnchor]);
+ await ksi.query("insert into auth.sessions values($1,$4,now()),($2,$5,now()),($3,$4,now()-interval '2 minutes')",[parentSession,otherSession,staleSession,parentAccount,otherAccount]);
+ await khp.exec(`create schema khpos_private;create role anon;create role authenticated;create role service_role;
+ create table public.organisations(id uuid,name text,status text,partner_status text,partner_entitlements text[]);
+ create table public.khpos_integrations(organisation_id uuid,external_tenant_id text,provider text,status text);
+ create table public.khpos_ops_campuses(id uuid,organisation_id uuid,status text);
+ create table public.khpos_ops_learner_anchors(id uuid,organisation_id uuid,campus_id uuid,status text,display_name text,external_learner_reference text);
+ create table public.khpos_finance_learners(school_id uuid,learner_id uuid,admission_number text,academic_term_id uuid);
+ create table public.khpos_finance_periods(id uuid,school_id uuid,campus_id uuid,term_id uuid);
+ create table public.khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,campus_id uuid,term_name text,session_label text,start_date date);
+ create table public.khpos_finance_invoices(id uuid,school_id uuid,campus_id uuid,learner_id uuid,amount bigint,issued date,period_id uuid);
+ create table public.khpos_finance_entries(id uuid,school_id uuid,campus_id uuid,learner_id uuid,kind text,amount bigint,posted date,original_id uuid);
+ create table public.khpos_finance_allocations(invoice_id uuid,entry_id uuid,amount bigint);
+ create table public.khpos_ksi_learner_links(school_id uuid,workspace_id uuid,ksi_learner_id uuid,learner_id uuid);
+ create table public.khpos_family_ksi_links(school_id uuid,workspace_id uuid,ksi_parent_id uuid,parent_id uuid);
+ create table public.khpos_family_shares(school_id uuid,workspace_id uuid,campus_id uuid,enabled boolean);
+ create table public.khpos_family_parents(id uuid,organisation_id uuid,campus_id uuid,active boolean);
+ create table public.khpos_family_links(organisation_id uuid,parent_id uuid,learner_id uuid);
+ `);
+ const old=read(".","20261129111000_learner_fee_summary_receipts");
+ const f=(needle)=>{let start=old.indexOf(needle);return old.slice(start,old.indexOf("$$;",start)+3);};
+ await khp.exec(f("create function khpos_private.learner_fee_summary"));await khp.exec(read(".","20261129112000_receipt_term_session"));
+ await khp.exec(f("create or replace function public.khpos_parent_fee_totals"));
+ await khp.exec("revoke all on function public.khpos_parent_fee_totals(uuid,jsonb) from public,anon,authenticated; grant execute on function public.khpos_parent_fee_totals(uuid,jsonb) to service_role");
+ await khp.query("insert into organisations values($1,'Synthetic School','active','active',array['khpos_core'])",[school]);
+ await khp.query("insert into khpos_integrations values($1,$2::text,'ksi','active')",[school,workspace]);
+ await khp.query("insert into khpos_ops_campuses values($1,$2,'active')",[campus,school]);
+ await khp.query("insert into khpos_family_shares values($1,$2,$3,true)",[school,workspace,campus]);
+ await khp.query("insert into khpos_ops_learner_anchors values($1,$3,$4,'active','Synthetic Learner','SYN-1'),($2,$3,$4,'active','Other Learner','SYN-2')",[anchor,otherAnchor,school,campus]);
+ await khp.query("insert into khpos_family_parents values($1,$3,$4,true),($2,$3,$4,true)",[remoteParent,otherParent,school,campus]);
+ await khp.query("insert into khpos_family_links values($1,$2,$3),($1,$4,$5)",[school,remoteParent,anchor,otherParent,otherAnchor]);
+ await khp.query("insert into khpos_ops_academic_terms values($1,$2,$3,'First Term','2026/2027','2026-09-07')",[term,school,campus]);
+ await khp.query("insert into khpos_finance_periods values($1,$2,$3,$4)",[period,school,campus,term]);
+ await khp.query("insert into khpos_finance_learners values($1,$2,'SYN-1',$3)",[school,anchor,term]);
+ await khp.query("insert into khpos_finance_invoices values($1,$2,$3,$4,100000,current_date-1,$5)",[bill,school,campus,anchor,period]);
+ await khp.exec("set role service_role");
+ let calls=0,legacy=true,brandingCalls=0;
+ const db={rpc:async(name,args)=>{
+  try {if(name==="khpos_parent_fee_totals")return {data:await value(khp,"select public.khpos_parent_fee_totals($1,$2) v",[args.p_workspace,JSON.stringify(args.p_learners)])};
+   assert.equal(name,"khpos_parent_fee_totals_guarded");
+   return {data:await value(khp,"select public.khpos_parent_fee_totals_guarded($1,$2,$3,$4) v",[args.p_workspace,args.p_parent,JSON.stringify(args.p_parents),JSON.stringify(args.p_learners)])};
+  }catch(e){return {error:{code:e.code,message:e.message}};}
+ },from(table){assert.equal(table,"khpos_receipt_branding");brandingCalls++;return this;},select(){return this;},eq(){return this;},async maybeSingle(){return {data:null};}};
+ const pdfRoute=compile(fs.readFileSync("src/lib/khpos/ops/fee-summary-receipt.ts","utf8"),()=>pdf);
+ const deps=name=>name==="zod"?zod:name==="node:crypto"?crypto:name.includes("fee-summary")?pdfRoute:{rosterServiceClient:()=>db};
+ const oldRoute=compile(execFileSync("git",["show","083322cda61b4daf42789df2ee639415e0aeef93:src/app/api/khpos/ops/parent-fees/route.ts"],{encoding:"utf8"}),deps);
+ const guardedRoute=compile(fs.readFileSync("src/app/api/khpos/ops/parent-fees/route.ts","utf8"),deps);
+ const serverFetch=async(url,init)=>{calls++;assert.equal(new URL(url).hostname,"synthetic.invalid");const r=await (legacy?oldRoute:guardedRoute).POST(new Request(url,init));return r;};
+ const ksiDeps=name=>name.includes("supabase")?{createClient:(_url,_key,options)=>{
+  const auth=options.global.headers.Authorization;
+  const identity=auth==="Bearer fresh-other"?[otherAccount,otherSession]:auth==="Bearer stale"?[parentAccount,staleSession]:[parentAccount,parentSession];
+  return {rpc:async(name)=>{
+    await ksi.query("select set_config('test.actor',$1,false),set_config('test.session',$2,false)",identity);
+    try{assert.ok(["get_my_parent_fee_links","get_my_parent_registry_context"].includes(name));return {data:await value(ksi,"select public."+name+"() v")};}
+    catch(e){return {error:{code:e.code}};}
+  }};
+ }}:{getSupabasePublicEnv:()=>({url:"https://synthetic.invalid",publishableKey:"synthetic"})};
+ const portal=compile(fs.readFileSync(resolve(ksiRoot,"app/api/learning/parent-fees/route.ts"),"utf8"),ksiDeps,serverFetch);
+ await ksi.exec("set role authenticated");
+ const get=(token="fresh-parent",receipt)=>portal.GET(new Request("https://synthetic.invalid/fees"+(receipt?"?receipt="+receipt:""),{headers:{Authorization:"Bearer "+token}}));
+ assert.equal((await get("stale")).status,403);assert.equal(calls,0);
+ assert.equal((await get("fresh-parent",otherStudent)).status,404);assert.equal(calls,0);
+ // Old KHP route really emits a success for the learner, but it does not
+ // prove parent scope; new KSI must refuse both data and PDF.
+ assert.equal((await get()).status,503);assert.equal((await get("fresh-parent",student)).status,503);
+ await khp.exec("reset role");await khp.exec(read(".","20261224170000_parent_fee_bridge_scope"));await khp.exec(read(".","20261224170100_revoke_legacy_parent_fee_bridge"));await khp.exec("set role service_role");
+ legacy=false;
+ const allowed=await get();assert.equal(allowed.status,200);assert.equal((await allowed.json()).fees[0].outstanding,100000);
+ const receipt=await get("fresh-parent",student);assert.equal(receipt.status,200);assert.equal(receipt.headers.get("content-type"),"application/pdf");
+ assert.equal(receipt.headers.get("cache-control"),"private, no-store");assert.equal((await pdf.PDFDocument.load(new Uint8Array(await receipt.arrayBuffer()))).getPageCount(),1);
+ const beforeDeny=brandingCalls;
+ await khp.exec("reset role");await khp.query("update khpos_family_parents set active=false where id=$1",[remoteParent]);await khp.exec("set role service_role");
+ assert.equal((await get()).status,404);assert.equal((await get("fresh-parent",student)).status,404);assert.equal(brandingCalls,beforeDeny);
+ await khp.exec("reset role");await khp.query("update khpos_family_parents set active=true where id=$1",[remoteParent]);await khp.query("update khpos_family_shares set enabled=false where campus_id=$1",[campus]);await khp.exec("set role service_role");
+ assert.equal((await get()).status,404);assert.equal((await get("fresh-parent",student)).status,404);assert.equal(brandingCalls,beforeDeny);
+ await assert.rejects(value(khp,"select public.khpos_parent_fee_totals($1,$2) v",[workspace,JSON.stringify([{id:student,school,learner:anchor}])]),/permission denied/);
+ console.log("Paired KSI + KHP fee portal: actual guarded RPCs and routes; stale session/stolen receipt blocked, old unmarked JSON/PDF rejected, authorized fee/actual PDF works, parent/share revocation unavailable, legacy RPC blocked.");
+} finally {await Promise.all([ksi.close(),khp.close()]);}
