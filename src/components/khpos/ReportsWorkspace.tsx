@@ -80,6 +80,14 @@ export function ReportsWorkspace({
     [selected, setSelected] = useState<string | null>(null),
     [editor, setEditor] = useState<ReportType | null | false>(false);
   const [replacingSchedule, setReplacingSchedule] = useState(false);
+  const [listWarning, setListWarning] = useState("");
+  const [refreshNeededFor, setRefreshNeededFor] = useState<string | null>(null);
+  const dirtyReport = useRef(false);
+  const writeInProgress = useRef(false);
+  const setDirtyReport = useCallback((dirty: boolean) => { dirtyReport.current = dirty; }, []);
+  function mayLeaveReport() {
+    return !writeInProgress.current && (!dirtyReport.current || window.confirm("Leave this report without saving your changes?"));
+  }
   const deepLinkHandled = useRef(false);
   const listRequest = useRef(0);
   const endpoint = `/api/khpos/reports?school=${organisationId}`;
@@ -99,7 +107,8 @@ export function ReportsWorkspace({
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || "Reports could not load.");
-      return body as { workspace: Workspace; id?: string };
+      if (!input && !body.workspace) throw new Error("Reports could not load.");
+      return body as { workspace: Workspace; id?: string; saved?: boolean };
     },
     [endpoint],
   );
@@ -112,11 +121,10 @@ export function ReportsWorkspace({
       const response=await request(undefined, params);
       if(version!==listRequest.current)return;
       setData(response.workspace);
-      setError("");
+      setListWarning("");
     } catch (cause) {
       if(version!==listRequest.current)return;
-      setData(null);
-      setError(
+      setListWarning(
         cause instanceof Error ? cause.message : "Reports could not load.",
       );
     }
@@ -129,7 +137,7 @@ export function ReportsWorkspace({
         .then((body) => {
           if (live && version===listRequest.current) {
             setData(body.workspace);
-            setError("");
+            setListWarning("");
             if (!deepLinkHandled.current) {
               deepLinkHandled.current = true;
               const id = new URLSearchParams(window.location.search).get(
@@ -140,7 +148,7 @@ export function ReportsWorkspace({
           }
         })
         .catch((cause) => {
-          if (live && version===listRequest.current) { setData(null); setError(cause.message); }
+          if (live && version===listRequest.current) { setData(null); setListWarning(cause.message); }
         });
     }, 250);
     return () => {
@@ -195,7 +203,20 @@ export function ReportsWorkspace({
         .getElementById("report-type-editor")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [editor]);
+  async function refreshSavedReport(id: string) {
+    try {
+      const result = await request(undefined, `&report=${encodeURIComponent(id)}`);
+      setDetail(result.workspace);
+      setRefreshNeededFor(null);
+    } catch {
+      // The write was acknowledged. Keep the success and only offer to reload.
+      setRefreshNeededFor(id);
+    }
+  }
   async function act(input: Record<string, unknown>) {
+    const refreshId = selected && !["create", "type_save", "type_status", "type_delete"].includes(String(input.mode)) ? selected : null;
+    if (writeInProgress.current || (refreshId && refreshNeededFor === refreshId)) return false;
+    writeInProgress.current = true;
     setBusy(true);
     setError("");
     setNotice("");
@@ -203,15 +224,17 @@ export function ReportsWorkspace({
       ++listRequest.current;
       const body = await request(input, params);
       ++listRequest.current;
-      setData(body.workspace);
+      if (body.workspace) {
+        setData(body.workspace);
+        setListWarning("");
+      } else if (body.saved) {
+        setListWarning("Your action was saved, but the report list could not refresh.");
+      } else throw new Error("The server did not confirm the report action.");
       if (input.mode === "create" && body.id) {
         setSelected(body.id);
         setTab("reports");
-      } else if (
-        selected &&
-        !["type_save", "type_status", "type_delete"].includes(String(input.mode))
-      )
-        setDetail((await request(undefined, `&report=${selected}`)).workspace);
+      }
+      if (refreshId && ["save", "submit"].includes(String(input.mode))) setDirtyReport(false);
       if (input.mode === "type_save" || input.mode === "type_delete") { setEditor(false); setReplacingSchedule(false); }
       setNotice(
         input.mode === "type_delete"
@@ -224,6 +247,7 @@ export function ReportsWorkspace({
               ? "Returned to its author. Corrections remain private until resubmitted."
               : "Saved. The reporting history has been retained.",
       );
+      if (refreshId) await refreshSavedReport(refreshId);
       window.dispatchEvent(
         new CustomEvent(KHPOS_ACTIVITY_CHANGED, { detail: { organisationId } }),
       );
@@ -234,6 +258,7 @@ export function ReportsWorkspace({
       );
       return false;
     } finally {
+      writeInProgress.current = false;
       setBusy(false);
     }
   }
@@ -247,7 +272,7 @@ export function ReportsWorkspace({
             Open Reports
           </Link>
         </div>
-        {error ? (
+        {error || listWarning ? (
           <p className="text-sm text-amber-900">
             Reports could not load. Open Reports to retry.
           </p>
@@ -310,6 +335,9 @@ export function ReportsWorkspace({
           </button>
         </p>
       )}
+      {listWarning && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+        {listWarning} <button type="button" className="min-h-11 underline" onClick={() => void load()}>Reload report list</button>
+      </p>}
       <CustodianInvestorReportsPanel organisationId={organisationId} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[
@@ -338,6 +366,8 @@ export function ReportsWorkspace({
             aria-pressed={tab === key}
             className={"inline-flex min-h-11 items-center justify-center rounded-xl border px-4 py-2.5 text-sm font-bold transition " + (tab === key ? "border-brand-700 bg-brand-700 text-white shadow-sm" : "border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50")}
             onClick={() => {
+              if (!mayLeaveReport()) return;
+              setRefreshNeededFor(null);
               ++listRequest.current;
               setData(null);setStatus("");setOffset(0);
               setTab(key);
@@ -452,6 +482,8 @@ export function ReportsWorkspace({
                 <button
                   className={button}
                   onClick={() => {
+                    if (!mayLeaveReport()) return;
+                    setRefreshNeededFor(null);
                     setSelected(null);
                     setDetail(null);
                   }}
@@ -459,13 +491,26 @@ export function ReportsWorkspace({
                   Close report
                 </button>
               </div>
+              {refreshNeededFor === selected && (
+                <div className="mb-4 space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+                  <p role="status">Your action was saved. The report on this screen could not refresh. Reload the report before making more changes.</p>
+                  <button type="button" className={button} disabled={busy} onClick={async () => {
+                    if (writeInProgress.current) return;
+                    writeInProgress.current = true;
+                    setBusy(true);
+                    try { await refreshSavedReport(selected); }
+                    finally { writeInProgress.current = false; setBusy(false); }
+                  }}>Reload report</button>
+                </div>
+              )}
               {chosen && chosen.id === selected ? (
                 <ReportEditor
                   organisationId={organisationId}
                   key={`${chosen.id}:${chosen.lock_version}`}
                   report={chosen}
                   history={detail?.history ?? []}
-                  busy={busy}
+                  busy={busy || refreshNeededFor === selected}
+                  onDirtyChange={setDirtyReport}
                   onAction={act}
                 />
               ) : (
@@ -474,7 +519,7 @@ export function ReportsWorkspace({
             </section>
           )}
           {!data ? (
-            !error && <LoadingScreen />
+            !error && !listWarning && <LoadingScreen />
           ) : data.items.length === 0 ? (
             <div className="rounded-2xl border border-dashed p-6 text-sm text-slate-600">
               No reports match this view. A school leader can configure
@@ -508,6 +553,8 @@ export function ReportsWorkspace({
                     type="button"
                     className={button + " mt-3"}
                     onClick={() => {
+                      if (selected === n.id || !mayLeaveReport()) return;
+                      setRefreshNeededFor(null);
                       setDetail(null);
                       setSelected(n.id);
                     }}
@@ -742,13 +789,16 @@ function ReportEditor({
   history,
   busy,
   onAction,
+  onDirtyChange,
 }: {
   report: SchoolReport;
   organisationId: string;
   history: Workspace["history"];
   busy: boolean;
   onAction: (input: Record<string, unknown>) => Promise<boolean>;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
+  const [savedPayload, setSavedPayload] = useState(n.payload);
   const [payload, setPayload] = useState(n.payload),
     [note, setNote] = useState(""),
     [confirmation, setConfirmation] = useState<"withdraw" | "return" | null>(
@@ -787,6 +837,20 @@ function ReportEditor({
   const [professionalError, setProfessionalError] = useState("");
   const [previewCopied, setPreviewCopied] = useState(false);
   const editable = n.canEdit && ["draft", "returned"].includes(n.status);
+  const unsaved = editable && JSON.stringify(visibleReportPayload(n.fields, payload)) !== JSON.stringify(visibleReportPayload(n.fields, savedPayload));
+  useEffect(() => {
+    onDirtyChange(unsaved);
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      onDirtyChange(false);
+      window.removeEventListener("beforeunload", warn);
+    };
+  }, [unsaved, onDirtyChange]);
   const prepareProfessionalPreview = () => {
     try {
       const fields = visibleReportFields(n.fields, payload);
@@ -804,8 +868,12 @@ function ReportEditor({
       setProfessionalError(cause instanceof Error?cause.message:"Enter report answers first.");
     }
   };
-  const act = (mode: string) =>
-    onAction({ mode, id: n.id, lockVersion: n.lock_version, payload: visibleReportPayload(n.fields, payload), note });
+  async function act(mode: string) {
+    const submitted = visibleReportPayload(n.fields, payload);
+    if (await onAction({ mode, id: n.id, lockVersion: n.lock_version, payload: submitted, note })) {
+      if (mode === "save" || mode === "submit") setSavedPayload(submitted);
+    }
+  }
   return (
     <div className="space-y-5">
       <div>
@@ -830,6 +898,13 @@ function ReportEditor({
         {n.instructions ||
           "Complete the fields below with the reporting period’s facts, results and next steps."}
       </p>
+      {editable && <p role="status" className={unsaved ? "rounded-xl bg-amber-50 p-3 text-sm text-amber-950" : "text-sm text-slate-700"}>
+        {unsaved ? "Unsaved changes. Tap Save draft before leaving this report." : "No unsaved changes."}
+      </p>}
+      {n.reviewerAvailable && n.status === "submitted" && <p className="text-sm text-slate-700">
+        Next: {n.canReview && !n.isMine ? "Review this report and accept it or return it with a reason." : `Waiting for ${n.reviewerTitle} to review.`}
+      </p>}
+      {editable && n.status === "returned" && <p className="text-sm text-slate-700">Next: Make the requested corrections, then submit the report again.</p>}
       {!n.reviewerAvailable && (
         <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">
           No eligible reviewer currently covers this report. Ask your school
