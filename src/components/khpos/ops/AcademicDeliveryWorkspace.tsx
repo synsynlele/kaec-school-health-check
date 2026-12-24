@@ -761,7 +761,7 @@ export function AcademicDeliveryWorkspace({
                     </div>
                     <Badge status={term.status} />
                   </div>
-                  {workspace.canPlan && canManageTerm(term) && term.status === "draft" && (() => {
+                  {workspace.canPlan && canManageTerm(term) && (term.status === "draft" || (term.status === "active" && term.startDate > new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}))) && (() => {
                     const campus = term.campusId ?? (workspace.campuses.length === 1 ? workspace.campuses[0].id : null);
                     const source = workspace.terms.filter(previous => previous.id !== term.id && previous.sessionLabel === term.sessionLabel &&
                       ["active","closed"].includes(previous.status) && previous.endDate < term.startDate &&

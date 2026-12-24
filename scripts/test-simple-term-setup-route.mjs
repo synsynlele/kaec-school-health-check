@@ -11,8 +11,8 @@ const receipt={createdAssignments:0,preparedAssignments:1,copiedSlots:1,reviewSl
 const db={rpc:async(name,args)=>{
  calls.push({name,args});
  if(deny)return {error:{code:"42501",message:"private detail"}};
- if(name==="khpos_simple_term_setup_preview")return {data:{token:"a".repeat(32),ready:1,prepared:0,review:0,sourceSlots:1}};
- assert.equal(name,"khpos_simple_term_setup_apply");
+ if(name==="khpos_simple_term_setup_preview"||name==="khpos_complete_term_timetable_preview")return {data:{token:"a".repeat(32),ready:1,prepared:0,review:0,sourceSlots:1}};
+ assert.ok(["khpos_simple_term_setup_apply","khpos_complete_term_timetable_apply"].includes(name));
  assert.deepEqual(Object.keys(args).sort(),["p_actor","p_school","p_campus","p_source","p_target","p_request","p_token"].sort());
  if(lose){lose=false;throw Error("lost response");}
  return {data:receipt};
@@ -28,11 +28,21 @@ assert.equal(calls.length,1);
 deny=true;const refused=await post(cmd);assert.equal(refused.status,403);assert.doesNotMatch(JSON.stringify(await refused.json()),/private detail/);
 deny=false;lose=true;assert.equal((await post(cmd)).status,503);assert.deepEqual((await (await post(cmd)).json()).result,receipt);
 assert.equal(calls.at(-1).args.p_request,calls.at(-2).args.p_request);
+const completePreview={action:"coverage_preview",campus,source,target};
+assert.equal((await post(completePreview)).status,200);
+assert.equal(calls.at(-1).name,"khpos_complete_term_timetable_preview");
+const complete={...cmd,action:"coverage_prepare"};
+assert.equal((await post({...complete,confirmed:false})).status,400);
+assert.equal((await post({...complete,actor:"other"})).status,400);
+assert.equal((await post(complete)).status,200);
+assert.equal(calls.at(-1).name,"khpos_complete_term_timetable_apply");
+assert.equal(calls.at(-1).args.p_actor,actor);
 const delivery=readFileSync("src/components/khpos/ops/AcademicDeliveryWorkspace.tsx","utf8"),assurance=readFileSync("src/components/khpos/ops/AcademicAssuranceWorkspace.tsx","utf8"),simple=readFileSync("src/components/khpos/ops/SimpleTermSetup.tsx","utf8");
 assert.match(delivery,/academic-assurance\?closeTerm=\$\{term.id\}/);
 assert.match(assurance,/if \(initialCloseTerm\)[\s\S]*?End school term/);
 assert.match(assurance,/mode:"end_school_term",termId:focusedTerm.id,confirmed:true/);
 assert.match(assurance,/Academic review/);
 assert.match(simple,/Reuse unchanged setup/);
+assert.match(simple,/coverage_preview/);assert.match(simple,/coverage_prepare/);assert.match(delivery,/term.status === "active" && term.startDate/);
 assert.doesNotMatch(simple,/Scheme reference|Expected teaching weeks/);
 console.log("Simple term setup API and direct close-out link: exact auth scope, explicit one-click confirmation, no browser-supplied identity/curriculum/activation, same-key retry and term-specific navigation passed.");
