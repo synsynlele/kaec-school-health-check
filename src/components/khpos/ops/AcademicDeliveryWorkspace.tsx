@@ -21,6 +21,7 @@ import {
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { SimpleTermSetup } from "./SimpleTermSetup";
 import { NewAcademicSession } from "./NewAcademicSession";
+import { defaultTeachingTerm, teachingAssignmentLabel, teachingTermRows } from "@/lib/khpos/ops/teaching-assignment-view";
 import { AcademicRecordManagement } from "@/components/khpos/ops/AcademicRecordManagement";
 import type {
   KhposOpsAcademicDeliveryWorkspace,
@@ -74,6 +75,7 @@ export function AcademicDeliveryWorkspace({
   const [editingStreamId, setEditingStreamId] = useState<string | null>(null);
   const [termEditReason, setTermEditReason] = useState("");
   const [streamEditReason, setStreamEditReason] = useState("");
+  const [curriculumTermId, setCurriculumTermId] = useState("");
   const [curriculumQuery, setCurriculumQuery] = useState("");
   const [curriculumStatus, setCurriculumStatus] = useState("");
   const [curriculumClass, setCurriculumClass] = useState("");
@@ -157,8 +159,7 @@ export function AcademicDeliveryWorkspace({
       setStreamTermId(
         (current) =>
           current ||
-          next.terms.find((term) => !["closed", "cancelled", "archived", "removed"].includes(term.status))
-            ?.id ||
+          defaultTeachingTerm(next.terms,next.streams) ||
           "",
       );
       setError("");
@@ -413,13 +414,19 @@ export function AcademicDeliveryWorkspace({
     ? Boolean(termPermissions?.campusIds.includes(term.campusId))
     : Boolean(termPermissions?.legacyOrganisationWide);
   const visibleTerms = workspace.terms.filter((term) => showArchived || !["archived", "removed"].includes(term.status));
-  const curriculumStreams = workspace.streams.filter(stream => showArchived || !["archived", "removed"].includes(stream.status));
+  const selectedTeachingTermId = visibleTerms.some(term=>term.id===curriculumTermId) ? curriculumTermId : defaultTeachingTerm(visibleTerms,workspace.streams);
+  const selectedTeachingTerm = visibleTerms.find(term=>term.id===selectedTeachingTermId);
+  const curriculumStreams = teachingTermRows(workspace,selectedTeachingTermId,showArchived);
+  const teachingLabel=(stream:KhposOpsAcademicStream)=>teachingAssignmentLabel(stream,selectedTeachingTerm);
+  const scheduledTotal=curriculumStreams.filter(stream=>teachingLabel(stream)==="Timetable ready").length;
+  const unscheduledTotal=curriculumStreams.filter(stream=>teachingLabel(stream)==="No timetable periods").length;
+  const otherTotal=curriculumStreams.length-scheduledTotal-unscheduledTotal;
   const curriculumClasses = [...new Set(curriculumStreams.map(stream => stream.classLabel))].sort();
-  const curriculumStatuses = [...new Set(curriculumStreams.map(stream => stream.status))].sort();
+  const curriculumStatuses = [...new Set(curriculumStreams.map(teachingLabel))].sort();
   const curriculumWords = curriculumQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const visibleStreams = curriculumStreams.filter(stream => {
     const searchText = [stream.classLabel, stream.sectionLabel, stream.subjectLabel, stream.subjectCode, stream.teacherDisplay, stream.schemeReference].join(" ").toLowerCase();
-    return (!curriculumStatus || stream.status === curriculumStatus) &&
+    return (!curriculumStatus || teachingLabel(stream) === curriculumStatus) &&
       (!curriculumClass || stream.classLabel === curriculumClass) && curriculumWords.every(word => searchText.includes(word));
   });
   const curriculumPages = Math.max(1, Math.ceil(visibleStreams.length / curriculumPageSize));
@@ -863,13 +870,31 @@ export function AcademicDeliveryWorkspace({
               )}
             </div>
           </section>
-        )}        <section>
+        )}
+        <section id="teaching-assignments" className="scroll-mt-6">
           <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
             Curriculum execution
           </p>
           <h2 className="mt-2 text-2xl font-black">
             Teaching assignments, targets and follow-up
           </h2>
+          <div className="mt-4 rounded-2xl border bg-white p-4 space-y-3">
+            <label className="block text-sm font-bold">Teaching term
+              <select value={selectedTeachingTermId} onChange={event=>{setCurriculumTermId(event.target.value);setCurriculumClass("");setCurriculumStatus("");setCurriculumQuery("");setCurriculumPage(0);}} className="mt-1 block w-full min-w-0 rounded-lg border p-2 font-normal">
+                {visibleTerms.map(term=><option key={term.id} value={term.id}>{term.sessionLabel} · {term.termName} · {term.status==="closed"?"History":readable(term.status)}{term.campusId?" · "+(workspace.campuses.find(c=>c.id===term.campusId)?.name??"Campus"):" · Organisation-wide"}</option>)}
+              </select>
+            </label>
+            {selectedTeachingTerm && <p className="text-sm text-slate-600">{selectedTeachingTerm.status==="closed"?"Closed term history. Past teacher assignments cannot be edited.":"Curriculum approval and the weekly timetable are separate. Prepared assignments can be scheduled without approving a new scheme."}</p>}
+            <div className="flex flex-wrap gap-2 text-xs font-semibold" role="status">
+              <span className="rounded-lg bg-slate-100 px-3 py-2">{curriculumStreams.length} assignments</span>
+              {selectedTeachingTerm && ["active","draft"].includes(selectedTeachingTerm.status) && <>
+                <span className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-800">{scheduledTotal} timetable ready</span>
+                <button type="button" onClick={()=>{setCurriculumStatus("No timetable periods");setCurriculumClass("");setCurriculumQuery("");setCurriculumPage(0);}} disabled={unscheduledTotal===0} className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900 disabled:opacity-60">{unscheduledTotal} no timetable periods</button>
+                {otherTotal>0&&<span className="rounded-lg bg-slate-100 px-3 py-2">{otherTotal} other / review</span>}
+              </>}
+            </div>
+            {unscheduledTotal>0&&<Link href={`/khpos/${organisationId}/teaching-presence?tab=lessons`} className="inline-flex text-sm font-bold text-brand-700 underline">Open weekly timetable to review missing periods</Link>}
+          </div>
           <div className="mt-4 grid gap-3 rounded-2xl border bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm font-bold">Search curriculum records
               <input type="search" className="mt-1 w-full rounded-lg border p-2 font-normal" value={curriculumQuery} placeholder="Class, subject or teacher"
@@ -1205,12 +1230,13 @@ function StreamCard({
   const obsDueKey = "obs-due-" + stream.id;
 
   return (
-    <article className="rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
+    <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex gap-2">
-            <Badge status={stream.status} />
-            {stream.schedulePrepared && stream.status === "draft" && <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold text-emerald-900">Timetable prepared · curriculum pending</span>}
+          <div className="flex flex-wrap gap-2">
+            <span className={"rounded-full border px-2.5 py-1 text-xs font-bold "+(teachingAssignmentLabel(stream,workspace.terms.find(term=>term.id===stream.termId))==="Timetable ready"?"bg-emerald-50 text-emerald-800 border-emerald-200":"bg-slate-50 text-slate-700 border-slate-200")}>{teachingAssignmentLabel(stream,workspace.terms.find(term=>term.id===stream.termId))}</span>
+            {stream.status!=="draft" && <Badge status={stream.status}/> }
+            {stream.schedulePrepared && stream.status === "draft" && <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-bold text-slate-700">Curriculum approval pending</span>}
             <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black text-slate-600">
               {stream.schemeSource}
             </span>
@@ -1223,21 +1249,23 @@ function StreamCard({
           <p className="mt-1 text-sm font-bold text-brand-700">
             Teacher: {stream.teacherDisplay}
           </p>
-          <p className="mt-2 text-xs text-slate-500">
+          <p className="mt-2 text-xs text-slate-600">{workspace.terms.find(term=>term.id===stream.termId)?.termName??"Term unavailable"} · {typeof stream.activePeriodCount==="number"?stream.activePeriodCount+" weekly period(s)":"Period count unavailable"}</p>
+          <details className="mt-2 text-xs text-slate-500"><summary className="cursor-pointer font-semibold">Scheme and timetable references</summary>
+          <p className="mt-2 break-words text-xs text-slate-500">
             Scheme: {stream.schemeReference}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 break-words text-xs text-slate-500">
             Timetable: {stream.timetableReference}
-          </p>
+          </p></details>
         </div>
         <div className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
           {stream.targets.length} target(s) · {stream.expectedWeeks} weeks
         </div>
       </div>
 
-      {stream.canPlan && ["draft", "approved", "active"].includes(stream.status) && (
+      {stream.canPlan && workspace.terms.some(term=>term.id===stream.termId&&["draft","active"].includes(term.status)) && ["draft", "approved", "active"].includes(stream.status) && (
         <button type="button" disabled={busyId !== null} onClick={onEditDraft} className="mt-4 rounded-full border border-brand-500 px-4 py-2 text-xs font-black text-brand-700">
-          {stream.status === "draft" ? "Edit teaching stream draft" : "Edit approved curriculum execution"}
+          {stream.status === "draft" ? "Edit curriculum details" : "Edit approved curriculum execution"}
         </button>
       )}
       {stream.canPlan && <AcademicRecordManagement
@@ -1245,6 +1273,59 @@ function StreamCard({
         archivedAt={stream.archivedAt} archiveReason={stream.archiveReason} removedAt={stream.removedAt} history={stream.history}
         busy={busyId !== null} onManage={onManage}
       />}
+              {stream.canPlan && stream.campusId && workspace.termPermissions?.campusIds.includes(stream.campusId) &&
+                (["approved", "active"].includes(stream.status) || (stream.status==="draft"&&stream.scheduleManaged)) &&
+                workspace.terms.some(term=>term.id===stream.termId&&["draft","active"].includes(term.status)) && (
+                <details className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                  <summary className="cursor-pointer text-sm font-black text-emerald-900">Change teacher</summary>
+                  <p className="mt-1 text-xs text-slate-600">Choose the replacement teacher. Existing periods and recorded teaching history stay in place.</p>
+                  <select
+                    value={selects[teacherKey] ?? stream.teacherAssignmentId}
+                    onChange={(event) => setSelect(teacherKey, event.target.value)}
+                    className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                  >
+                    {!workspace.teacherAssignments.some(teacher=>teacher.id===(selects[teacherKey]??stream.teacherAssignmentId))&&<option value={stream.teacherAssignmentId}>Previous teacher unavailable — choose replacement</option>}
+                    {workspace.teacherAssignments.filter(teacher=>(teacher.campusId===null||teacher.campusId===stream.campusId)&&(teacher.unitId===null||teacher.unitId===stream.unitId)).map((teacher) => (
+                      <option key={teacher.id} value={teacher.id}>
+                        {teacher.displayName}
+                      </option>
+                    ))}
+                  </select>
+                  <details className="mt-2"><summary className="cursor-pointer text-xs font-bold text-slate-700">Timetable reference (optional)</summary><input
+                    value={refs[timetableKey] ?? stream.timetableReference}
+                    onChange={(event) =>
+                      setRef(timetableKey, event.target.value)
+                    }
+                    className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                  /></details>
+                  <label className="mt-2 grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Reason for replacing the teacher</span><textarea
+                    value={notes[changeNoteKey] ?? ""}
+                    onChange={(event) =>
+                      setNote(changeNoteKey, event.target.value)
+                    }
+                    placeholder="e.g. previous teacher left; new teacher appointed"
+                    className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                  /></label>
+                  <SmallButton
+                    label="Save teacher change"
+                    secondary
+                    onClick={() =>
+                      void submit(
+                        {
+                          mode: "update_stream_assignment",
+                          streamId: stream.id,
+                          teacherAssignmentId:
+                            selects[teacherKey] ?? stream.teacherAssignmentId,
+                          timetableReference:
+                            refs[timetableKey] ?? stream.timetableReference,
+                          note: notes[changeNoteKey] ?? "",
+                        },
+                        "update-stream-" + stream.id,
+                      )
+                    }
+                  />
+                </details>
+              )}
       {(stream.canPlan || stream.canMonitor) &&
         !["closed", "cancelled", "archived", "removed"].includes(stream.status) && (
           <details className="mt-4 rounded-2xl border border-slate-200 p-4">
@@ -1319,59 +1400,7 @@ function StreamCard({
                 />
               </div>
 
-              {stream.canPlan && stream.campusId && workspace.termPermissions?.campusIds.includes(stream.campusId) &&
-                (["approved", "active"].includes(stream.status) || (stream.status==="draft"&&stream.scheduleManaged)) &&
-                workspace.terms.some(term=>term.id===stream.termId&&["draft","active"].includes(term.status)) && (
-                <div className="rounded-xl bg-slate-50 p-3">
-                  <p className="text-sm font-black">Change teacher</p>
-                  <p className="mt-1 text-xs text-slate-600">Choose the replacement teacher. Existing periods and recorded teaching history stay in place.</p>
-                  <select
-                    value={selects[teacherKey] ?? stream.teacherAssignmentId}
-                    onChange={(event) => setSelect(teacherKey, event.target.value)}
-                    className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-                  >
-                    {!workspace.teacherAssignments.some(teacher=>teacher.id===(selects[teacherKey]??stream.teacherAssignmentId))&&<option value={stream.teacherAssignmentId}>Previous teacher unavailable — choose replacement</option>}
-                    {workspace.teacherAssignments.filter(teacher=>(teacher.campusId===null||teacher.campusId===stream.campusId)&&(teacher.unitId===null||teacher.unitId===stream.unitId)).map((teacher) => (
-                      <option key={teacher.id} value={teacher.id}>
-                        {teacher.displayName}
-                      </option>
-                    ))}
-                  </select>
-                  <details className="mt-2"><summary className="cursor-pointer text-xs font-bold text-slate-700">Timetable reference (optional)</summary><input
-                    value={refs[timetableKey] ?? stream.timetableReference}
-                    onChange={(event) =>
-                      setRef(timetableKey, event.target.value)
-                    }
-                    className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-                  /></details>
-                  <label className="mt-2 grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Reason for replacing the teacher</span><textarea
-                    value={notes[changeNoteKey] ?? ""}
-                    onChange={(event) =>
-                      setNote(changeNoteKey, event.target.value)
-                    }
-                    placeholder="e.g. previous teacher left; new teacher appointed"
-                    className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
-                  /></label>
-                  <SmallButton
-                    label="Save teacher change"
-                    secondary
-                    onClick={() =>
-                      void submit(
-                        {
-                          mode: "update_stream_assignment",
-                          streamId: stream.id,
-                          teacherAssignmentId:
-                            selects[teacherKey] ?? stream.teacherAssignmentId,
-                          timetableReference:
-                            refs[timetableKey] ?? stream.timetableReference,
-                          note: notes[changeNoteKey] ?? "",
-                        },
-                        "update-stream-" + stream.id,
-                      )
-                    }
-                  />
-                </div>
-              )}
+
             </div>
 
             {stream.canPlan && stream.status === "draft" && (
@@ -1410,7 +1439,7 @@ function StreamCard({
           </details>
         )}
 
-      <div className="mt-4 space-y-3">
+      <details className="mt-3 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Weekly targets and follow-up ({stream.targets.length})</summary><div className="mt-3 space-y-3">
         {stream.targets.length === 0 ? (
           <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">
             No weekly target loaded.
@@ -1438,7 +1467,7 @@ function StreamCard({
             />
           ))
         )}
-      </div>
+      </div></details>
 
       {stream.canMonitor && !["closed", "cancelled", "archived", "removed"].includes(stream.status) && (
         <details className="mt-4 rounded-2xl border border-slate-200 p-4">

@@ -35,7 +35,7 @@ assert.match(academic, /mode: editingTermId \? "update_term" : "create_term"/);
 assert.match(academic, /mode: editingStreamId \? "update_stream" : "create_stream"/);
 assert.match(academic, /Save term changes/);
 assert.match(academic, /Save curriculum changes/);
-assert.match(academic, /Edit teaching stream draft/);
+assert.match(academic, /Edit curriculum details/);
 assert.match(academic, /Edit approved curriculum execution/);
 assert.match(academic, /Edit approved term/);
 assert.match(academic, /term\.status === "draft"/);
