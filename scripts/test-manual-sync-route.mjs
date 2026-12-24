@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import {z} from "zod";
+const compile=file=>ts.transpileModule(readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [school,campus,actor,runId,workspace,sourceClass]=[1,2,3,4,5,6].map(id);
+const run={id:runId,campusId:campus,kind:"roster",step:1,synced:50,review:0,status:"partial",nextCursor:id(99)};
+const plan={workspace,sourceClass,after:id(99),parent:null,target:null};
+const rpcCalls=[],fetchCalls=[];
+let handlers={},sourceStatus=200;
+const exports={};
+vm.runInNewContext(compile("src/app/api/khpos/ops/manual-sync/[id]/route.ts"),{exports,Response,URL,AbortSignal,Buffer,process:{env:{}},fetch:async()=>{throw new Error("Unexpected direct fetch");},require(name){
+ if(name==="zod")return {z};
+ if(name==="@/lib/khpos/auth")return {bearerTokenFromRequest:()=>"test-session",KhposAuthError:class extends Error{},verifyKhposAccessToken:async()=>({id:actor})};
+ if(name==="@/lib/khpos/roster-schedule")return {rosterServiceClient:()=>({rpc:async(name,p)=>{assert.equal(name,"khpos_manual_sync_server");rpcCalls.push(p);const handler=handlers[p.p_action];assert(handler,`Unexpected RPC ${p.p_action}`);return handler(p);}}),fetchRosterPage:async selection=>{fetchCalls.push(selection);return {ok:sourceStatus===200,status:sourceStatus,json:async()=>({rows:{session:"2026/27",learners:[{id:id(100),name:"Synthetic source",admission:"TEST-100"}]}})};}};
+ throw new Error(name);
+}});
+const request=(overrides={})=>exports.POST(new Request("https://test.invalid",{method:"POST",body:JSON.stringify({action:"step",campus,kind:"roster",runId,step:1,...overrides})}),{params:Promise.resolve({id:school})});
+function reset(){rpcCalls.length=0;fetchCalls.length=0;sourceStatus=200;}
+handlers={prepare:()=>({data:{run,batch:{step:0},replayed:true}})};let response=await request({step:0});assert.equal(response.status,200);assert.equal((await response.json()).replayed,true);assert.equal(fetchCalls.length,0);
+reset();handlers={prepare:()=>({data:{run,plan}}),commit:p=>{assert.equal(p.p_input.rows[0].id,id(100));assert.equal(p.p_input.session,"2026/27");return {error:{code:"NETWORK"}};},fail:p=>{assert.equal(p.p_input.failure,"destination_failed");return {data:{run:{...run,step:2,synced:51,status:"complete"},batch:{step:1},replayed:true}};}};
+response=await request({workspace:id(888),rows:[{id:id(999)}],after:id(888)});assert.equal(response.status,200);assert.equal((await response.json()).run.synced,51);assert.equal(fetchCalls[0].workspace,workspace);assert.equal(fetchCalls[0].after,plan.after);assert.deepEqual(rpcCalls.map(x=>x.p_action),["prepare","commit","fail"]);
+reset();sourceStatus=403;handlers={prepare:()=>({data:{run,plan}}),fail:p=>{assert.equal(p.p_input.failure,"source_denied");return {data:{run:{...run,status:"interrupted",failure:"source_denied"}}};}};
+response=await request();assert.equal(response.status,200);assert.equal((await response.json()).run.status,"interrupted");assert.deepEqual(rpcCalls.map(x=>x.p_action),["prepare","fail"]);
+reset();handlers={prepare:()=>({error:{code:"42501"}})};response=await request();assert.equal(response.status,403);assert.equal(fetchCalls.length,0);
+reset();response=await request({action:"commit",rows:[]});assert.equal(response.status,400);assert.equal(rpcCalls.length,0);
+console.log("Manual sync route: replay before fetch, committed response loss, remote/role denial and browser payload rejection passed.");
+const client={};let active=true,steps=[];
+vm.runInNewContext(compile("src/components/khpos/ops/manual-sync-client.ts"),{exports:client,fetch:async(_url,options)=>{const p=JSON.parse(options.body);steps.push(p.step);return {ok:true,json:async()=>({run:{...run,step:p.step+1,synced:p.step===1?51:52,status:p.step===1?"partial":"complete"},details:[]})};},require(name){assert.equal(name,"@/lib/supabase/client");return {createBrowserSupabaseClient:()=>({auth:{getSession:async()=>({data:{session:{access_token:"test"}}})}})};}});
+await client.continueManualSync(school,campus,"roster",run,()=>{active=false;},()=>active);assert.deepEqual(steps,[1],"navigation stops subsequent pages; already committed page remains saved");
+active=true;steps=[];await client.continueManualSync(school,campus,"roster",{...run,step:2},()=>{},()=>active);assert.deepEqual(steps,[2],"resume uses persisted step");
+console.log("Manual sync client: on-demand continuation and navigation-safe resume passed.");

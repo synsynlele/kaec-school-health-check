@@ -1,19 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ManualSyncReceipts } from "@/components/khpos/ops/ManualSyncReceipts";
+import { continueManualSync, manualSyncRequest, type ManualSyncRun } from "@/components/khpos/ops/manual-sync-client";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { Expand, Field, FinanceForm, secondary, str, type Row } from "./FinanceControls";
 
 type SourceClass = { id: string; name: string; session: string | null };
 type Result = { admission: string | null; name?: string; result: "synced" | "review"; message?: string };
 
-export function KsiRosterImport({ school, campus, classes, terms, term, refresh }: {
-  school: string; campus: string; classes: Row[]; terms: Row[]; term: string; refresh: () => void;
-}) {
+type Props={school:string;campus:string;classes:Row[];terms:Row[];term:string;refresh:()=>void};
+export function KsiRosterImport(props:Props) {return <ScopedRosterImport key={props.school+":"+props.campus} {...props}/>;}
+function ScopedRosterImport({school,campus,classes,terms,term,refresh}:Props) {
   const [sharing,setSharing]=useState<boolean>();
   const [sources,setSources]=useState<SourceClass[]>();
   const [results,setResults]=useState<Result[]>([]);
-  const [syncedCount,setSyncedCount]=useState<number>();
+  const [runs,setRuns]=useState<ManualSyncRun[]>([]);
+  const mounted=useRef(false);
+  const running=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  function record(run:ManualSyncRun){if(mounted.current)setRuns(old=>[run,...old.filter(x=>x.id!==run.id)].slice(0,12));}
+  async function loadRuns(){if(running.current)return;running.current=true;setBusy(true);setError("");try{setRuns((await manualSyncRequest(school,campus,"roster",{action:"list"})).runs);}catch(cause){setError(cause instanceof Error?cause.message:"Could not load saved runs.");}finally{running.current=false;setBusy(false);}}
+ async function stopRun(run:ManualSyncRun){if(running.current)return;running.current=true;setBusy(true);setError("");try{record((await manualSyncRequest(school,campus,"roster",{action:"stop",runId:run.id})).run);}catch(cause){if(mounted.current)setError(cause instanceof Error?cause.message:"Could not confirm the stop. Check saved runs.");}finally{running.current=false;if(mounted.current)setBusy(false);}}
+  async function complete(run:ManualSyncRun){
+    record(run);
+    await continueManualSync(school,campus,"roster",run,(receipt,details)=>{if(!mounted.current)return;record(receipt);setResults(old=>[...old,...details.filter(x=>x.result==="review").map(x=>({...x,admission:x.admission??null}))].slice(0,100));},()=>mounted.current);
+  }
+  async function resume(run:ManualSyncRun){if(running.current)return;running.current=true;setBusy(true);setError("");setResults([]);try{await complete(run);}catch(cause){if(mounted.current)setError(cause instanceof Error?cause.message:"Reload the saved run before retrying.");}finally{running.current=false;if(mounted.current){setBusy(false);refresh();}}}
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
 
@@ -70,22 +83,15 @@ export function KsiRosterImport({ school, campus, classes, terms, term, refresh 
           if(!source?.session || sessionKey(source.session)!==sessionKey(str(destination?.session))) {
             throw new Error("Choose a KHP-OS term in the same academic session as the KSI class.");
           }
-          setBusy(true);setError("");setResults([]);setSyncedCount(undefined);
-          let count=0;
-          const review:Result[]=[];
-          let after:string|null=null;
+          if(running.current)return;
+          running.current=true;setBusy(true);setError("");setResults([]);
           try {
-            do {
-              const page=await request({action:"sync",...row,after}) as {results:Result[];after:string|null};
-              count+=page.results.filter(item=>item.result==="synced").length;
-              review.push(...page.results.filter(item=>item.result==="review"));
-              after=page.after;
-            } while(after);
+            const response=await manualSyncRequest(school,campus,"roster",{action:"start",runId:crypto.randomUUID(),sourceClass:row.sourceClass,classId:row.classId,term:row.term});
+            await complete(response.run);
           } catch(cause) {
-            setError(cause instanceof Error ? cause.message : "Sync stopped. Run it again to continue.");
+            if(mounted.current)setError(cause instanceof Error?cause.message:"Check the saved run before retrying.");
           } finally {
-            setSyncedCount(count);setResults(review);setBusy(false);
-            if(count) refresh();
+            running.current=false;if(mounted.current){setBusy(false);refresh();}
           }
         }}>
         <Field label="KSI class" name="sourceClass" choices={sources.map(item=>[item.id,[item.name,item.session].filter(Boolean).join(" · ")])} />
@@ -93,7 +99,7 @@ export function KsiRosterImport({ school, campus, classes, terms, term, refresh 
         <Field label="KHP-OS term" name="term" value={term} choices={terms.map(item=>[str(item.id),str(item.session)+" · "+str(item.name)])} />
       </FinanceForm>}
       {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
-      {syncedCount!==undefined && <p role="status" className="text-sm font-semibold">{syncedCount} synced · {results.length} to review</p>}
+      <ManualSyncReceipts runs={runs} busy={busy} onRefresh={()=>void loadRuns()} onResume={run=>void resume(run)} onStop={run=>void stopRun(run)} describe={run=>{const target=classes.find(c=>str(c.id)===run.classId),dest=terms.find(t=>str(t.id)===run.termId),source=sources?.find(c=>c.id===run.sourceClassId);return [source?.name?`KSI ${source.name}`:"Saved KSI class",target?[str(target.name),str(target.arm)].filter(Boolean).join(" · "):"Saved campus class",dest?[str(dest.session),str(dest.name)].join(" · "):"Saved term"].join(" → ");}} />
       {!!results.length && <ul className="max-h-64 space-y-2 overflow-auto">
         {results.map((item,index)=><li key={index} className="break-words rounded-lg border bg-white p-2 text-sm">
           <strong>{[item.name,item.admission].filter(Boolean).join(" · ") || "Learner record"}</strong> {item.message}
