@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,readdirSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {PGlite} from "@electric-sql/pglite";
+// Catalog-verified exact production versions and statements. Prevent drift or
+// accidentally retaining the differently numbered PR migration alongside them.
+const historical = [
+ ["20261116072454_active_timetable_period_uniqueness.sql","f7b83115d6ab0eb93a8f1f849660bdf6669e8b6334c15bf1d0659910fd09a599"],
+ ["20261203074209_waive_staff_acknowledgement_for_kns_policy_rollout.sql","11c37c58c5bd8d86a27745d8714bf0de07a0d0b02d24a06776a757dd28338086"],
+ ["20261204072213_align_live_teacher_lateness_with_attendance_history.sql","8edc202d44709823eda6af69052e46f563a9cfebf40c634fad22a700b75ea1ca"],
+];
+const directory=new URL("../supabase/migrations/",import.meta.url);
+const files=readdirSync(directory);
+for (const [name, sha] of historical) {
+ assert.deepEqual(files.filter(file=>file.endsWith(name.slice(14))),[name]);
+ assert.equal(files.filter(file=>file.startsWith(name.slice(0,14))).length,1);
+ assert.equal(createHash("sha256").update(readFileSync(new URL(name,directory))).digest("hex"),sha);
+}
 const db=new PGlite();
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const [school,other,campus,foreignCampus,teacher,guardian,otherTeacher,staff,otherStaff,assignment,role,stream,term,period,period2,period3,oldPresence]=Array.from({length:17},(_,i)=>id(i+1));
@@ -44,7 +59,28 @@ await db.exec(`
  insert into khpos_ops_staff_day_presence(id,organisation_id,campus_id,staff_id,local_day,checked_in_at) values ('${oldPresence}','${school}','${campus}','${staff}','${yesterday}','${yesterday}T07:41:05+01');
  `);
 const migrate=name=>db.exec(readFileSync(new URL("../supabase/migrations/"+name+".sql",import.meta.url),"utf8"));
+// The source-side historical migration must restore the exact production live
+// cut-off behavior. The earlier live function is real, not a mock of the rule.
+await db.exec("alter table khpos_ops_campuses add column name text default 'Campus';");
+await migrate("20261125110000_teacher_attendance_escalation_time");
 await migrate("20261203110000_teacher_attendance_history");
+const live=async(actor=guardian,action="list")=>scalar("select public.khpos_teacher_attendance_server($1,$2,$3,$4) as value",[actor,school,action,JSON.stringify({campus})]);
+const boundary=id(85);
+await db.exec(`insert into khpos_ops_staff_day_presence(id,organisation_id,campus_id,staff_id,local_day,checked_in_at) values ('${boundary}','${school}','${campus}','${staff}','${today}','${today}T07:40:59+01')`);
+assert.equal((await live())[0].teachers[0].status,"late");
+await migrate("20261204072213_align_live_teacher_lateness_with_attendance_history");
+assert.equal((await live())[0].teachers[0].status,"signed_in");
+assert.equal((await live())[0].teachers[0].lateMinutes,null);
+assert.deepEqual(await live(teacher,"self"),[]);
+await db.exec(`update khpos_ops_staff_day_presence set checked_in_at='${today}T07:41:00+01' where id='${boundary}'`);
+assert.equal((await live())[0].teachers[0].status,"late");
+assert.equal((await live(teacher,"self"))[0].teachers[0].lateMinutes,1);
+assert.deepEqual(await live(otherTeacher),[]);
+await migrate("20261204072213_align_live_teacher_lateness_with_attendance_history");
+assert.equal((await live())[0].teachers[0].status,"late");
+await db.exec(`delete from khpos_ops_staff_day_presence where id='${boundary}'`);
+console.log("Historic attendance cut-off replay: same minute on time, next minute late, self/Guardian consistent, cross-school denial.");
+
 await db.exec(`
  insert into khpos_teacher_attendance_days(school_id,campus_id,staff_id,school_day,staff_name,expected,reporting_at,late_after) values
  ('${school}','${campus}','${staff}','${yesterday}','Teacher A',true,'${yesterday}T07:40+01','${yesterday}T07:40+01'),

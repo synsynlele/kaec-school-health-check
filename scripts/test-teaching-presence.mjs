@@ -229,6 +229,11 @@ try {
  await assert.rejects(act(promoter,"period_add",{streamId:draftId,weekday:parallelDay,start:"17:00",end:"18:00",...groupFields("English")}),/Approve the Academic Delivery stream/);
  await act(promoter,"period_add",{streamId:stream,weekday:parallelDay,start:"17:00",end:"18:00",teachingGroupKind:"whole_class"});
  assert.ok((await read(promoter)).sectionalScheduleStreamIds.includes(stream));
+ // Repository lexical order: the restored historical index is independent of the subsequent stream-edit function.
+ const disabledPeriod = id(803);
+ await q("insert into khpos_ops_class_periods(id,organisation_id,stream_id,weekday,starts_at,ends_at,is_active,created_by) values($1,$2,$3,$4,'17:00','17:30',false,$5)",[disabledPeriod,org,draftId,parallelDay,promoter]);
+ await assert.rejects(q("insert into khpos_ops_class_periods(organisation_id,stream_id,weekday,starts_at,ends_at,created_by) values($1,$2,$3,'17:00','17:30',$4)",[org,draftId,parallelDay,promoter]),/khpos_period_unique/);
+ await db.exec(fs.readFileSync("supabase/migrations/20261116072454_active_timetable_period_uniqueness.sql","utf8"));
  await db.exec(fs.readFileSync("supabase/migrations/20261116120000_edit_timetable_subject.sql", "utf8"));
  const editable = (await read(guardian)).periods.find(p => p.streamId === stream && p.start === "17:00");
  assert.ok(editable);
@@ -244,6 +249,8 @@ try {
  const edited = (await read(guardian)).periods.find(p=>p.id===editable.id);
  assert.equal(edited.streamId,draftId);
  assert.equal(edited.subject,"English");
+ assert.equal((await q("select is_active from khpos_ops_class_periods where id=$1",[disabledPeriod]))[0].is_active,false);
+ await assert.rejects(q("insert into khpos_ops_class_periods(organisation_id,stream_id,weekday,starts_at,ends_at,created_by) values($1,$2,$3,'17:00','17:30',$4)",[org,draftId,parallelDay,promoter]),/khpos_active_period_unique/);
  assert.equal(edited.start,"17:00");
  await act(promoter,"period_edit",{periodId:editable.id,weekday:parallelDay,start:"17:10",end:"18:00"});
  assert.equal((await read(guardian)).periods.find(p=>p.id===editable.id).streamId,draftId);
