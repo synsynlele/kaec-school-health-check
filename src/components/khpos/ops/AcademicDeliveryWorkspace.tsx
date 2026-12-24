@@ -774,7 +774,7 @@ export function AcademicDeliveryWorkspace({
                       <button type="button" disabled={busyId !== null} onClick={() => editTerm(term)} className="rounded-full border border-brand-500 px-3 py-2 text-xs font-black text-brand-700">
                         {term.status === "draft" ? "Edit draft" : "Edit approved term"}
                       </button>
-                      {term.status === "active" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}#assurance-closeout`} className="inline-flex min-h-11 items-center rounded-full border border-amber-600 px-3 py-2 text-xs font-black text-amber-900">Close term</Link>}
+                      {term.status === "active" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="inline-flex min-h-11 items-center rounded-full border border-amber-600 px-3 py-2 text-xs font-black text-amber-900">Close term</Link>}
                       {term.status === "draft" && <button
                         type="button"
                         onClick={() =>
@@ -811,6 +811,7 @@ export function AcademicDeliveryWorkspace({
                       </button>}
                     </div>
                   )}
+                  {workspace.canPlan && canManageTerm(term) && term.status === "closed" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="mt-3 inline-flex rounded-lg border px-3 py-2 text-xs font-bold text-brand-700">{term.academicReviewPending ? "Academic review pending · Continue" : "Academic review"}</Link>}
                   {workspace.canPlan && canManageTerm(term) && <AcademicRecordManagement
                     kind="term" status={term.status} revisionNumber={term.revisionNumber}
                     archivedAt={term.archivedAt} archiveReason={term.archiveReason} removedAt={term.removedAt} history={term.history}

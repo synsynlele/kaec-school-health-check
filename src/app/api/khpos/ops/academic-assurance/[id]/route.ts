@@ -7,6 +7,8 @@ import {
 } from "@/lib/khpos/auth";
 import {
   actOnKhposOpsAcademicCloseout,
+  endKhposSchoolTerm,
+  reviewKhposHistoricalInvigilation,
   actOnKhposOpsAssessmentCycle,
   actOnKhposOpsAssessmentPackage,
   actOnKhposOpsIntegrityCase,
@@ -121,6 +123,17 @@ export async function POST(
     const user = await authenticatedUser(request);
     const mode = clean(payload.mode);
 
+    if (mode === "end_school_term") {
+      if (!validUuid(payload.termId) || payload.confirmed !== true) return NextResponse.json({ok:false,error:"Confirm the school term has finished."},{status:400});
+      const academicAssurance = await endKhposSchoolTerm(id,user.id,payload.termId,"Confirmed school term operations ended; academic assurance, assessments and results remain separate.",payload.acknowledgeMissingInvigilation===true);
+      return NextResponse.json({ok:true,academicAssurance});
+    }
+
+    if (mode === "review_historical_invigilation") {
+      if (!validUuid(payload.termId) || !validUuid(payload.dutyId) || !clean(payload.note)) return NextResponse.json({ok:false,error:"Select the missing checkout and document why it could not be verified."},{status:400});
+      const academicAssurance = await reviewKhposHistoricalInvigilation(id,user.id,payload.termId,payload.dutyId,clean(payload.note));
+      return NextResponse.json({ok:true,academicAssurance});
+    }
     if (mode === "create_cycle") {
       const campusId = optionalUuid(payload.campusId);
       const resultsDueOn = clean(payload.resultsDueOn)

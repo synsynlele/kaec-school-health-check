@@ -29,8 +29,10 @@ deny=true;const refused=await post(cmd);assert.equal(refused.status,403);assert.
 deny=false;lose=true;assert.equal((await post(cmd)).status,503);assert.deepEqual((await (await post(cmd)).json()).result,receipt);
 assert.equal(calls.at(-1).args.p_request,calls.at(-2).args.p_request);
 const delivery=readFileSync("src/components/khpos/ops/AcademicDeliveryWorkspace.tsx","utf8"),assurance=readFileSync("src/components/khpos/ops/AcademicAssuranceWorkspace.tsx","utf8"),simple=readFileSync("src/components/khpos/ops/SimpleTermSetup.tsx","utf8");
-assert.match(delivery,/academic-assurance\?closeTerm=\$\{term.id\}#assurance-closeout/);
-assert.match(assurance,/initialCloseTerm[\s\S]*?focusActionDestination\(document.getElementById\("assurance-closeout"\)\)/);
+assert.match(delivery,/academic-assurance\?closeTerm=\$\{term.id\}/);
+assert.match(assurance,/if \(initialCloseTerm\)[\s\S]*?End school term/);
+assert.match(assurance,/mode:"end_school_term",termId:focusedTerm.id,confirmed:true/);
+assert.match(assurance,/Academic review/);
 assert.match(simple,/Reuse unchanged setup/);
 assert.doesNotMatch(simple,/Scheme reference|Expected teaching weeks/);
 console.log("Simple term setup API and direct close-out link: exact auth scope, explicit one-click confirmation, no browser-supplied identity/curriculum/activation, same-key retry and term-specific navigation passed.");
