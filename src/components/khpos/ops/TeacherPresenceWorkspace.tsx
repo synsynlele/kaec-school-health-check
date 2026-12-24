@@ -387,11 +387,11 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
     (canManage ? roleStreams.map(stream => stream.id) : sectionalScheduleIds));
   const assessmentIds = new Set(data?.assessmentScheduleStreamIds ??
     (academic?.canPlan ? roleStreams.map(stream => stream.id) : sectionalScheduleIds));
-  // Learner publication uses the same roles and stream scope as assessment scheduling.
-  const canPublishTimetable = assessmentIds.size > 0;
+  // Ordinary learner timetable publication accepts operationally prepared lessons; assessment keeps its separate scope.
+  const canPublishTimetable = lessonIds.size > 0 || assessmentIds.size > 0;
   const observationIds = new Set(data?.observationStreamIds ??
     (academic?.canMonitor || academic?.canPlan ? roleStreams.filter(stream => !stream.isTeacher).map(stream => stream.id) : []));
-  const lessonStreams = roleStreams.filter(stream => lessonIds.has(stream.id));
+  const lessonStreams = (academic?.streams??[]).filter(stream => lessonIds.has(stream.id) && (["approved","active"].includes(stream.status) || (stream.status==="draft" && stream.schedulePrepared)));
   const assessmentStreams = roleStreams.filter(stream => assessmentIds.has(stream.id));
   const observationStreams = roleStreams.filter(stream => observationIds.has(stream.id));
   const canObserve = observationStreams.length > 0;
@@ -506,6 +506,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
 
         {tab==="lessons"&&<div className="space-y-4">
           {canSchedule&&<TimetableRollover school={organisationId} onCopied={()=>void load()}/>}
+          {canSchedule&&data.periods.some(p=>!p.termActive&&p.termStartDate&&p.termStartDate>data.localDay)&&<details className={box}><summary className="cursor-pointer text-sm font-bold text-brand-700">Preview upcoming term timetable (not active)</summary><WeeklyTimetableTable periods={data.periods.filter(p=>!p.termActive&&p.termStartDate&&p.termStartDate>data.localDay)} campuses={data.campuses}/></details>}
           {canPublishTimetable && <section className={box} aria-label="Weekly timetable publishing">
             <h2 className="text-xl font-black text-slate-900">Publish weekly timetable</h2>
             {data.campuses.length > 1 && <label className="mt-3 block text-sm font-bold">Campus
@@ -558,7 +559,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
             }}>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2"><label className="text-xs font-bold">Class, subject and teacher</label><select className={field} value={scheduleStream} onChange={e=>setScheduleStream(e.target.value)}>
-                  <option value="">Choose an approved teaching assignment</option>{lessonStreams.map(s=><option key={s.id} value={s.id}>{s.classLabel} · {s.subjectLabel} · {s.teacherDisplay}</option>)}
+                  <option value="">Choose a prepared or approved teaching assignment</option>{lessonStreams.map(s=><option key={s.id} value={s.id}>{s.classLabel} · {s.subjectLabel} · {s.teacherDisplay}</option>)}
                 </select></div>
                 <div><label className="text-xs font-bold">Weekday</label><select className={field} value={weekday} onChange={e=>setWeekday(e.target.value)}>{WEEKDAYS.slice(1).map((d,i)=><option value={i+1} key={d}>{d}</option>)}</select></div>
                 <div><label className="text-xs font-bold">Room (optional)</label><input className={field} maxLength={100} value={room} onChange={e=>setRoom(e.target.value)}/></div>

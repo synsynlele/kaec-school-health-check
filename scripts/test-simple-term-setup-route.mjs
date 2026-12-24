@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+import vm from "node:vm";
+import * as zod from "zod";
+const id=n=>"20000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [school,actor,campus,source,target,request]=[1,2,3,4,5,6].map(id);
+const exports={},calls=[];
+let deny=false,lose=false;
+const receipt={createdAssignments:0,preparedAssignments:1,copiedSlots:1,reviewSlots:[],reviewAssignments:[],requestId:request};
+const db={rpc:async(name,args)=>{
+ calls.push({name,args});
+ if(deny)return {error:{code:"42501",message:"private detail"}};
+ if(name==="khpos_simple_term_setup_preview")return {data:{token:"a".repeat(32),ready:1,prepared:0,review:0,sourceSlots:1}};
+ assert.equal(name,"khpos_simple_term_setup_apply");
+ assert.deepEqual(Object.keys(args).sort(),["p_actor","p_school","p_campus","p_source","p_target","p_request","p_token"].sort());
+ if(lose){lose=false;throw Error("lost response");}
+ return {data:receipt};
+}};
+vm.runInNewContext(ts.transpileModule(readFileSync("src/app/api/khpos/ops/simple-term-setup/[id]/route.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Response,require:name=>name==="zod"?zod:name.includes("auth")?{bearerTokenFromRequest:req=>req.headers.get("authorization"),verifyKhposAccessToken:async()=>({id:actor})}:{rosterServiceClient:()=>db}});
+const post=(body,auth=true)=>exports.POST(new Request("https://test.invalid",{method:"POST",headers:auth?{authorization:"synthetic"}:{},body:JSON.stringify(body)}),{params:Promise.resolve({id:school})});
+assert.equal((await post({action:"preview",campus,source,target},false)).status,401);
+assert.equal(calls.length,0);
+assert.equal((await post({action:"preview",campus,source,target})).status,200);
+const cmd={action:"prepare",campus,source,target,request,token:"a".repeat(32),confirmed:true};
+for(const bad of [{...cmd,confirmed:false},{...cmd,schemeReference:"Fake"},{...cmd,teacher:"other"},{...cmd,activate:true}])assert.equal((await post(bad)).status,400);
+assert.equal(calls.length,1);
+deny=true;const refused=await post(cmd);assert.equal(refused.status,403);assert.doesNotMatch(JSON.stringify(await refused.json()),/private detail/);
+deny=false;lose=true;assert.equal((await post(cmd)).status,503);assert.deepEqual((await (await post(cmd)).json()).result,receipt);
+assert.equal(calls.at(-1).args.p_request,calls.at(-2).args.p_request);
+const delivery=readFileSync("src/components/khpos/ops/AcademicDeliveryWorkspace.tsx","utf8"),assurance=readFileSync("src/components/khpos/ops/AcademicAssuranceWorkspace.tsx","utf8"),simple=readFileSync("src/components/khpos/ops/SimpleTermSetup.tsx","utf8");
+assert.match(delivery,/academic-assurance\?closeTerm=\$\{term.id\}#assurance-closeout/);
+assert.match(assurance,/initialCloseTerm[\s\S]*?focusActionDestination\(document.getElementById\("assurance-closeout"\)\)/);
+assert.match(simple,/Reuse unchanged setup/);
+assert.doesNotMatch(simple,/Scheme reference|Expected teaching weeks/);
+console.log("Simple term setup API and direct close-out link: exact auth scope, explicit one-click confirmation, no browser-supplied identity/curriculum/activation, same-key retry and term-specific navigation passed.");

@@ -334,6 +334,56 @@ try {
  // The other campus role and separate Custodian role cannot resume the first campus copy.
  await assert.rejects(apply(guardian,id(918),reviewed.token,[periodId]),/does not permit/);
  console.log("Timetable rollover: historic conflict reproduced and corrected, cross-campus overlapping teacher blocked, identical existing slot skipped, preview/atomic retry, stale and malformed selection denial, revoked role denied, disabled/history retained.");
+
+ // A confirmed operational setup does not assert curriculum approval. Actual
+ // presence and learner-publication functions are patched toward the new flag.
+ const simpleSql=fs.readFileSync("supabase/migrations/20261224200000_simple_term_setup.sql","utf8");
+ await db.exec(fs.readFileSync("supabase/migrations/20261127100000_academic_timetable_delegation.sql","utf8"));
+ await db.exec(simpleSql.slice(0,simpleSql.indexOf("create function khpos_private.simple_setup_assignment_reason")));
+ const publicationSql=fs.readFileSync("supabase/migrations/20261127163000_learner_timetable.sql","utf8");
+ await db.exec("alter table public.khpos_assessment_slots add column if not exists cancelled_at timestamptz");
+ await db.exec("create table if not exists public.khpos_integrations(organisation_id uuid,provider text,status text,external_tenant_id text)");
+ await db.exec(publicationSql);
+ await db.exec(fs.readFileSync("supabase/migrations/20261127210000_publish_learner_timetable_batch.sql","utf8"));
+ const opsPatches=simpleSql.slice(simpleSql.indexOf("do $migration$")).match(/ original:=pg_get_functiondef[\s\S]*?execute changed;/g)
+  .filter(x=>/public\.khpos_ops_presence_action_server|public\.khpos_ops_presence_workspace_server|public\.khpos_publish_learner_timetable|public\.khpos_read_learner_timetable/.test(x));
+ assert.equal(opsPatches.length,9);
+ await db.exec("do $migration$ declare original text; changed text; begin\n"+opsPatches.join("\n")+"\nend $migration$;");
+ await q("update khpos_ops_role_assignments set end_date=null where id=$1",[guardianAssignment]);
+ await q("update khpos_ops_academic_delivery_streams set status='draft' where id=$1",[nextStream]);
+ await q("update khpos_ops_academic_terms set start_date=current_date where id=$1",[nextTerm]);
+ await q("insert into khpos_private.prepared_term_streams(stream_id,school_id,campus_id,term_id,source_stream_id,teacher_assignment_id,unit_id,class_label,section_label,subject_label,subject_code,prepared_by) values($1,$2,$3,$4,$5,$6,$7,'JSS1',null,'Mathematics',null,$8)",[nextStream,org,campus,nextTerm,stream,teacherAssignment,unit,guardian]);
+ assert.equal((await q("select khpos_private.is_schedule_prepared($1) v",[nextStream]))[0].v,true);
+ const preparedPeriod=receipt.copiedIds[0];
+ let preparedView=(await read(guardian)).periods.find(p=>p.id===preparedPeriod);
+ assert.equal(preparedView.termActive,false);
+ await assert.rejects(q("select public.khpos_publish_learner_timetable($1,$2,'lesson',$3)",[guardian,org,preparedPeriod]),/active timetable entries/);
+ await assert.rejects(act(teacher,"class_in",{periodId:preparedPeriod}),/term must be active today/);
+ // Only synthetic test term activated here. The production action remains a
+ // separate explicit Guardian decision after the real previous term closes.
+ await q("update khpos_ops_academic_terms set status='active' where id=$1",[nextTerm]);
+ preparedView=(await read(guardian)).periods.find(p=>p.id===preparedPeriod);
+ assert.equal(preparedView.termActive,true);
+ assert.ok((await read(guardian)).lessonScheduleStreamIds.includes(nextStream));
+ assert.ok(!(await read(guardian)).assessmentScheduleStreamIds.includes(nextStream));
+ assert.ok(!(await read(guardian)).observationStreamIds.includes(nextStream));
+ await q("select public.khpos_publish_learner_timetable($1,$2,'lesson',$3)",[guardian,org,preparedPeriod]);
+ assert.ok((await q("select public.khpos_publish_learner_timetable_batch($1,$2,'lesson',$3,null,null) n",[guardian,org,campus]))[0].n>=1);
+ assert.equal((await q("select count(*)::int n from khpos_learner_timetable_publications where source_id=$1",[preparedPeriod]))[0].n,1);
+ const learnerWorkspace=id(998);
+ await q("insert into khpos_integrations values($1,'ksi','active',$2)",[org,learnerWorkspace]);
+ const learnerTimetable=()=>q("select public.khpos_read_learner_timetable($1,$2,'JSS1','',array['mathematics'],'2026/2027') v",[learnerWorkspace,campus]).then(r=>r[0].v);
+ assert.ok((await learnerTimetable()).some(p=>p.id===preparedPeriod));
+ // A normally scheduled school day retains the original attendance guards.
+ await q("update khpos_ops_staff_day_presence set checked_out_at=null where id=$1",[ws.todayPresence.id]);
+ await act(teacher,"class_in",{periodId:preparedPeriod});
+ await act(teacher,"class_out",{periodId:preparedPeriod,outcome:"completed",topic:"Synthetic new-term topic"});
+ assert.equal((await q("select status from khpos_ops_academic_delivery_streams where id=$1",[nextStream]))[0].status,"draft");
+ await q("update khpos_ops_role_assignments set end_date=current_date-1 where id=$1",[teacherAssignment]);
+ assert.equal((await q("select khpos_private.is_schedule_prepared($1) v",[nextStream]))[0].v,false);
+ assert.equal((await read(guardian)).periods.find(p=>p.id===preparedPeriod).termActive,false);
+ assert.ok(!(await learnerTimetable()).some(p=>p.id===preparedPeriod));
+ console.log("Prepared term operational functions: future term denied, active term permits scoped attendance and ordinary timetable publication, exams/HQLS curriculum gates unchanged, teacher revocation fails closed.");
  console.log("Assessment timetable: permissions, school isolation and full attendance-to-submission workflow passed.");
  console.log("Teaching presence/HQLS multi-school integration: "+checks+" checks passed.");
 } finally {await db.close();}

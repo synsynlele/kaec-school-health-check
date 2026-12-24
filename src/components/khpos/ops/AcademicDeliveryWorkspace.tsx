@@ -19,6 +19,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { SimpleTermSetup } from "./SimpleTermSetup";
 import { AcademicRecordManagement } from "@/components/khpos/ops/AcademicRecordManagement";
 import type {
   KhposOpsAcademicDeliveryWorkspace,
@@ -760,11 +761,20 @@ export function AcademicDeliveryWorkspace({
                     </div>
                     <Badge status={term.status} />
                   </div>
+                  {workspace.canPlan && canManageTerm(term) && term.status === "draft" && (() => {
+                    const campus = term.campusId ?? (workspace.campuses.length === 1 ? workspace.campuses[0].id : null);
+                    const source = workspace.terms.filter(previous => previous.id !== term.id && previous.sessionLabel === term.sessionLabel &&
+                      ["active","closed"].includes(previous.status) && previous.endDate < term.startDate &&
+                      (previous.campusId === campus || previous.campusId === null))
+                      .sort((a,b) => b.endDate.localeCompare(a.endDate))[0];
+                    return campus && source ? <div className="mt-3"><SimpleTermSetup key={term.id} school={organisationId} scope={{campus,source:source.id,target:term.id}} /></div> : null;
+                  })()}
                   {workspace.canPlan && canManageTerm(term) && ["draft", "active"].includes(term.status) && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" disabled={busyId !== null} onClick={() => editTerm(term)} className="rounded-full border border-brand-500 px-3 py-2 text-xs font-black text-brand-700">
                         {term.status === "draft" ? "Edit draft" : "Edit approved term"}
                       </button>
+                      {term.status === "active" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}#assurance-closeout`} className="inline-flex min-h-11 items-center rounded-full border border-amber-600 px-3 py-2 text-xs font-black text-amber-900">Close term</Link>}
                       {term.status === "draft" && <button
                         type="button"
                         onClick={() =>
@@ -1159,6 +1169,7 @@ function StreamCard({
         <div>
           <div className="flex gap-2">
             <Badge status={stream.status} />
+            {stream.schedulePrepared && stream.status === "draft" && <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-bold text-emerald-900">Timetable prepared · curriculum pending</span>}
             <span className="rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black text-slate-600">
               {stream.schemeSource}
             </span>
