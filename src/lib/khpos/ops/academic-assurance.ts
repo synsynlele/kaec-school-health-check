@@ -8,6 +8,7 @@ let adminClient: SupabaseClient | null = null;
 export interface KhposOpsAssuranceTerm {
   id: string;
   campusId: string | null;
+  campusName?: string;
   sessionLabel: string;
   termCode: string;
   termName: string;
@@ -324,7 +325,13 @@ export async function getKhposOpsAcademicAssurance(
       statusFor(error?.message),
     );
   }
-  return data as unknown as KhposOpsAcademicAssuranceWorkspace;
+  const workspace = data as unknown as KhposOpsAcademicAssuranceWorkspace;
+  if (workspace.canManage) {
+    const { data: campuses } = await admin().from("khpos_ops_campuses").select("id,name").eq("organisation_id", organisationId);
+    const labels = new Map((campuses ?? []).map(c => [c.id,c.name]));
+    workspace.terms = workspace.terms.map(term => ({ ...term, campusName: term.campusId ? labels.get(term.campusId) : "Organisation-wide" }));
+  }
+  return workspace;
 }
 
 export async function createKhposOpsAssessmentCycle(

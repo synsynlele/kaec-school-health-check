@@ -1871,10 +1871,7 @@ function CloseoutCreatePanel({
   setValue: (key: string, value: string) => void;
   submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
 }) {
-  const termId =
-    values["close-term"] ||
-    workspace.terms.find((term) => term.status === "active")?.id ||
-    "";
+  const termId = values["close-term"] || "";
   return (
     <details className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
       <summary className="cursor-pointer text-sm font-black">
@@ -1886,11 +1883,12 @@ function CloseoutCreatePanel({
           onChange={(event) => setValue("close-term", event.target.value)}
           className="rounded-xl border border-slate-200 px-3 py-2 text-xs"
         >
+          <option value="">Choose the exact term to close</option>
           {workspace.terms
             .filter((term) => term.status === "active")
             .map((term) => (
               <option key={term.id} value={term.id}>
-                {term.sessionLabel} · {term.termName}
+                {term.sessionLabel} · {term.termName} · {term.campusName ?? (term.campusId ? "Campus " + term.campusId.slice(0,8) : "Organisation-wide")} · {term.startDate} to {term.endDate}
               </option>
             ))}
         </select>
@@ -1926,7 +1924,7 @@ function CloseoutCreatePanel({
       </div>
       <button
         type="button"
-        disabled={busyId === "create-closeout"}
+        disabled={!termId || busyId === "create-closeout"}
         onClick={() =>
           void submit(
             {

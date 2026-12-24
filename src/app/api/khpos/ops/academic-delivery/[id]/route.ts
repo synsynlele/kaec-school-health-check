@@ -123,7 +123,7 @@ export async function POST(
     const mode = clean(payload.mode);
 
     if (mode === "create_term" || mode === "update_term") {
-      const campusId = optionalUuid(payload.campusId);
+      const campusId = payload.campusId === null ? null : validUuid(payload.campusId) ? payload.campusId : undefined;
       if (
         campusId === undefined ||
         (mode === "update_term" && !validUuid(payload.termId)) ||
