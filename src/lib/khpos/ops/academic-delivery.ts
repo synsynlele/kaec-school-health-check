@@ -120,6 +120,7 @@ export interface KhposOpsAcademicStream {
   teacherUserId: string;
   teacherDisplay: string;
   schedulePrepared?: boolean;
+  scheduleManaged?: boolean;
   schemeSource: "KSI" | "SIS" | "external" | "manual";
   schemeReference: string;
   schemeVersion: string | null;
