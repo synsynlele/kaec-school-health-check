@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+import vm from "node:vm";
+const id=n=>"20000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [school,actor,campus]=[1,2,3].map(id);
+const exports={},calls=[];class AuthError extends Error{constructor(m,status){super(m);this.status=status;}}
+const route=readFileSync("src/app/api/khpos/ops/academic-delivery/[id]/route.ts","utf8");
+vm.runInNewContext(ts.transpileModule(route,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,Request,Response,console,require:n=>n==="next/server"?{NextResponse:{json:(data,opts)=>Response.json(data,opts)}}:n.includes("http")?{UUID_RE:/^[0-9a-f-]{36}$/}:n.includes("auth")?{bearerTokenFromRequest:r=>r.headers.get("authorization"),KhposAuthError:AuthError,verifyKhposAccessToken:async()=>({id:actor})}:{KhposOpsAcademicDeliveryError:AuthError,prepareKhposAcademicSession:async(...args)=>{calls.push(args);return {terms:[]}}}});
+const post=(body,auth=true)=>exports.POST(new Request("https://test.invalid",{method:"POST",headers:auth?{authorization:"synthetic"}:{},body:JSON.stringify(body)}),{params:Promise.resolve({id:school})});
+const dates=[{start:"2027-09-13",end:"2027-12-17"},{start:"2028-01-10",end:"2028-04-16"},{start:"2028-04-26",end:"2028-07-16"}];
+const cmd={mode:"create_session",campusId:campus,sessionLabel:"2027/2028",dates,confirmed:true};
+assert.equal((await post(cmd,false)).status,401);
+assert.equal((await post({...cmd,confirmed:false})).status,400);
+assert.equal((await post({...cmd,dates:dates.slice(0,2)})).status,400);
+assert.equal((await post({...cmd,campusId:null})).status,400);
+assert.equal((await post({...cmd,dates:[{start:"",end:""},dates[1],dates[2]]})).status,400);
+assert.equal(calls.length,0);
+assert.equal((await post({...cmd,actor:"untrusted",activate:true})).status,200);
+assert.equal(calls[0][0],school);assert.equal(calls[0][1],actor);
+assert.deepEqual(JSON.parse(JSON.stringify(calls[0][2])),{campusId:campus,sessionLabel:cmd.sessionLabel,dates});
+const screen=readFileSync("src/components/khpos/ops/NewAcademicSession.tsx","utf8");assert.match(screen,/Prepare all three terms/);assert.match(screen,/confirmed:true/);
+console.log("Academic session route: signed-in actor derived server-side, three reviewed dates and confirmation mandatory; no client-supplied activation or identity forwarded.");

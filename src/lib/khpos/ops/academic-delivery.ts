@@ -306,6 +306,14 @@ export async function getKhposOpsAcademicDelivery(
   return workspace;
 }
 
+export async function prepareKhposAcademicSession(organisationId:string,userId:string,input:{campusId:string;sessionLabel:string;dates:{start:string;end:string}[]}) {
+  const {error}=await admin().rpc("khpos_prepare_academic_session_server",{
+    p_actor:userId,p_school:organisationId,p_campus:input.campusId,p_session:input.sessionLabel,p_dates:input.dates,
+  });
+  if(error)throw new KhposOpsAcademicDeliveryError(error.message,error.code==="42501"?403:error.code==="22023"||error.code==="23505"?409:statusFor(error.message));
+  return refresh(organisationId,userId);
+}
+
 export async function createKhposOpsAcademicTerm(
   organisationId: string,
   userId: string,
