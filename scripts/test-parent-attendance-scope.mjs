@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {execFileSync} from "node:child_process";
 import {PGlite} from "@electric-sql/pglite";
 import ts from "typescript";
 import * as zod from "zod";
@@ -67,8 +66,9 @@ try {
  }};
  const deps=name=>name==="zod"?zod:name==="node:crypto"?crypto:name.includes("parent-attendance-bridge")?bridge:{rosterServiceClient:()=>adapter};
  const bridge=schema(fs.readFileSync("src/lib/khpos/ops/parent-attendance-bridge.ts","utf8"),deps);
- const oldNotices=schema(execFileSync("git",["show","083322cda61b4daf42789df2ee639415e0aeef93:src/app/api/khpos/ops/parent-attendance/route.ts"],{encoding:"utf8"}),deps);
- const oldHistory=schema(execFileSync("git",["show","083322cda61b4daf42789df2ee639415e0aeef93:src/app/api/khpos/ops/parent-attendance-history/route.ts"],{encoding:"utf8"}),deps);
+ // Exact historical source at 083322c, preserved as inert fixtures for shallow CI checkouts.
+ const oldNotices=schema(fs.readFileSync("scripts/fixtures/legacy-parent-attendance-route.txt","utf8"),deps);
+ const oldHistory=schema(fs.readFileSync("scripts/fixtures/legacy-parent-attendance-history-route.txt","utf8"),deps);
  const post=(route,body,marker=true)=>route.POST(new Request("https://synthetic.invalid/attendance",{method:"POST",headers:{authorization:"Bearer "+key,...(marker?{"x-khpos-attendance-scope":"parent-learner-v1"}:{})},body:JSON.stringify(body)}));
  const revokedNotice=await post(oldNotices,{workspace,learners:proof.learners},false);
  assert.equal(revokedNotice.status,200);assert.equal((await revokedNotice.json()).notices.length,1);
