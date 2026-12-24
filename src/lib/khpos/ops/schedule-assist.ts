@@ -38,7 +38,16 @@ export function findScheduleCollisions(periods: readonly KhposPresencePeriod[]):
   const seen = new Set<string>();
   for (let i = 0; i < active.length; i++) for (let j = i + 1; j < active.length; j++) {
     const a = active[i], b = active[j];
-    if (a.id === b.id || a.weekday !== b.weekday || a.campusId !== b.campusId) continue;
+    if (a.id === b.id || a.weekday !== b.weekday) continue;
+    if (a.termStartDate && a.termEndDate && b.termStartDate && b.termEndDate) {
+      const start = Math.max(Date.parse(a.termStartDate),Date.parse(b.termStartDate));
+      const end = Math.min(Date.parse(a.termEndDate),Date.parse(b.termEndDate));
+      if (Number.isFinite(start) && Number.isFinite(end)) {
+        const day = new Date(start).getUTCDay() || 7;
+        if (start + ((a.weekday-day+7)%7)*86400000 > end) continue;
+      }
+    }
+    if (a.campusId !== b.campusId && (!a.teacherUserId || a.teacherUserId !== b.teacherUserId)) continue;
     if (!intersects(minutes(a.start), minutes(a.end), minutes(b.start), minutes(b.end))) continue;
     const id = [a.id, b.id].sort().join(":");
     if (seen.has(id)) continue;

@@ -9,6 +9,7 @@ export interface KhposPresencePeriod {
   id: string; streamId: string; weekday: number; start: string; end: string; room: string | null;
   campusId: string; class: string; subject: string; teacher: string;
   teacherUserId: string; termActive: boolean;
+  termStartDate?: string; termEndDate?: string;
   teachingGroupKind?: "whole_class" | "department" | "elective" | "custom" | null;
   teachingGroupLabel?: string | null;
   parallelBlockLabel?: string | null;

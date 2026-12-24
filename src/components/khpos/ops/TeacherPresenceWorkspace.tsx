@@ -28,6 +28,7 @@ import { AssessmentTimetable } from "./AssessmentTimetable";
 import { WeeklyTimetableTable } from "./WeeklyTimetableTable";
 import { AttendanceSaveUnconfirmed, isSchoolAttendance, saveSchoolAttendance, type AttendanceWriteResponse } from "@/lib/khpos/ops/attendance-save";
 import { createAttendanceRefreshGate } from "@/lib/khpos/ops/attendance-refresh";
+import { TimetableRollover } from "./TimetableRollover";
 import { findScheduleCollisions } from "@/lib/khpos/ops/schedule-assist";
 
 type Panel = "day" | "exams" | "lessons" | "hqls" | "leaders";
@@ -395,7 +396,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   const observationStreams = roleStreams.filter(stream => observationIds.has(stream.id));
   const canObserve = observationStreams.length > 0;
   const todays=(data?.periods??[])
-    .filter(p=>p.teacherUserId===data?.userId && p.termActive && possibleToday(data?.localDay??"",p.weekday) &&
+    .filter(p=>p.teacherUserId===data?.userId && p.termActive && (!p.termStartDate || !data || data.localDay>=p.termStartDate) && (!p.termEndDate || !data || data.localDay<=p.termEndDate) && possibleToday(data?.localDay??"",p.weekday) &&
       (p.session || !data || !calendarPauses(data,p.campusId,data.localDay,true)))
     .sort((a,b)=>a.start.localeCompare(b.start));
   const observed=(data?.observations??[]);
@@ -504,6 +505,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
         {tab==="day"&&data.staff&&<TeacherAttendanceHistory key={data.localDay.slice(0,7)} today={data.localDay} organisationId={organisationId} refresh={attendanceRevision}/>}
 
         {tab==="lessons"&&<div className="space-y-4">
+          {canSchedule&&<TimetableRollover school={organisationId} onCopied={()=>void load()}/>}
           {canPublishTimetable && <section className={box} aria-label="Weekly timetable publishing">
             <h2 className="text-xl font-black text-slate-900">Publish weekly timetable</h2>
             {data.campuses.length > 1 && <label className="mt-3 block text-sm font-bold">Campus
