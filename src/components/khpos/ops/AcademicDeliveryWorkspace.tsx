@@ -70,6 +70,7 @@ export function AcademicDeliveryWorkspace({
   );
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingTermId, setEditingTermId] = useState<string | null>(null);
+  const [showIndividualTermEditor, setShowIndividualTermEditor] = useState(false);
   const [editingStreamId, setEditingStreamId] = useState<string | null>(null);
   const [termEditReason, setTermEditReason] = useState("");
   const [streamEditReason, setStreamEditReason] = useState("");
@@ -228,6 +229,17 @@ export function AcademicDeliveryWorkspace({
       return;
     }
 
+    if(!editingTermId && workspace?.terms.some(term=>{
+      const campus=termCampusId==="organisation-wide"?null:termCampusId;
+      return !["cancelled","removed"].includes(term.status) &&
+        (campus===null||term.campusId===null||term.campusId===campus) &&
+        ((term.sessionLabel.trim().toLowerCase()===sessionLabel.trim().toLowerCase()&&term.termName.trim().toLowerCase()===termName.trim().toLowerCase())||
+          (term.startDate<=termEndDate&&term.endDate>=termStartDate));
+    })){
+      setError("This term is already saved or overlaps another term. Edit the saved term instead of creating it again.");
+      return;
+    }
+
     const ok = await submit(
       {
         mode: editingTermId ? "update_term" : "create_term",
@@ -245,6 +257,7 @@ export function AcademicDeliveryWorkspace({
 
     if (ok) {
       setEditingTermId(null);
+      setShowIndividualTermEditor(false);
       setTermEditReason("");
       setTermCode("");
       setTermName("");
@@ -321,6 +334,7 @@ export function AcademicDeliveryWorkspace({
 
   function editTerm(term: KhposOpsAcademicDeliveryWorkspace["terms"][number]) {
     setEditingTermId(term.id);
+    setShowIndividualTermEditor(true);
     setTermEditReason("");
     setTermCampusId(term.campusId ?? "organisation-wide");
     setSessionLabel(term.sessionLabel);
@@ -329,7 +343,7 @@ export function AcademicDeliveryWorkspace({
     setTermStartDate(term.startDate);
     setTermEndDate(term.endDate);
     setError("");
-    document.getElementById("academic-term-editor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    requestAnimationFrame(() => document.getElementById("academic-term-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
   function editStream(stream: KhposOpsAcademicStream) {
@@ -502,17 +516,28 @@ export function AcademicDeliveryWorkspace({
           </div>
         )}
 
-        {workspace.canPlan && <ClassSubjectSetup catalog={catalog} campuses={workspace.campuses} />}
+        <section id="academic-calendar" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <header>
+            <h2 className="text-2xl font-black text-slate-900">Academic calendar</h2>
+            <p className="mt-1 text-sm text-slate-600">Set the dates once for the whole year. Reuse or edit the timetable only when you prepare each term.</p>
+            <ol aria-label="Academic calendar workflow" className="mt-3 grid gap-2 sm:grid-cols-3">
+              <li className="rounded-xl bg-brand-50 p-2 text-sm font-bold text-brand-900">1. Prepare session</li>
+              <li className="rounded-xl bg-slate-50 p-2 text-sm font-bold text-slate-800">2. Review timetable</li>
+              <li className="rounded-xl bg-slate-50 p-2 text-sm font-bold text-slate-800">3. Activate term</li>
+            </ol>
+          </header>
         {workspace.canPlan && termCampuses.length>0 && <NewAcademicSession campuses={termCampuses} suggestedSession={suggestedSession} busy={busyId!==null}
           onCreate={payload=>submit(payload,"prepare-session")} />}
-
-        {(workspace.canPlan || sectionalUnits.length > 0) && (
-          <section className="grid gap-5 xl:grid-cols-2">
-            {workspace.canPlan && (canCreateTerm || editingTermId) && <div id="academic-term-editor" className="scroll-mt-6 rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
-                Academic term
-              </p>
-              <h2 className="mt-2 text-xl font-black">{editingTermId ? "Edit saved academic term" : "Set up the school term"}</h2>
+            {workspace.canPlan && (canCreateTerm || editingTermId) && <div id="academic-term-editor" className="scroll-mt-6 rounded-xl border border-slate-200 bg-white p-4">
+              <button type="button" aria-expanded={showIndividualTermEditor||Boolean(editingTermId)} aria-controls="individual-term-fields" onClick={()=>{
+                if(editingTermId)return;
+                setShowIndividualTermEditor(open=>!open);
+              }} className="flex min-h-11 w-full items-center justify-between text-left text-sm font-bold text-slate-700">
+                {editingTermId?"Edit saved term":"Add an individual term (exception only)"}
+                <span aria-hidden="true">{showIndividualTermEditor||editingTermId?"−":"+"}</span>
+              </button>
+              {(showIndividualTermEditor||editingTermId)&&<div id="individual-term-fields">
+              {!editingTermId&&<p className="text-sm text-slate-600">Use this only if a single term is missing or you need a custom term. A new session already creates all three terms.</p>}
               {editingTermId && <p className="mt-2 text-sm text-amber-800">Changes will update this record, not create another. Approved or active terms require a documented reason and preserve revision history.</p>}
               <div className="mt-5 grid gap-3 sm:grid-cols-2">
                 <select
@@ -546,18 +571,18 @@ export function AcademicDeliveryWorkspace({
                   placeholder="Term name"
                   className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
                 /></label>
-                <input
+                <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Term starts</span><input
                   type="date"
                   value={termStartDate}
                   onChange={(event) => setTermStartDate(event.target.value)}
                   className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                />
-                <input
+                /></label>
+                <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Term ends</span><input
                   type="date"
                   value={termEndDate}
                   onChange={(event) => setTermEndDate(event.target.value)}
                   className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
-                />
+                /></label>
               </div>
               {editingTermId && <label className="mt-3 block text-xs font-bold text-slate-700">Reason for correcting this academic term
                 <textarea value={termEditReason} onChange={(event) => setTermEditReason(event.target.value)}
@@ -577,9 +602,118 @@ export function AcademicDeliveryWorkspace({
                 )}
                 {editingTermId ? "Save term changes" : "Create draft term"}
               </button>
-              {editingTermId && <button type="button" disabled={busyId !== null} onClick={() => setEditingTermId(null)} className="ml-3 rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700">Cancel editing</button>}
+              {editingTermId && <button type="button" disabled={busyId !== null} onClick={() => {setEditingTermId(null);setShowIndividualTermEditor(false);setTermCode("");setTermName("");setTermStartDate("");setTermEndDate("");setTermEditReason("");}} className="ml-3 rounded-full border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700">Cancel editing</button>}
+              </div>}
             </div>}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+          <div>
+            <p className="text-sm font-black text-slate-900">School record management</p>
+            <p className="text-xs text-slate-600">Approved records can be corrected with reasons and audit history. Archived records remain available for restoration.</p>
+          </div>
+          <label className="flex items-center gap-2 text-sm font-bold text-brand-800">
+            <input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); setCurriculumStatus(""); setCurriculumClass(""); setCurriculumPage(0); }} />
+            Show archived and removed ({workspace.terms.filter((term) => ["archived", "removed"].includes(term.status)).length + workspace.streams.filter((stream) => ["archived", "removed"].includes(stream.status)).length})
+          </label>
+        </div>
 
+        <section>
+          <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
+            Saved term dates
+          </p>
+          <h2 className="mt-2 text-xl font-black">Review timetable and activate each term</h2>
+          <p className="mt-1 text-sm text-slate-600">Do not recreate a saved term. Review its timetable, then activate when the previous term is closed and the school is ready.</p>
+          {visibleTerms.length === 0 ? (
+            <Empty text={showArchived ? "No academic term records exist." : "No visible academic terms. Select Show archived and removed to see previous records."} />
+          ) : (
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              {visibleTerms.map((term) => (
+                <article
+                  key={term.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-black">
+                        {term.sessionLabel} · {term.termName}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-600">{term.campusId ? workspace.campuses.find(c => c.id === term.campusId)?.name ?? "Campus" : "Organisation-wide"}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {formatDate(term.startDate)} → {formatDate(term.endDate)}
+                      </p>
+                    </div>
+                    <Badge status={term.status} />
+                  </div>
+                  {workspace.canPlan && canManageTerm(term) && (term.status === "draft" || (term.status === "active" && term.startDate > new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}))) && (() => {
+                    const campus = term.campusId ?? (workspace.campuses.length === 1 ? workspace.campuses[0].id : null);
+                    const prior=workspace.terms.filter(previous=>previous.id!==term.id&&previous.endDate<term.startDate&&(previous.campusId===campus||previous.campusId===null));
+                    const sameSession=prior.filter(previous=>previous.sessionLabel===term.sessionLabel&&["active","closed"].includes(previous.status)).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0];
+                    const startYear=Number(term.sessionLabel.slice(0,4));
+                    const previousSession=(startYear-1)+"/"+startYear;
+                    const priorThird=term.termName.trim().toLowerCase()==="first term" && term.sessionLabel===startYear+"/"+(startYear+1)?
+                      prior.filter(previous=>previous.sessionLabel===previousSession&&previous.termName.trim().toLowerCase()==="third term"&&["active","closed"].includes(previous.status)).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0]:undefined;
+                    const source=sameSession??priorThird;
+                    return campus && source ? <div className="mt-3"><SimpleTermSetup key={term.id} school={organisationId} scope={{campus,source:source.id,target:term.id}} /></div> : null;
+                  })()}
+                  {workspace.canPlan && canManageTerm(term) && ["draft", "active"].includes(term.status) && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button type="button" disabled={busyId !== null} onClick={() => editTerm(term)} className="rounded-full border border-brand-500 px-3 py-2 text-xs font-black text-brand-700">
+                        {term.status==="draft"?"Edit term details":"Edit approved term details"}
+                      </button>
+                      {term.status === "active" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="inline-flex min-h-11 items-center rounded-full border border-amber-600 px-3 py-2 text-xs font-black text-amber-900">Close term</Link>}
+                      {term.status === "draft" && <button
+                        type="button"
+                        onClick={() =>
+                          void submit(
+                            {
+                              mode: "term_action",
+                              termId: term.id,
+                              action: "activate",
+                              note: "Approved academic execution baseline activated.",
+                            },
+                            "activate-term-" + term.id,
+                          )
+                        }
+                        className="rounded-full bg-emerald-700 px-3 py-2 text-xs font-black text-white"
+                      >
+                        Activate term
+                      </button>}
+                      {term.status === "draft" && <button
+                        type="button"
+                        onClick={() =>
+                          void submit(
+                            {
+                              mode: "term_action",
+                              termId: term.id,
+                              action: "cancel",
+                              note: "Draft term cancelled before activation.",
+                            },
+                            "cancel-term-" + term.id,
+                          )
+                        }
+                        className="rounded-full border border-slate-200 px-3 py-2 text-xs font-black text-slate-600"
+                      >
+                        Cancel
+                      </button>}
+                    </div>
+                  )}
+                  {workspace.canPlan && canManageTerm(term) && term.status === "closed" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="mt-3 inline-flex rounded-lg border px-3 py-2 text-xs font-bold text-brand-700">{term.academicReviewPending ? "Academic review pending · Continue" : "Academic review"}</Link>}
+                  {workspace.canPlan && canManageTerm(term) && <AcademicRecordManagement
+                    kind="term" status={term.status} revisionNumber={term.revisionNumber}
+                    archivedAt={term.archivedAt} archiveReason={term.archiveReason} removedAt={term.removedAt} history={term.history}
+                    busy={busyId !== null} onManage={(action, reason) => manageTerm(term.id, action, reason)}
+                  />}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        </section>
+
+        {workspace.canPlan && <ClassSubjectSetup catalog={catalog} campuses={workspace.campuses} />}
+
+        {(workspace.canPlan || sectionalUnits.length > 0) && (
+          <section>
             <div id="academic-stream-editor" className="scroll-mt-6 rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
               <p className="text-xs font-black uppercase tracking-[0.16em] text-violet-700">
                 Curriculum delivery stream
@@ -729,111 +863,7 @@ export function AcademicDeliveryWorkspace({
               )}
             </div>
           </section>
-        )}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-          <div>
-            <p className="text-sm font-black text-slate-900">School record management</p>
-            <p className="text-xs text-slate-600">Approved records can be corrected with reasons and audit history. Archived records remain available for restoration.</p>
-          </div>
-          <label className="flex items-center gap-2 text-sm font-bold text-brand-800">
-            <input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); setCurriculumStatus(""); setCurriculumClass(""); setCurriculumPage(0); }} />
-            Show archived and removed ({workspace.terms.filter((term) => ["archived", "removed"].includes(term.status)).length + workspace.streams.filter((stream) => ["archived", "removed"].includes(stream.status)).length})
-          </label>
-        </div>
-
-        <section>
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
-            Academic terms
-          </p>
-          <h2 className="mt-2 text-2xl font-black">Execution baseline</h2>
-          {visibleTerms.length === 0 ? (
-            <Empty text={showArchived ? "No academic term records exist." : "No visible academic terms. Select Show archived and removed to see previous records."} />
-          ) : (
-            <div className="mt-4 grid gap-3 lg:grid-cols-2">
-              {visibleTerms.map((term) => (
-                <article
-                  key={term.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-black">
-                        {term.sessionLabel} · {term.termName}
-                      </p>
-                      <p className="text-xs font-semibold text-slate-600">{term.campusId ? workspace.campuses.find(c => c.id === term.campusId)?.name ?? "Campus" : "Organisation-wide"}</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {formatDate(term.startDate)} → {formatDate(term.endDate)}
-                      </p>
-                    </div>
-                    <Badge status={term.status} />
-                  </div>
-                  {workspace.canPlan && canManageTerm(term) && (term.status === "draft" || (term.status === "active" && term.startDate > new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}))) && (() => {
-                    const campus = term.campusId ?? (workspace.campuses.length === 1 ? workspace.campuses[0].id : null);
-                    const prior=workspace.terms.filter(previous=>previous.id!==term.id&&previous.endDate<term.startDate&&(previous.campusId===campus||previous.campusId===null));
-                    const sameSession=prior.filter(previous=>previous.sessionLabel===term.sessionLabel&&["active","closed"].includes(previous.status)).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0];
-                    const startYear=Number(term.sessionLabel.slice(0,4));
-                    const previousSession=(startYear-1)+"/"+startYear;
-                    const priorThird=term.termName.trim().toLowerCase()==="first term" && term.sessionLabel===startYear+"/"+(startYear+1)?
-                      prior.filter(previous=>previous.sessionLabel===previousSession&&previous.termName.trim().toLowerCase()==="third term"&&["active","closed"].includes(previous.status)).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0]:undefined;
-                    const source=sameSession??priorThird;
-                    return campus && source ? <div className="mt-3"><SimpleTermSetup key={term.id} school={organisationId} scope={{campus,source:source.id,target:term.id}} /></div> : null;
-                  })()}
-                  {workspace.canPlan && canManageTerm(term) && ["draft", "active"].includes(term.status) && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button type="button" disabled={busyId !== null} onClick={() => editTerm(term)} className="rounded-full border border-brand-500 px-3 py-2 text-xs font-black text-brand-700">
-                        {term.status === "draft" ? "Edit draft" : "Edit approved term"}
-                      </button>
-                      {term.status === "active" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="inline-flex min-h-11 items-center rounded-full border border-amber-600 px-3 py-2 text-xs font-black text-amber-900">Close term</Link>}
-                      {term.status === "draft" && <button
-                        type="button"
-                        onClick={() =>
-                          void submit(
-                            {
-                              mode: "term_action",
-                              termId: term.id,
-                              action: "activate",
-                              note: "Approved academic execution baseline activated.",
-                            },
-                            "activate-term-" + term.id,
-                          )
-                        }
-                        className="rounded-full bg-emerald-700 px-3 py-2 text-xs font-black text-white"
-                      >
-                        Activate
-                      </button>}
-                      {term.status === "draft" && <button
-                        type="button"
-                        onClick={() =>
-                          void submit(
-                            {
-                              mode: "term_action",
-                              termId: term.id,
-                              action: "cancel",
-                              note: "Draft term cancelled before activation.",
-                            },
-                            "cancel-term-" + term.id,
-                          )
-                        }
-                        className="rounded-full border border-slate-200 px-3 py-2 text-xs font-black text-slate-600"
-                      >
-                        Cancel
-                      </button>}
-                    </div>
-                  )}
-                  {workspace.canPlan && canManageTerm(term) && term.status === "closed" && <Link href={`/khpos/${organisationId}/academic-assurance?closeTerm=${term.id}`} className="mt-3 inline-flex rounded-lg border px-3 py-2 text-xs font-bold text-brand-700">{term.academicReviewPending ? "Academic review pending · Continue" : "Academic review"}</Link>}
-                  {workspace.canPlan && canManageTerm(term) && <AcademicRecordManagement
-                    kind="term" status={term.status} revisionNumber={term.revisionNumber}
-                    archivedAt={term.archivedAt} archiveReason={term.archiveReason} removedAt={term.removedAt} history={term.history}
-                    busy={busyId !== null} onManage={(action, reason) => manageTerm(term.id, action, reason)}
-                  />}
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section>
+        )}        <section>
           <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
             Curriculum execution
           </p>

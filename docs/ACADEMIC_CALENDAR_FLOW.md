@@ -1,0 +1,4 @@
+# One academic calendar workflow
+Teaching Plans presents a single calendar panel before curriculum setup. The primary route is **Prepare a new academic session (all three terms)**; provide approved dates once. Saved terms are directly below, with **Check timetable coverage**, **Reuse unchanged setup**, then **Activate term** only when permitted. Timetable reuse does not create the term calendar separately or activate it.
+
+The existing individual-term form is collapsed under **Add an individual term (exception only)**. The existing term card's Edit action opens this editor with the same term ID, not a new term. New manual entries warn about a matching name/session or overlapping campus dates before issuing a create request. All server-side authorization, term approval/history, session preparation and timetable safeguards are unchanged. No academic, finance, timetable or learner record is changed by the interface refactor.
