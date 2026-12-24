@@ -395,7 +395,7 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
     </>}
     {plan?.canManage && plan.rules.length > 0 && <details className="space-y-3">
       <summary className="font-bold">When recurring duties run</summary>
-      <p className="text-sm">Choose how each rule responds to published closures and days without regular lessons. Already assigned work stays available for review.</p>
+      <p className="text-sm">Daily readiness, teaching routines and standard school reviews run only during an active academic term. Published school closures and days without regular lessons pause them during midterm and holidays. Other administrative duties follow their selected schedule. Completed work remains in history.</p>
       {plan.rules.map(rule => <label key={rule.id} className="block text-sm">{rule.name}
         <select className={field} value={rule.mode} disabled={busy} onChange={event => {
           void mutate({action:"rule",id:rule.id,dayMode:event.target.value},"Duty scheduling updated.");
