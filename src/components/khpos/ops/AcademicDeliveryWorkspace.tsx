@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { SimpleTermSetup } from "./SimpleTermSetup";
+import { NewAcademicSession } from "./NewAcademicSession";
 import { AcademicRecordManagement } from "@/components/khpos/ops/AcademicRecordManagement";
 import type {
   KhposOpsAcademicDeliveryWorkspace,
@@ -391,6 +392,9 @@ export function AcademicDeliveryWorkspace({
   const termPermissions = workspace.termPermissions;
   const termCampuses = workspace.campuses.filter(c => termPermissions?.campusIds.includes(c.id));
   const canCreateTerm = Boolean(termCampuses.length || termPermissions?.organisationWide);
+  const latestSessionYear=workspace.terms.reduce((year,term)=>/^\d{4}\/\d{4}$/.test(term.sessionLabel)&&Number(term.sessionLabel.slice(5))===Number(term.sessionLabel.slice(0,4))+1?Math.max(year,Number(term.sessionLabel.slice(0,4))):year,new Date().getFullYear()-1);
+  const suggestedSession=(latestSessionYear+1)+"/"+(latestSessionYear+2);
+
   const canManageTerm = (term: KhposOpsAcademicDeliveryWorkspace["terms"][number]) => term.campusId
     ? Boolean(termPermissions?.campusIds.includes(term.campusId))
     : Boolean(termPermissions?.legacyOrganisationWide);
@@ -499,6 +503,9 @@ export function AcademicDeliveryWorkspace({
         )}
 
         {workspace.canPlan && <ClassSubjectSetup catalog={catalog} campuses={workspace.campuses} />}
+        {workspace.canPlan && termCampuses.length>0 && <NewAcademicSession campuses={termCampuses} suggestedSession={suggestedSession} busy={busyId!==null}
+          onCreate={payload=>submit(payload,"prepare-session")} />}
+
         {(workspace.canPlan || sectionalUnits.length > 0) && (
           <section className="grid gap-5 xl:grid-cols-2">
             {workspace.canPlan && (canCreateTerm || editingTermId) && <div id="academic-term-editor" className="scroll-mt-6 rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
@@ -763,10 +770,13 @@ export function AcademicDeliveryWorkspace({
                   </div>
                   {workspace.canPlan && canManageTerm(term) && (term.status === "draft" || (term.status === "active" && term.startDate > new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}))) && (() => {
                     const campus = term.campusId ?? (workspace.campuses.length === 1 ? workspace.campuses[0].id : null);
-                    const source = workspace.terms.filter(previous => previous.id !== term.id && previous.sessionLabel === term.sessionLabel &&
-                      ["active","closed"].includes(previous.status) && previous.endDate < term.startDate &&
-                      (previous.campusId === campus || previous.campusId === null))
-                      .sort((a,b) => b.endDate.localeCompare(a.endDate))[0];
+                    const prior=workspace.terms.filter(previous=>previous.id!==term.id&&previous.endDate<term.startDate&&(previous.campusId===campus||previous.campusId===null));
+                    const sameSession=prior.filter(previous=>previous.sessionLabel===term.sessionLabel&&["active","closed"].includes(previous.status)).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0];
+                    const startYear=Number(term.sessionLabel.slice(0,4));
+                    const previousSession=(startYear-1)+"/"+startYear;
+                    const priorThird=term.termName.trim().toLowerCase()==="first term" && term.sessionLabel===startYear+"/"+(startYear+1)?
+                      prior.filter(previous=>previous.sessionLabel===previousSession&&previous.termName.trim().toLowerCase()==="third term"&&["active","closed"].includes(previous.status)).sort((a,b)=>b.endDate.localeCompare(a.endDate))[0]:undefined;
+                    const source=sameSession??priorThird;
                     return campus && source ? <div className="mt-3"><SimpleTermSetup key={term.id} school={organisationId} scope={{campus,source:source.id,target:term.id}} /></div> : null;
                   })()}
                   {workspace.canPlan && canManageTerm(term) && ["draft", "active"].includes(term.status) && (

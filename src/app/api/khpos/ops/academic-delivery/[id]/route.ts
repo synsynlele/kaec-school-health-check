@@ -15,6 +15,7 @@ import {
   createKhposOpsAcademicObservation,
   createKhposOpsAcademicStream,
   createKhposOpsAcademicTerm,
+  prepareKhposAcademicSession,
   escalateKhposOpsAcademicDebt,
   getKhposOpsAcademicDelivery,
   KhposOpsAcademicDeliveryError,
@@ -121,6 +122,16 @@ export async function POST(
   try {
     const user = await authenticatedUser(request);
     const mode = clean(payload.mode);
+
+    if(mode==="create_session"){
+      const dates=payload.dates;
+      if(payload.confirmed!==true||!validUuid(payload.campusId)||!/^\d{4}\/\d{4}$/.test(clean(payload.sessionLabel))
+        ||!Array.isArray(dates)||dates.length!==3||dates.some(d=>!d||typeof d!=="object"||!dateString(d.start)||!dateString(d.end))){
+        return NextResponse.json({ok:false,error:"Choose the campus and enter all three approved term dates."},{status:400});
+      }
+      const academic=await prepareKhposAcademicSession(id,user.id,{campusId:payload.campusId,sessionLabel:clean(payload.sessionLabel),dates:dates.map(d=>({start:dateString(d.start),end:dateString(d.end)}))});
+      return NextResponse.json({ok:true,academic});
+    }
 
     if (mode === "create_term" || mode === "update_term") {
       const campusId = payload.campusId === null ? null : validUuid(payload.campusId) ? payload.campusId : undefined;
