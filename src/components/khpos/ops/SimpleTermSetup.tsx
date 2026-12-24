@@ -37,8 +37,8 @@ export function SimpleTermSetup({school,scope,onPrepared}:{school:string;scope:S
   const payload=pending??{...scope,action:"coverage_prepare",request:crypto.randomUUID(),token:preview.token,confirmed:true};
   setPending(payload);const receipt=await request(payload);setResult(receipt);setPreview(null);setPending(null);onPrepared?.();
  });}
- return <section className="space-y-3 rounded-2xl border border-brand-200 bg-brand-50/30 p-3 sm:p-4" aria-label="Prepare next term">
-  {!preview&&!result&&<><p className="text-sm text-slate-700">Reuse the previous weekly timetable, including verified departmental and combined classes. New-term schemes, grades, attendance and finance remain separate.</p><button type="button" className={button} onClick={()=>void review()} disabled={busy}>{busy?"Checking…":"Check timetable coverage"}</button></>}
+ return <section className="space-y-3 rounded-2xl border border-brand-200 bg-brand-50/30 p-3 sm:p-4" aria-label="Review and reuse previous timetable">
+  {!preview&&!result&&<><p className="text-sm text-slate-700">The term dates are already saved. Check and reuse the previous weekly timetable, including verified departmental and combined classes.</p><button type="button" className={button} onClick={()=>void review()} disabled={busy}>{busy?"Checking…":"Check timetable coverage"}</button></>}
   {preview&&<>
    <h3 className="font-bold text-slate-900">{preview.source.name} → {preview.target.name}</h3>
    <p className="text-sm"><strong>{preview.already}</strong> of <strong>{preview.sourceSlots}</strong> previous periods already scheduled; <strong>{preview.ready}</strong> ready to restore.</p>
@@ -49,11 +49,11 @@ export function SimpleTermSetup({school,scope,onPrepared}:{school:string;scope:S
    {pending&&<button type="button" className="ml-2 min-h-11 text-sm font-bold text-brand-800 underline" onClick={()=>void review()} disabled={busy}>Refresh status</button>}
   </>}
   {result&&<>
-   <h3 className="font-black text-emerald-900">Term setup prepared</h3>
+   <h3 className="font-black text-emerald-900">Timetable ready</h3>
    <p className="text-sm">{result.already} of {result.sourceSlots} previous periods now scheduled. {result.copiedSlots} restored. {result.createdAssignments} operational assignments created. No term activation or publication.</p>
    {result.review>0&&<details className="rounded-lg border border-amber-200 p-2"><summary className="cursor-pointer text-sm font-bold text-amber-900">{result.review} period exceptions</summary><ReviewItems items={result.rows.filter(row=>row.status==="review")}/></details>}
-   <p className="text-sm text-slate-700">The school can prepare its timetable now; curriculum approval remains a separate task for real new-term schemes.</p>
-   <button type="button" className="min-h-11 font-bold text-brand-800 underline text-sm" disabled={busy} onClick={()=>void review()}>Check next-term setup again</button>
+   <p className="text-sm text-slate-700">Review the weekly timetable if anything has changed. Curriculum approval stays separate.</p>
+   <button type="button" className="min-h-11 font-bold text-brand-800 underline text-sm" disabled={busy} onClick={()=>void review()}>Check timetable again</button>
   </>}
   {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
  </section>;
