@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { TeachingAssignmentRollover } from "./TeachingAssignmentRollover";
+import { SimpleTermSetup } from "./SimpleTermSetup";
 
 type Term={id:string;name:string;session:string;status:string;start:string;end:string;organisationWide:boolean};
 type Campus={id:string;name:string;terms:Term[]};
@@ -65,7 +66,8 @@ export function TimetableRollover({school,onCopied}:{school:string;onCopied:()=>
         <label className="grid gap-1 text-sm font-semibold">Destination term<select className={control} value={target} disabled={locked||!source} onChange={e=>{setTarget(e.target.value);clear();}}>
           <option value="">Choose next term</option>{choices.map(t=><option key={t.id} value={t.id}>{t.name} · {t.start}–{t.end}{t.organisationWide?" · School-wide":""}</option>)}</select></label>
       </div>}
-    {campus&&source&&target&&<TeachingAssignmentRollover key={campus+source+target} school={school} scope={scope}/>}
+    {campus&&source&&target&&<SimpleTermSetup key={"simple"+campus+source+target} school={school} scope={scope} onPrepared={onCopied}/>}
+    {campus&&source&&target&&<details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-bold">Advanced assignment reuse</summary><TeachingAssignmentRollover key={campus+source+target} school={school} scope={scope}/></details>}
     {options&&options.length>0&&<button type="button" className={button} disabled={locked||!campus||!source||!target} onClick={()=>void loadPreview()}>Preview weekly slots</button>}
     {preview&&<div className="space-y-3">
       <p className="text-sm font-semibold">{preview.source.name} → {preview.target.name}: {ready.length} ready, {preview.rows.filter(r=>r.status==="already").length} already scheduled, {preview.rows.filter(r=>r.status==="review").length} to review.</p>

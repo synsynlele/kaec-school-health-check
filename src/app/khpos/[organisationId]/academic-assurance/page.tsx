@@ -10,11 +10,13 @@ export const metadata: Metadata = {
 
 export default async function KhposOperationsAcademicAssurancePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ organisationId: string }>;
+  searchParams: Promise<{closeTerm?:string}>;
 }) {
-  const { organisationId } = await params;
+  const [{organisationId},{closeTerm}]=await Promise.all([params,searchParams]);
   if (!UUID_RE.test(organisationId)) notFound();
 
-  return <AcademicAssuranceWorkspace organisationId={organisationId} />;
+  return <AcademicAssuranceWorkspace organisationId={organisationId} initialCloseTerm={closeTerm && UUID_RE.test(closeTerm) ? closeTerm : undefined} />;
 }

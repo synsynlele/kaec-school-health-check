@@ -1,6 +1,6 @@
 "use client";
 
-import { actionDestination } from "@/components/khpos/actionDestination";
+import { actionDestination, focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -55,9 +55,10 @@ function formatDate(value: string | null | undefined) {
 }
 
 export function AcademicAssuranceWorkspace({
-  organisationId,
+  organisationId,initialCloseTerm,
 }: {
   organisationId: string;
+  initialCloseTerm?: string;
 }) {
   const supabase = useMemo(() => createBrowserSupabaseClient(), []);
   const [workspace, setWorkspace] =
@@ -68,7 +69,7 @@ export function AcademicAssuranceWorkspace({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [myUserId, setMyUserId] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>((): Record<string,string> => initialCloseTerm ? {"close-term":initialCloseTerm} : {});
   const [flags, setFlags] = useState<Record<string, boolean>>({});
 
   async function token() {
@@ -119,6 +120,12 @@ export function AcademicAssuranceWorkspace({
       active = false;
     };
   }, [organisationId, supabase]);
+
+  useEffect(() => {
+    if (!initialCloseTerm || !workspace?.canCoordinate || !workspace.terms.some(t=>t.id===initialCloseTerm)) return;
+    const frame=requestAnimationFrame(()=>focusActionDestination(document.getElementById("assurance-closeout")));
+    return ()=>cancelAnimationFrame(frame);
+  },[initialCloseTerm,workspace?.canCoordinate,workspace?.terms]);
 
   async function submit(payload: Record<string, unknown>, busyKey: string) {
     const accessToken = await token();
@@ -402,12 +409,14 @@ export function AcademicAssuranceWorkspace({
           </section>
 
           {workspace.canCoordinate ? (
-            <section id="assurance-closeout" className="scroll-mt-24 space-y-4">
+            <section id="assurance-closeout" tabIndex={-1} className="scroll-mt-24 space-y-4">
               <SectionHeading
                 eyebrow="Academic close-out"
                 title="Review outstanding work before closing the term"
               />
+              {initialCloseTerm && <p className="text-sm font-semibold"><Link href={`/khpos/${organisationId}/academic-delivery`} className="text-brand-700 underline">Return to Teaching Plans</Link></p>}
               <CloseoutCreatePanel
+                initialOpen={Boolean(initialCloseTerm && workspace.terms.some(t=>t.id===initialCloseTerm&&t.status==="active") && !workspace.closeouts.some(item=>item.termId===initialCloseTerm&&item.status!=="cancelled"))}
                 workspace={workspace}
                 values={values}
                 busyId={busyId}
@@ -417,7 +426,7 @@ export function AcademicAssuranceWorkspace({
               {workspace.closeouts.length === 0 ? (
                 <Empty text="No academic close-out has been prepared." />
               ) : (
-                workspace.closeouts.map((item) => (
+                [...workspace.closeouts].sort((a,b)=>Number(b.termId===initialCloseTerm)-Number(a.termId===initialCloseTerm)).map((item) => (
                   <CloseoutCard
                     key={item.id}
                     item={item}
@@ -1859,21 +1868,22 @@ function CorrectionCard({
 }
 
 function CloseoutCreatePanel({
-  workspace,
+  initialOpen,workspace,
   values,
   busyId,
   setValue,
   submit,
 }: {
+  initialOpen?: boolean;
   workspace: KhposOpsAcademicAssuranceWorkspace;
   values: Record<string, string>;
   busyId: string | null;
   setValue: (key: string, value: string) => void;
   submit: (payload: Record<string, unknown>, key: string) => Promise<boolean>;
 }) {
-  const termId = values["close-term"] || "";
+  const termId = workspace.terms.some(t=>t.id===values["close-term"]&&t.status==="active") ? values["close-term"] : "";
   return (
-    <details className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+    <details open={initialOpen || undefined} className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
       <summary className="cursor-pointer text-sm font-black">
         Prepare academic term close-out
       </summary>
