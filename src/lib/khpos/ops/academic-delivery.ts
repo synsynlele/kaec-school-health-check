@@ -158,6 +158,7 @@ export interface KhposOpsAcademicDeliveryWorkspace {
   organisation: { id: string; name: string };
   membershipRole: string;
   sectionalStreamUnitIds?: string[];
+  termPermissions?: { campusIds: string[]; organisationWide: boolean; legacyOrganisationWide: boolean };
   generatedAt: string;
   canPlan: boolean;
   canMonitor: boolean;
@@ -209,7 +210,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function statusFor(message: string | undefined) {
-  return /membership|partnership|only the|only academic|assigned teacher|cannot|not found|requires an active|must be approved|outside/i.test(
+  return /membership|partnership|only the|only academic|does not permit|assigned teacher|cannot|not found|requires an active|must be approved|outside/i.test(
     message ?? "",
   )
     ? 403
@@ -250,7 +251,7 @@ export async function getKhposOpsAcademicDelivery(
   // The existing O12 RPC provides authoritative access checks and school-scoped
   // records. Decorate ONLY those visible records with the new lifecycle metadata.
   const [{ data: termRecords, error: termError }, { data: streamRecords, error: streamError },
-    { data: historyRecords, error: historyError }] = await Promise.all([
+    { data: historyRecords, error: historyError }, { data: termPermissions, error: permissionError }] = await Promise.all([
     admin().from("khpos_ops_academic_terms")
       .select("id,revision_number,archived_at,archive_reason,removed_at")
       .eq("organisation_id", organisationId),
@@ -260,6 +261,7 @@ export async function getKhposOpsAcademicDelivery(
     admin().from("khpos_ops_academic_record_audit")
       .select("id,record_kind,record_id,action,reason,created_at")
       .eq("organisation_id", organisationId).order("created_at", { ascending: false }).limit(250),
+    admin().rpc("khpos_ops_academic_term_permissions_server", { p_actor_user_id: userId, p_organisation_id: organisationId }),
   ]);
   if (termError || streamError || historyError) {
     throw new KhposOpsAcademicDeliveryError(
@@ -267,6 +269,10 @@ export async function getKhposOpsAcademicDelivery(
       503,
     );
   }
+  // Fail closed for term controls only if the scope RPC is unavailable.
+  workspace.termPermissions = !permissionError && isObject(termPermissions)
+    ? termPermissions as unknown as KhposOpsAcademicDeliveryWorkspace["termPermissions"]
+    : { campusIds: [], organisationWide: false, legacyOrganisationWide: false };
   const termMeta = new Map((termRecords ?? []).map((item) => [item.id, item]));
   const streamMeta = new Map((streamRecords ?? []).map((item) => [item.id, item]));
   const histories = new Map<string, AcademicRecordHistory[]>();

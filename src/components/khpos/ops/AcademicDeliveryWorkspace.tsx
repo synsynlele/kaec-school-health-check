@@ -146,7 +146,6 @@ export function AcademicDeliveryWorkspace({
 
       const next = body.academic;
       setWorkspace(next);
-      setTermCampusId((current) => current || next.campuses[0]?.id || "");
       setStreamCampusId((current) => current || next.campuses[0]?.id || "");
       setStreamUnitId((current) => current || next.units[0]?.id || "");
       setTeacherAssignmentId(
@@ -216,13 +215,14 @@ export function AcademicDeliveryWorkspace({
   }
   async function createTerm() {
     if (
+      !termCampusId ||
       !sessionLabel.trim() ||
       !termCode.trim() ||
       !termName.trim() ||
       !termStartDate ||
       !termEndDate
     ) {
-      setError("Session, term code/name and start/end dates are required.");
+      setError("Choose the campus (or organisation-wide, if authorised), session, term code/name and dates.");
       return;
     }
 
@@ -230,7 +230,7 @@ export function AcademicDeliveryWorkspace({
       {
         mode: editingTermId ? "update_term" : "create_term",
         ...(editingTermId ? { termId: editingTermId } : {}),
-        campusId: termCampusId || null,
+        campusId: termCampusId === "organisation-wide" ? null : termCampusId,
         sessionLabel: sessionLabel.trim(),
         termCode: termCode.trim(),
         termName: termName.trim(),
@@ -320,7 +320,7 @@ export function AcademicDeliveryWorkspace({
   function editTerm(term: KhposOpsAcademicDeliveryWorkspace["terms"][number]) {
     setEditingTermId(term.id);
     setTermEditReason("");
-    setTermCampusId(term.campusId ?? "");
+    setTermCampusId(term.campusId ?? "organisation-wide");
     setSessionLabel(term.sessionLabel);
     setTermCode(term.termCode);
     setTermName(term.termName);
@@ -387,6 +387,12 @@ export function AcademicDeliveryWorkspace({
     );
   }
 
+  const termPermissions = workspace.termPermissions;
+  const termCampuses = workspace.campuses.filter(c => termPermissions?.campusIds.includes(c.id));
+  const canCreateTerm = Boolean(termCampuses.length || termPermissions?.organisationWide);
+  const canManageTerm = (term: KhposOpsAcademicDeliveryWorkspace["terms"][number]) => term.campusId
+    ? Boolean(termPermissions?.campusIds.includes(term.campusId))
+    : Boolean(termPermissions?.legacyOrganisationWide);
   const visibleTerms = workspace.terms.filter((term) => showArchived || !["archived", "removed"].includes(term.status));
   const curriculumStreams = workspace.streams.filter(stream => showArchived || !["archived", "removed"].includes(stream.status));
   const curriculumClasses = [...new Set(curriculumStreams.map(stream => stream.classLabel))].sort();
@@ -494,7 +500,7 @@ export function AcademicDeliveryWorkspace({
         {workspace.canPlan && <ClassSubjectSetup catalog={catalog} campuses={workspace.campuses} />}
         {(workspace.canPlan || sectionalUnits.length > 0) && (
           <section className="grid gap-5 xl:grid-cols-2">
-            {workspace.canPlan && <div id="academic-term-editor" className="scroll-mt-6 rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
+            {workspace.canPlan && (canCreateTerm || editingTermId) && <div id="academic-term-editor" className="scroll-mt-6 rounded-[30px] border border-slate-200 bg-white p-6 shadow-sm">
               <p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">
                 Academic term
               </p>
@@ -506,8 +512,9 @@ export function AcademicDeliveryWorkspace({
                   onChange={(event) => setTermCampusId(event.target.value)}
                   className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"
                 >
-                  <option value="">Organisation-wide</option>
-                  {workspace.campuses.map((campus) => (
+                  <option value="">Choose campus explicitly</option>
+                  {(termPermissions?.organisationWide || (editingTermId && termPermissions?.legacyOrganisationWide && termCampusId === "organisation-wide")) && <option value="organisation-wide">Organisation-wide</option>}
+                  {termCampuses.map((campus) => (
                     <option key={campus.id} value={campus.id}>
                       {campus.name}
                     </option>
@@ -552,7 +559,7 @@ export function AcademicDeliveryWorkspace({
               <button
                 type="button"
                 onClick={() => void createTerm()}
-                disabled={busyId !== null || Boolean(editingTermId && workspace.terms.find((term) => term.id === editingTermId)?.status !== "draft" && termEditReason.trim().length < 10)}
+                disabled={!termCampusId || busyId !== null || Boolean(editingTermId && workspace.terms.find((term) => term.id === editingTermId)?.status !== "draft" && termEditReason.trim().length < 10)}
                 className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-700 px-4 py-2 text-xs font-black text-white disabled:opacity-50"
               >
                 {busyId !== null ? (
@@ -746,13 +753,14 @@ export function AcademicDeliveryWorkspace({
                       <p className="text-sm font-black">
                         {term.sessionLabel} · {term.termName}
                       </p>
+                      <p className="text-xs font-semibold text-slate-600">{term.campusId ? workspace.campuses.find(c => c.id === term.campusId)?.name ?? "Campus" : "Organisation-wide"}</p>
                       <p className="mt-1 text-xs text-slate-500">
                         {formatDate(term.startDate)} → {formatDate(term.endDate)}
                       </p>
                     </div>
                     <Badge status={term.status} />
                   </div>
-                  {workspace.canPlan && ["draft", "active"].includes(term.status) && (
+                  {workspace.canPlan && canManageTerm(term) && ["draft", "active"].includes(term.status) && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button type="button" disabled={busyId !== null} onClick={() => editTerm(term)} className="rounded-full border border-brand-500 px-3 py-2 text-xs font-black text-brand-700">
                         {term.status === "draft" ? "Edit draft" : "Edit approved term"}
@@ -793,7 +801,7 @@ export function AcademicDeliveryWorkspace({
                       </button>}
                     </div>
                   )}
-                  {workspace.canPlan && <AcademicRecordManagement
+                  {workspace.canPlan && canManageTerm(term) && <AcademicRecordManagement
                     kind="term" status={term.status} revisionNumber={term.revisionNumber}
                     archivedAt={term.archivedAt} archiveReason={term.archiveReason} removedAt={term.removedAt} history={term.history}
                     busy={busyId !== null} onManage={(action, reason) => manageTerm(term.id, action, reason)}

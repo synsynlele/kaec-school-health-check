@@ -173,6 +173,8 @@ try {
    "Room clashes are never bypassed");
  assert.equal(detect([parallel[0],{...parallel[1],teacherUserId:parallel[0].teacherUserId}])[0].kind,"teacher",
    "Teacher clashes are never bypassed");
+ assert.equal(detect([{...parallel[0],termStartDate:"2026-09-01",termEndDate:"2026-12-18"},{...parallel[1],teacherUserId:parallel[0].teacherUserId,termStartDate:"2027-01-11",termEndDate:"2027-04-01"}]).length,0);
+ assert.equal(detect([parallel[0],{...parallel[1],campusId:otherCampus,teacherUserId:parallel[0].teacherUserId}])[0].kind,"teacher");
  assert.equal(detect([{...parallel[0],teachingGroupKind:null},{...parallel[1],teachingGroupKind:null}])[0].severity,"review",
    "Legacy unclassified lessons should require review, not be falsely confirmed");
  assert.equal(detect([{...parallel[0],teachingGroupKind:"whole_class"},parallel[1]])[0].severity,"conflict",
@@ -229,6 +231,11 @@ try {
  await assert.rejects(act(promoter,"period_add",{streamId:draftId,weekday:parallelDay,start:"17:00",end:"18:00",...groupFields("English")}),/Approve the Academic Delivery stream/);
  await act(promoter,"period_add",{streamId:stream,weekday:parallelDay,start:"17:00",end:"18:00",teachingGroupKind:"whole_class"});
  assert.ok((await read(promoter)).sectionalScheduleStreamIds.includes(stream));
+ // Repository lexical order: the restored historical index is independent of the subsequent stream-edit function.
+ const disabledPeriod = id(803);
+ await q("insert into khpos_ops_class_periods(id,organisation_id,stream_id,weekday,starts_at,ends_at,is_active,created_by) values($1,$2,$3,$4,'17:00','17:30',false,$5)",[disabledPeriod,org,draftId,parallelDay,promoter]);
+ await assert.rejects(q("insert into khpos_ops_class_periods(organisation_id,stream_id,weekday,starts_at,ends_at,created_by) values($1,$2,$3,'17:00','17:30',$4)",[org,draftId,parallelDay,promoter]),/khpos_period_unique/);
+ await db.exec(fs.readFileSync("supabase/migrations/20261116072454_active_timetable_period_uniqueness.sql","utf8"));
  await db.exec(fs.readFileSync("supabase/migrations/20261116120000_edit_timetable_subject.sql", "utf8"));
  const editable = (await read(guardian)).periods.find(p => p.streamId === stream && p.start === "17:00");
  assert.ok(editable);
@@ -244,6 +251,8 @@ try {
  const edited = (await read(guardian)).periods.find(p=>p.id===editable.id);
  assert.equal(edited.streamId,draftId);
  assert.equal(edited.subject,"English");
+ assert.equal((await q("select is_active from khpos_ops_class_periods where id=$1",[disabledPeriod]))[0].is_active,false);
+ await assert.rejects(q("insert into khpos_ops_class_periods(organisation_id,stream_id,weekday,starts_at,ends_at,created_by) values($1,$2,$3,'17:00','17:30',$4)",[org,draftId,parallelDay,promoter]),/khpos_active_period_unique/);
  assert.equal(edited.start,"17:00");
  await act(promoter,"period_edit",{periodId:editable.id,weekday:parallelDay,start:"17:10",end:"18:00"});
  assert.equal((await read(guardian)).periods.find(p=>p.id===editable.id).streamId,draftId);
@@ -255,6 +264,76 @@ try {
  await assert.rejects(act(promoter,"period_add",{streamId:stream,weekday:parallelDay,start:"18:00",end:"19:00",teachingGroupKind:"whole_class"}),/authorised academic leader/);
  console.log("Sectional Promoter: scoped stream drafts and approved-stream timetable creation passed.");
 
+
+ // Actual patched pre-rollover RPC blocks a legitimate next-term teacher.
+ const nextTerm=id(910), nextStream=id(911), campusB=id(912), termB=id(913), streamB=id(914), guardianB=id(915), teacherB=id(916);
+ await q("update khpos_ops_academic_terms set status='closed',end_date=current_date-1 where id=$1",[term]);
+ await q("update khpos_ops_academic_delivery_streams set status='closed' where term_id=$1",[term]);
+ await q("insert into khpos_ops_academic_terms(id,organisation_id,campus_id,start_date,end_date,status) values($1,$2,$3,current_date+1,current_date+31,'draft')",[nextTerm,org,campus]);
+ await q("insert into khpos_ops_academic_delivery_streams(id,organisation_id,term_id,campus_id,unit_id,class_label,subject_label,teacher_assignment_id,status) values($1,$2,$3,$4,$5,'JSS1','Mathematics',$6,'approved')",[nextStream,org,nextTerm,campus,unit,teacherAssignment]);
+ const sourceSlot=(await q("select id,weekday,to_char(starts_at,'HH24:MI') start,to_char(ends_at,'HH24:MI') end,room_label room from khpos_ops_class_periods where id=$1",[periodId]))[0];
+ const sourceBefore=(await q('select to_jsonb(p) data from khpos_ops_class_periods p where id=$1',[periodId]))[0].data;
+ const sessionsBefore=(await q('select count(*)::int n from khpos_ops_class_sessions'))[0].n;
+ const proposed={streamId:nextStream,weekday:sourceSlot.weekday,start:sourceSlot.start,end:sourceSlot.end,room:sourceSlot.room};
+ await assert.rejects(act(guardian,"period_add",proposed),/overlapping scheduled class/);
+ await db.exec(`
+  alter table public.khpos_ops_academic_terms add session_label text default '2026/2027',add term_name text default 'Synthetic';
+  create table public.khpos_class_subject_catalog(organisation_id uuid,campus_id uuid,label text,section text default '',available boolean default true);
+  create function khpos_private.ops_academic_member_role(uuid,uuid) returns text language sql stable as $$select 'member'::text$$;
+ `);
+ const termScope=fs.readFileSync("supabase/migrations/20261224150000_academic_term_scope_guard.sql","utf8");
+ await db.exec(termScope.slice(0,termScope.indexOf("create function khpos_private.term_scope_record")));
+ await db.exec(fs.readFileSync("supabase/migrations/20261224160000_timetable_term_rollover.sql","utf8"));
+ await act(guardian,"period_add",proposed); // new term no longer conflicts with closed history
+ const newSlot=(await q("select id from khpos_ops_class_periods where stream_id=$1 and is_active",[nextStream]))[0].id;
+ assert.equal((await q("select is_active from khpos_ops_class_periods where id=$1",[periodId]))[0].is_active,true);
+ // Another campus with overlapping effective dates and same teacher is still denied.
+ await q("insert into khpos_ops_campuses(id,organisation_id,name,status) values($1,$2,'Second Campus','active')",[campusB,org]);
+ await q("insert into khpos_ops_role_assignments(id,role_id,user_id,campus_id,status) values($1,$2,$3,$4,'active'),($5,$6,$7,$4,'active')",[guardianB,guardianRole,guardian,campusB,teacherB,teacherRole,teacher]);
+ await q("insert into khpos_ops_academic_terms(id,organisation_id,campus_id,start_date,end_date,status) values($1,$2,$3,current_date+5,current_date+25,'active')",[termB,org,campusB]);
+ await q("insert into khpos_ops_academic_delivery_streams(id,organisation_id,term_id,campus_id,class_label,subject_label,teacher_assignment_id,status) values($1,$2,$3,$4,'JSS1','Mathematics',$5,'active')",[streamB,org,termB,campusB,teacherB]);
+ await assert.rejects(act(guardian,"period_add",{...proposed,streamId:streamB}),/overlapping scheduled class/);
+ // Explicit preview of the identical slot recognizes it as already scheduled;
+ // disabled old/new periods stay untouched. Reuse after disabling only the new test fixture.
+ await q("insert into khpos_class_subject_catalog(organisation_id,campus_id,label) values($1,$2,'JSS1'),($1,null,'Mathematics')",[org,campus]);
+ const preview=async(actor=guardian)=>(await q("select public.khpos_timetable_rollover_preview($1,$2,$3,$4,$5) as data",[actor,org,campus,term,nextTerm]))[0].data;
+ assert.equal((await preview()).rows.find(x=>x.sourceId===periodId).status,'already');
+ await act(guardian,"period_disable",{periodId:newSlot});
+
+ // A matching destination with different teacher must be reviewed; a
+ // previously confirmed parallel group must be reconfirmed in Term 2.
+ const nextBio=id(920),nextGov=id(921),nextEnglish=id(922);
+ await q("insert into khpos_ops_academic_delivery_streams(id,organisation_id,term_id,campus_id,unit_id,class_label,subject_label,teacher_assignment_id,status) values($1,$4,$5,$6,$7,'SS2','Biology',$8,'approved'),($2,$4,$5,$6,$7,'SS2','Government',$9,'approved'),($3,$4,$5,$6,$7,'JSS1','English',$9,'approved')",[nextBio,nextGov,nextEnglish,org,nextTerm,campus,unit,teacherAssignment,observerAssignment]);
+ await q("insert into khpos_class_subject_catalog(organisation_id,campus_id,label) values($1,$2,'SS2'),($1,null,'Biology'),($1,null,'Government'),($1,null,'English')",[org,campus]);
+ const reviewed=await preview();
+ assert.equal(reviewed.rows.find(x=>x.sourceId===periodId).status,'ready');
+ assert.ok(reviewed.rows.some(x=>x.reason==='Teacher, section or subject mapping changed'));
+ assert.ok(reviewed.rows.some(x=>x.reason==='Reconfirm parallel learner groups for the new term'));
+ const apply=(actor,request,token,ids)=>q("select public.khpos_timetable_rollover_apply($1,$2,$3,$4,$5,$6,$7,$8) as data",[actor,org,campus,term,nextTerm,request,token,ids]).then(x=>x[0].data);
+ await assert.rejects(apply(teacher,id(917),reviewed.token,[periodId]),/does not permit/);
+ await assert.rejects(apply(guardian,id(917),reviewed.token,[periodId,periodId]),/Duplicate selected slot/);
+ await assert.rejects(apply(guardian,id(917),'0'.repeat(32),[periodId]),/Refresh the preview/);
+ await assert.rejects(apply(guardian,id(917),reviewed.token,[id(999)]),/Only ready slots/);
+ const reviewSlot=reviewed.rows.find(x=>x.status==='review').sourceId;
+ await assert.rejects(apply(guardian,id(917),reviewed.token,[periodId,reviewSlot]),/Only ready slots/);
+ assert.equal((await q('select count(*)::int n from khpos_ops_class_periods where stream_id=$1 and is_active',[nextStream]))[0].n,0);
+ const receipt=await apply(guardian,id(918),reviewed.token,[periodId]);
+ assert.equal(receipt.copied,1);
+ assert.equal(receipt.copiedIds.length,1);
+ assert.deepEqual(await apply(guardian,id(918),reviewed.token,[periodId]),receipt);
+ assert.equal((await preview()).rows.find(x=>x.sourceId===periodId).status,'already');
+ assert.equal((await q("select count(*)::int n from khpos_ops_class_periods where stream_id=$1 and is_active",[nextStream]))[0].n,1);
+ assert.equal((await q("select is_active from khpos_ops_class_periods where id=$1",[newSlot]))[0].is_active,false);
+ assert.equal((await q("select is_active from khpos_ops_class_periods where id=$1",[periodId]))[0].is_active,true);
+ assert.deepEqual((await q('select to_jsonb(p) data from khpos_ops_class_periods p where id=$1',[periodId]))[0].data,sourceBefore);
+ assert.equal((await q('select count(*)::int n from khpos_ops_class_sessions'))[0].n,sessionsBefore);
+ await act(guardian,"pilot_enable",{enabled:false});
+ await assert.rejects(apply(guardian,id(918),reviewed.token,[periodId]),/pilot is disabled/);
+ await act(guardian,"pilot_enable",{enabled:true});
+ await q("update khpos_ops_role_assignments set end_date=current_date-1 where id=$1",[guardianAssignment]);
+ // The other campus role and separate Custodian role cannot resume the first campus copy.
+ await assert.rejects(apply(guardian,id(918),reviewed.token,[periodId]),/does not permit/);
+ console.log("Timetable rollover: historic conflict reproduced and corrected, cross-campus overlapping teacher blocked, identical existing slot skipped, preview/atomic retry, stale and malformed selection denial, revoked role denied, disabled/history retained.");
  console.log("Assessment timetable: permissions, school isolation and full attendance-to-submission workflow passed.");
  console.log("Teaching presence/HQLS multi-school integration: "+checks+" checks passed.");
 } finally {await db.close();}

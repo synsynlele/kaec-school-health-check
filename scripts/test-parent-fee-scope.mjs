@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import {PGlite} from "@electric-sql/pglite";
+const db=new PGlite(),sql=fs.readFileSync("supabase/migrations/20261129111000_learner_fee_summary_receipts.sql","utf8");
+const fn=(needle)=>{const start=sql.indexOf(needle);assert.ok(start>=0);return sql.slice(start,sql.indexOf('$$;',start)+3)};
+const id=n=>"20000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [school,workspace,campus,historic,learner,ksiId,bill,parent,ksiParent,other,otherLearner,otherKsiId,otherBill,otherSchool,otherWorkspace,otherCampus,entry,oldBill]=Array.from({length:18},(_,i)=>id(i+1));
+const q=(sql,args=[])=>db.query(sql,args);
+const value=async(sql,args=[]) => (await q(sql,args)).rows[0].v;
+const localLink={id:ksiId,school,learner},links=[localLink],parents=[{school,parent}];
+const fee=(remote=parents,list=links,p=ksiParent,w=workspace)=>value('select public.khpos_parent_fee_totals_guarded($1,$2,$3,$4) v',[w,p,JSON.stringify(remote),JSON.stringify(list)]);
+const deny=(...args)=>assert.rejects(fee(...args),/Parent fee access unavailable/);
+try{
+ await db.exec(`create schema khpos_private; create role service_role; create role anon; create role authenticated;
+ create table public.organisations(id uuid,name text,status text,partner_status text,partner_entitlements text[]);
+ create table public.khpos_integrations(organisation_id uuid,external_tenant_id text,provider text,status text);
+ create table public.khpos_ops_campuses(id uuid,organisation_id uuid,status text);
+ create table public.khpos_ops_learner_anchors(id uuid,organisation_id uuid,campus_id uuid,status text,display_name text,external_learner_reference text);
+ create table public.khpos_finance_learners(school_id uuid,learner_id uuid,admission_number text,academic_term_id uuid);
+ create table public.khpos_finance_periods(id uuid,school_id uuid,campus_id uuid,term_id uuid);
+ create table public.khpos_ops_academic_terms(id uuid primary key,organisation_id uuid,campus_id uuid,term_name text,session_label text,start_date date);
+ create table public.khpos_finance_invoices(id uuid,school_id uuid,campus_id uuid,learner_id uuid,amount bigint,issued date,period_id uuid);
+ create table public.khpos_finance_entries(id uuid,school_id uuid,campus_id uuid,learner_id uuid,kind text,amount bigint,posted date,original_id uuid);
+ create table public.khpos_finance_allocations(invoice_id uuid,entry_id uuid,amount bigint);
+ create table public.khpos_ksi_learner_links(school_id uuid,workspace_id uuid,ksi_learner_id uuid,learner_id uuid);
+ create table public.khpos_family_ksi_links(school_id uuid,workspace_id uuid,ksi_parent_id uuid,parent_id uuid);
+ create table public.khpos_family_shares(school_id uuid,workspace_id uuid,campus_id uuid,enabled boolean);
+ create table public.khpos_family_parents(id uuid,organisation_id uuid,campus_id uuid,active boolean);
+ create table public.khpos_family_links(organisation_id uuid,parent_id uuid,learner_id uuid);
+ `);
+ await db.exec(fn('create function khpos_private.learner_fee_summary'));
+ await db.exec(fs.readFileSync('supabase/migrations/20261129112000_receipt_term_session.sql','utf8'));
+ await db.exec(fn('create or replace function public.khpos_parent_fee_totals'));
+ await db.exec('revoke all on function public.khpos_parent_fee_totals(uuid,jsonb) from public,anon,authenticated; grant execute on function public.khpos_parent_fee_totals(uuid,jsonb) to service_role');
+ await q("insert into organisations values($1,'Synthetic School','inactive','inactive',array[]::text[]),($2,'Another School','active','active',array['khpos_core'])",[school,otherSchool]);
+ await q("insert into khpos_integrations values($1,$2::text,'ksi','active'),($3,$4::text,'ksi','active')",[school,workspace,otherSchool,otherWorkspace]);
+ await q("insert into khpos_ops_campuses values($1,$4,'inactive'),($2,$4,'inactive'),($3,$5,'active')",[campus,historic,otherCampus,school,otherSchool]);
+ await q("insert into khpos_ops_learner_anchors values($1,$3,$4,'inactive','Synthetic Learner','SYN-1'),($2,$3,$4,'active','Other Learner','SYN-2')",[learner,otherLearner,school,campus]);
+ const [currentTerm,priorTerm,currentPeriod,priorPeriod]=[19,20,21,22].map(id);
+ await q("insert into khpos_ops_academic_terms values($1,$3,$4,'Second Term','2026/2027','2027-01-11'),($2,$3,$5,'First Term','2026/2027','2026-09-07')",[currentTerm,priorTerm,school,campus,historic]);
+ await q("insert into khpos_finance_periods values($1,$3,$4,$5),($2,$3,$6,$7)",[currentPeriod,priorPeriod,school,campus,currentTerm,historic,priorTerm]);
+ await q("insert into khpos_finance_learners values($1,$2,'SYN-1',$3)",[school,learner,currentTerm]);
+ await q("insert into khpos_finance_invoices values($1,$4,$5,$6,100000,current_date-1,$9),($2,$4,$7,$6,50000,current_date-1,$10),($3,$4,$5,$8,200000,current_date-1,$9)",[bill,oldBill,otherBill,school,campus,learner,historic,otherLearner,currentPeriod,priorPeriod]);
+ await q("insert into khpos_family_shares values($1,$2,$3,false),($1,$2,$4,false)",[school,workspace,campus,historic]);
+ await db.exec('set role service_role');
+ const before=await value('select public.khpos_parent_fee_totals($1,$2) v',[workspace,JSON.stringify(links)]);
+ assert.equal(before[0].outstanding,150000,'Proofless historic SQL exposes fees even while school/campus/learner/share are inactive');
+ await db.exec('reset role');
+ await db.exec(fs.readFileSync("supabase/migrations/20261224170000_parent_fee_bridge_scope.sql","utf8"));
+ // Additive install does not change the old endpoint until the explicit
+ // revocation gate. The new KSI route requires guarded-response marker.
+ await db.exec(fs.readFileSync("supabase/migrations/20261224170100_revoke_legacy_parent_fee_bridge.sql","utf8"));
+ await db.exec(fs.readFileSync("supabase/migrations/20261224180000_parent_portal_exact_links.sql","utf8"));
+ await db.exec('set role service_role');
+ await assert.rejects(value('select public.khpos_parent_fee_totals($1,$2) v',[workspace,JSON.stringify(links)]),/permission denied/);
+ await deny();
+ await db.exec('reset role');
+ await q("update organisations set status='active',partner_status='active',partner_entitlements=array['khpos_core'] where id=$1",[school]);
+ await q("update khpos_ops_campuses set status='active' where organisation_id=$1",[school]);await q("update khpos_ops_learner_anchors set status='active' where id=$1",[learner]);
+ await q("insert into khpos_family_parents values($1,$3,$4,true),($2,$3,$4,true)",[parent,other,school,campus]);
+ await q("insert into khpos_family_links values($1,$2,$3),($1,$4,$5)",[school,parent,learner,other,otherLearner]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_family_shares set enabled=true where campus_id=$1",[campus]);
+ await db.exec('set role service_role');await deny(); // partial history, do not understate outstanding balance
+ await db.exec('reset role');await q("update khpos_family_shares set enabled=true where campus_id=$1",[historic]);
+ await db.exec('set role service_role');
+ let actual=await fee();assert.equal(actual[0].outstanding,150000);
+ assert.deepEqual(actual[0].terms.map(t=>[t.term,t.session,t.outstanding]),[["First Term","2026/2027",50000],["Second Term","2026/2027",100000]]);
+ assert.equal(actual[0].enrolledTerm,"Second Term");
+ await deny([]); // no directory mapping
+ await deny([{school,parent:other}]); // another parent, learner link missing
+ await deny(parents,[{id:otherKsiId,school,learner:otherLearner}]);
+ await deny(parents,[localLink,{id:otherKsiId,school,learner:otherLearner}]); // no partially returned authorized result
+ await deny(parents,[{...localLink,school:otherSchool}]);
+ await deny(parents,links,ksiParent,otherWorkspace);
+ await deny(parents,[localLink,localLink]);
+ await db.exec('reset role');
+ await q("insert into khpos_family_ksi_links values($1,$2,$3,$4)",[school,workspace,ksiParent,parent]);
+ await q("insert into khpos_ksi_learner_links values($1,$2,$3,$4)",[school,workspace,ksiId,learner]);
+ await q("insert into khpos_finance_entries values($1,$2,$3,$4,'payment',25000,current_date-1,null)",[entry,school,historic,learner]);
+ await q("insert into khpos_finance_allocations values($1,$2,25000)",[oldBill,entry]);
+ await db.exec('set role service_role');
+ assert.equal((await fee([], [{id:ksiId,school:null,learner:null}]))[0].paid,25000);
+ actual=await fee();assert.equal(actual[0].outstanding,125000);
+ await deny([{school,parent:other}]); // server-attested mapping conflicts with KHP-side mapping
+ await deny(parents,[{...localLink,learner:otherLearner}]); // conflicting learner mapping
+ await db.exec('reset role');
+ await q("update khpos_family_parents set active=false where id=$1",[parent]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_family_parents set active=true where id=$1",[parent]);
+ await q("delete from khpos_family_links where parent_id=$1 and learner_id=$2",[parent,learner]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("insert into khpos_family_links values($1,$2,$3)",[school,parent,learner]);
+ await q("update khpos_family_shares set enabled=false where campus_id=$1",[historic]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_family_shares set enabled=true where campus_id=$1",[historic]);
+ await q("update khpos_ops_campuses set status='inactive' where id=$1",[historic]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_ops_campuses set status='active' where id=$1",[historic]);
+ await q("insert into khpos_integrations values($1,$2::text,'ksi','active')",[otherSchool,workspace]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("delete from khpos_integrations where organisation_id=$1 and external_tenant_id=$2::text",[otherSchool,workspace]);
+ await q("update khpos_finance_entries set learner_id=$1 where id=$2",[otherLearner,entry]); // malformed historical allocation cannot leak another learner's entry
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_finance_entries set learner_id=$1 where id=$2",[learner,entry]);
+ await db.exec('set role service_role');assert.equal((await fee())[0].outstanding,125000);
+ await db.exec('reset role');
+ await q("update khpos_finance_periods set campus_id=$1 where id=$2",[campus,priorPeriod]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_finance_periods set campus_id=$1 where id=$2",[historic,priorPeriod]);
+ await q("update khpos_ops_learner_anchors set status='inactive' where id=$1",[learner]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_ops_learner_anchors set status='active' where id=$1",[learner]);
+ await q("update khpos_family_shares set enabled=false where campus_id=$1",[campus]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_family_shares set enabled=true where campus_id=$1",[campus]);
+ await q("update khpos_family_parents set campus_id=$1 where id=$2",[historic,parent]);
+ await db.exec('set role service_role');await deny();await db.exec('reset role');
+ await q("update khpos_family_parents set campus_id=$1 where id=$2",[campus,parent]);
+ const [unbilled,unbilledKsi]=[23,24].map(id);
+ await q("insert into khpos_ops_learner_anchors values($1,$2,$3,'active','Unbilled Learner','SYN-3')",[unbilled,school,campus]);
+ await q("insert into khpos_family_links values($1,$2,$3)",[school,parent,unbilled]);
+ await db.exec('set role service_role');
+ const zero=await fee(parents,[{id:unbilledKsi,school,learner:unbilled}]);assert.equal(zero[0].outstanding,0);assert.deepEqual(zero[0].terms,[]);
+ await db.exec('reset role; set role authenticated');await assert.rejects(fee(),/permission denied/);
+ console.log("Parent fees: historic proofless exposure reproduced; current exact parent/learner/workspace/campus, active links/share and complete cross-campus fee history verified. Partial, ambiguous, revoked, stale and malformed proof denied; old RPC and direct client grants denied.");
+}finally{await db.close()}

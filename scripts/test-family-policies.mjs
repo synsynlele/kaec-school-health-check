@@ -128,5 +128,52 @@ await db.exec("set role authenticated");
 await assert.rejects(db.query("select * from khpos_ops_policy_sources"),/permission denied/);
 await assert.rejects(maintenance(owner,school,"archives"),/permission denied/);
 await db.exec("reset role");
+// Historical production migration was manually applied: replay its exact source
+// against the original function definitions in a synthetic database.
+const source = (file, name) => {
+ const sql = readFileSync(new URL("../supabase/migrations/"+file+".sql",import.meta.url),"utf8");
+ const start = sql.search(new RegExp("create (?:or replace )?function "+name.replace(".","\\.")+"\\(","i"));
+ assert(start >= 0, "Missing predecessor function "+name);
+ const body = sql.indexOf("$$",start), end = sql.indexOf("$$;",body+2);
+ assert(body>=0 && end>=0, "Missing function body for "+name);
+ return sql.slice(start,end+3);
+};
+const predecessors = [
+ ["20260924122456_khpos_ops_o2_control_library","public.khpos_ops_get_library_server","uuid,uuid",3],
+ ["20261015120000_khpos_safeguarding_policy_multirole_ack","public.khpos_ops_acknowledge_policy_server","uuid,uuid,uuid",1],
+ ["20261012104812_multiple_staff_positions","khpos_private.ops_position_blockers","uuid",1],
+ ["20261015183336_staff_position_lifecycle","public.khpos_ops_assignment_action_server","uuid,uuid,uuid,uuid,text,jsonb",1],
+ ["20261012104812_multiple_staff_positions","public.khpos_ops_get_role_positions_server","uuid,uuid,uuid",2],
+];
+await db.exec("create schema if not exists khpos_private;set check_function_bodies=off");
+for (const [file,name] of predecessors) await db.exec(source(file,name));
+const rollout="2026-12-02 23:37:38.374967+00";
+await db.exec(`update organisations set name='KAEC Nigerian Schools' where id='${school}';
+ update khpos_ops_policies set status='active' where id='${policy}';
+ update khpos_ops_policy_versions set status='active',approved_at='${rollout}' where id='${v2}';
+ update khpos_ops_policy_versions set approved_at='${rollout}' where id='${foreignVersion}';
+ delete from khpos_ops_policy_acknowledgements where policy_version_id='${v2}';`);
+assert.equal((await alerts(teacher,school))[0].category,"policy_acknowledgement");
+const before=await maintenance(guardian,school,"staff",policy);
+assert.equal(before.length,1);
+await db.exec(readFileSync(new URL("../supabase/migrations/20261203074209_waive_staff_acknowledgement_for_kns_policy_rollout.sql",import.meta.url),"utf8"));
+await db.exec("set check_function_bodies=on");
+assert.equal(await scalar("select khpos_private.policy_staff_acknowledgement_waived($1) as value",[v2]),true);
+assert.equal(await scalar("select khpos_private.policy_staff_acknowledgement_waived($1) as value",[v1]),false);
+assert.equal(await scalar("select khpos_private.policy_staff_acknowledgement_waived($1) as value",[foreignVersion]),false);
+assert.deepEqual(await alerts(teacher,school),[]);
+assert.deepEqual(await maintenance(guardian,school,"staff",policy),[]);
+for (const [, name,signature,count] of predecessors) {
+ const definition=await scalar("select pg_get_functiondef($1::regprocedure) as value",[name+"("+signature+")"]);
+ assert.equal(definition.split("khpos_private.policy_staff_acknowledgement_waived(").length-1,count,name);
+}
+const future=id(81);
+await db.exec(`insert into khpos_ops_policy_versions(id,policy_id,version,status,approved_at,effective_date) values ('${future}','${policy}',3,'draft',now(),'2027-01-11')`);
+assert.equal(await scalar("select khpos_private.policy_staff_acknowledgement_waived($1) as value",[future]),false);
+assert.equal(await scalar("select count(*)::int as value from khpos_ops_policy_acknowledgements where policy_version_id=$1",[v2]),0);
+await db.exec("set role authenticated");
+await assert.rejects(scalar("select khpos_private.policy_staff_acknowledgement_waived($1) as value",[v2]),/permission denied/);
+await db.exec("reset role");
+console.log("Historic KNS waiver replay: actual predecessor patch hooks, specific batch only, no fabricated acknowledgement, later versions and unrelated schools preserved.");
 await db.close();
 console.log("Family policy publication passed: approval, audiences, school isolation, current versions, acknowledgements, and restricted access.");
