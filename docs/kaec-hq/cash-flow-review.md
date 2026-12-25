@@ -1,4 +1,4 @@
-# HQ cash-flow review — phase 1
+# HQ cash-flow review and business-unit contribution
 
 Inside the existing Finance area, a Vision Custodian or appointed Finance Steward can read corporate KAEC-NG cash reviews. AAL2 MFA is required to submit and independently verify or return a submission. Additional HQ finance roles follow existing role rules. School roles never grant corporate access. No role is appointed or modified by this change.
 
@@ -10,10 +10,14 @@ Inside the existing Finance area, a Vision Custodian or appointed Finance Stewar
 4. Cash screen is current only when the latest independently verified snapshot is at most seven days old. Minimum is the lower of opening unrestricted cash and the thirteen projected week-end balances, **not** an intra-week minimum. Headroom is screened against reserve; no balance is paid, reserved or transferred.
 5. Corrections use a new snapshot. Submissions and decisions cannot be silently changed or deleted.
 
+## Business-unit contribution
+
+An optional cost-centre breakdown belongs to the same immutable cash snapshot. Allocate every actual corporate receipt/payment once across partner-school services, KHP-OS, KSI/HQLS, ẸMMANIFEST (including the Summit), PipuPath, Nortnspoil, shared HQ, non-operating/financing and unallocated flows. Each receipt total and payment total must exactly reconcile to corporate actuals. Use only corporate transactions; school or partner-owned accounts are outside scope. Keep unallocated amounts visible and do not claim accounting profitability from cash contribution. The same independent snapshot verification applies; historical snapshots without a breakdown remain valid.
+
 ## Release gate
 
 Review the additive migration on staging and run the SQL/role tests and full project CI. Apply migration before enabling the frontend in production. Verify signed-out, school-only, non-finance HQ, additional finance role, suspended role, AAL1, AAL2, self-review denial, independent verification, stale and negative forecast, refresh and history. Check the existing Guardian finance workflow and network financial reports are unchanged.
 
 ## Scope boundaries and next stages
 
-This first phase is a manually reconciled corporate cash review, not a transactional ledger, bank integration, or consolidated school finance system. No campus transactions are copied, no estimates are actual receipts, and projected cash is not spending authority. Integration of authorised school summaries (without duplicate entry), transaction-level cost centres, recurring subscriptions, investment proposals and budget-versus-actual reports follow after reviewing existing source definitions, coverage and permissions. An actual separate reviewer is needed for verified status.
+This first phase is a manually reconciled corporate cash review, not a transactional ledger, bank integration, or consolidated school finance system. No campus transactions are copied, no estimates are actual receipts, and projected cash is not spending authority. Integration of authorised school summaries (without duplicate entry), transaction-level cost-centre ledgers, recurring subscriptions, investment proposals and budget-versus-actual reports follow after reviewing existing source definitions, coverage and permissions. An actual separate reviewer is needed for verified status.

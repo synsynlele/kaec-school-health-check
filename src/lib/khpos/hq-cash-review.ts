@@ -3,10 +3,24 @@
 export const CASH_MAX = 100_000_000_000_000;
 export const CASH_WEEKS = 13;
 export type CashWeek = { inflow: number; outflow: number };
+export const CASH_COST_CENTRES = [
+  {key:"partner_services",label:"Partner-school services"},
+  {key:"khpos",label:"KHP-OS"},
+  {key:"ksi_hqls",label:"KSI / HQLS"},
+  {key:"emmanifest",label:"ẸMMANIFEST (including Summit)"},
+  {key:"pipupath",label:"PipuPath"},
+  {key:"nortnspoil",label:"Nortnspoil"},
+  {key:"shared_hq",label:"Shared HQ and infrastructure"},
+  {key:"non_operating",label:"Financing and non-operating flows"},
+  {key:"unallocated",label:"Unallocated / other"},
+] as const;
+export type CostCentreKey = (typeof CASH_COST_CENTRES)[number]["key"];
+export type CostCentreAllocation = CashWeek & {key:CostCentreKey};
 export type CashReviewInput = {
   asOf: string; periodStart: string; actualInflow: number; actualOutflow: number;
   unrestricted: number; restricted: number; reserve: number; evidence: string;
   forecast: CashWeek[];
+  allocations?: CostCentreAllocation[];
 };
 export type CashReview = {
   id: string; input: CashReviewInput; created_by: string; created_at: string;
@@ -31,6 +45,31 @@ export function parseNaira(value: string): number {
   if (!amount(kobo)) throw new Error("Amount exceeds the supported limit.");
   return kobo;
 }
+export function validateCostCentreAllocation(value: unknown, actualInflow: number, actualOutflow: number): CostCentreAllocation[] {
+  if (!Array.isArray(value) || value.length !== CASH_COST_CENTRES.length)
+    throw new Error("Allocate every cost centre, including shared and unallocated flows.");
+  const entries = new Map<CostCentreKey,CostCentreAllocation>();
+  for (const item of value) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Invalid cost centre entry.");
+    const row = item as Record<string,unknown>;
+    const centre = CASH_COST_CENTRES.find(c=>c.key===row.key);
+    if (!centre || entries.has(centre.key) || !amount(row.inflow) || !amount(row.outflow))
+      throw new Error("Each cost centre requires unique, valid receipts and payments.");
+    entries.set(centre.key,{key:centre.key,inflow:row.inflow,outflow:row.outflow});
+  }
+  const ordered = CASH_COST_CENTRES.map(centre=>entries.get(centre.key)!);
+  const totals = ordered.reduce((sum,row)=>({inflow:sum.inflow+row.inflow,outflow:sum.outflow+row.outflow}),{inflow:0,outflow:0});
+  if (totals.inflow!==actualInflow || totals.outflow!==actualOutflow)
+    throw new Error("Cost centre receipts and payments must each match the corporate actual totals exactly.");
+  return ordered;
+}
+export function costCentreSummary(input: CashReviewInput) {
+  if (!input.allocations) return null;
+  const rows=validateCostCentreAllocation(input.allocations,input.actualInflow,input.actualOutflow)
+    .map(row=>({...row,label:CASH_COST_CENTRES.find(c=>c.key===row.key)!.label,net:row.inflow-row.outflow}));
+  const unallocated=rows.find(row=>row.key==="unallocated")!;
+  return {rows,net:input.actualInflow-input.actualOutflow,hasUnallocated:unallocated.inflow!==0 || unallocated.outflow!==0};
+}
 export function validateCashReview(value: unknown, today = lagosToday()): CashReviewInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Missing cash review.");
   const v = value as Record<string, unknown>;
@@ -47,8 +86,9 @@ export function validateCashReview(value: unknown, today = lagosToday()): CashRe
     if (!amount(entry.inflow) || !amount(entry.outflow)) throw new Error("Every forecast amount is required and must be nonnegative.");
     return {inflow:entry.inflow,outflow:entry.outflow};
   });
+  const allocations=v.allocations===undefined?undefined:validateCostCentreAllocation(v.allocations,v.actualInflow,v.actualOutflow);
   return {asOf:v.asOf,periodStart:v.periodStart,actualInflow:v.actualInflow,actualOutflow:v.actualOutflow,
-    unrestricted:v.unrestricted,restricted:v.restricted,reserve:v.reserve,evidence:v.evidence.trim(),forecast};
+    unrestricted:v.unrestricted,restricted:v.restricted,reserve:v.reserve,evidence:v.evidence.trim(),forecast,...(allocations?{allocations}:{})};
 }
 export function cashPlan(input: CashReviewInput) {
   let closing = input.unrestricted;

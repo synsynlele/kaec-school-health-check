@@ -1,11 +1,12 @@
 "use client";
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
-import {cashPlan,CASH_WEEKS,lagosToday,parseNaira,reviewReadiness,validateCashReview,type CashReview} from "@/lib/khpos/hq-cash-review";
+import {cashPlan,CASH_WEEKS,CASH_COST_CENTRES,costCentreSummary,lagosToday,parseNaira,reviewReadiness,validateCashReview,type CashReview} from "@/lib/khpos/hq-cash-review";
 
 const fields=[["actualInflow","Actual receipts"],["actualOutflow","Actual payments"],["unrestricted","Unrestricted cash at close"],["restricted","Restricted cash at close"],["reserve","Approved reserve floor"]] as const;
 const fieldClass="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950";
 const btn="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
+const blankAllocations=()=>CASH_COST_CENTRES.map(centre=>({key:centre.key,inflow:"",outflow:""}));
 const money=(kobo:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(kobo/100);
 
 export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
@@ -19,6 +20,8 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
  const [actuals,setActuals]=useState({actualInflow:"",actualOutflow:"",unrestricted:"",restricted:"",reserve:""});
  const [weeks,setWeeks]=useState(()=>Array.from({length:CASH_WEEKS},()=>({inflow:"",outflow:""})));
  const [evidence,setEvidence]=useState("");
+ const [withAllocations,setWithAllocations]=useState(false);
+ const [allocations,setAllocations]=useState(blankAllocations);
  const [reviewNote,setReviewNote]=useState("");
  const [open,setOpen]=useState(false);
 
@@ -42,6 +45,7 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
 
  const row=reviews?.find(r=>r.id===selected)??reviews?.[0];
  const calculations=row?cashPlan(row.input):null;
+ const centreSummary=row?costCentreSummary(row.input):null;
  const readiness=row?reviewReadiness(row):null;
  const isVerifiedCurrent=readiness==="Ready for review" || readiness==="Below reserve";
  const isLatest=!!row && reviews?.[0]?.id===row.id;
@@ -51,7 +55,7 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
      const result=await request(body);
      setSelected(result.review?.id??null);
      setReviewNote("");
-     if((body as {action?:string}).action==="submit"){setOpen(false);setEvidence("");setActuals({actualInflow:"",actualOutflow:"",unrestricted:"",restricted:"",reserve:""});setWeeks(Array.from({length:CASH_WEEKS},()=>({inflow:"",outflow:""})));}
+     if((body as {action?:string}).action==="submit"){setOpen(false);setEvidence("");setWithAllocations(false);setAllocations(blankAllocations());setActuals({actualInflow:"",actualOutflow:"",unrestricted:"",restricted:"",reserve:""});setWeeks(Array.from({length:CASH_WEEKS},()=>({inflow:"",outflow:""})));}
      await refresh();
    }catch(e){setNotice(e instanceof Error?e.message:"Save failed.");}
    finally{setBusy(false);}
@@ -83,6 +87,17 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
       ].map(([label,value])=><div key={label} className="min-w-0 rounded-xl border border-slate-200 p-3"><p className="text-xs text-slate-600">{label}</p><p className="mt-1 break-words text-base font-bold tabular-nums text-slate-900">{value}</p></div>)}
     </div>
     <p className="text-xs text-slate-600">Forecast balances are week-end estimates (not intra-week minima). Restricted cash is excluded. The screen is not authority to commit or pay funds; verify actual timing and refresh after changes.</p>
+    <section className="rounded-xl border p-3 space-y-3">
+      <div><h4 className="text-sm font-bold">Business-unit cash contribution</h4><p className="text-xs text-slate-600">Cleared receipts less attributed payments for the selected period. This is not accounting profit; shared costs and financing remain separate.</p></div>
+      {centreSummary ? <>
+        {row.status!=="verified"&&<p className="text-xs text-amber-800">This breakdown has not been independently verified.</p>}
+        {centreSummary.hasUnallocated&&<p className="text-xs text-amber-800">Some cash remains in Unallocated / other; review its classification before drawing business-unit conclusions.</p>}
+        <div className="overflow-x-auto"><table className="w-full min-w-[460px] text-left text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th scope="col" className="p-2">Cost centre</th><th scope="col" className="p-2 text-right">Receipts</th><th scope="col" className="p-2 text-right">Payments</th><th scope="col" className="p-2 text-right">Net cash</th></tr></thead><tbody>
+          {centreSummary.rows.map(centre=><tr key={centre.key} className="border-t"><th scope="row" className="p-2 font-medium text-slate-800">{centre.label}</th><td className="p-2 text-right tabular-nums">{money(centre.inflow)}</td><td className="p-2 text-right tabular-nums">{money(centre.outflow)}</td><td className={"p-2 text-right font-bold tabular-nums "+(centre.net<0?"text-red-800":"text-slate-900")}>{money(centre.net)}</td></tr>)}
+          <tr className="border-t-2 font-bold"><th scope="row" className="p-2">Reconciled corporate total</th><td className="p-2 text-right tabular-nums">{money(row.input.actualInflow)}</td><td className="p-2 text-right tabular-nums">{money(row.input.actualOutflow)}</td><td className="p-2 text-right tabular-nums">{money(centreSummary.net)}</td></tr>
+        </tbody></table></div>
+      </>:<p className="text-sm text-slate-600">No cost-centre breakdown was submitted with this snapshot. Add one on the next review.</p>}
+    </section>
     <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-bold">13-week forecast and supporting evidence</summary>
       <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-2">Week</th><th className="p-2">Receipts</th><th className="p-2">Payments</th><th className="p-2">Closing</th></tr></thead><tbody>
        {calculations.weeks.map(w=><tr key={w.start} className="border-t"><td className="p-2 whitespace-nowrap">{w.start} – {w.end}</td><td className="p-2 tabular-nums">{money(w.inflow)}</td><td className="p-2 tabular-nums">{money(w.outflow)}</td><td className={"p-2 font-bold tabular-nums "+(w.closing<row.input.reserve?"text-red-800":"")}>{money(w.closing)}</td></tr>)}
@@ -103,7 +118,8 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
    {open&&aal==="aal2"&&<form className="space-y-4 rounded-xl border border-emerald-200 p-3" onSubmit={e=>{
       e.preventDefault();try{
         const input=validateCashReview({asOf,periodStart,...Object.fromEntries(fields.map(([key])=>[key,parseNaira(actuals[key])])),
-         forecast:weeks.map(w=>({inflow:parseNaira(w.inflow),outflow:parseNaira(w.outflow)})),evidence});
+         forecast:weeks.map(w=>({inflow:parseNaira(w.inflow),outflow:parseNaira(w.outflow)})),evidence,
+         ...(withAllocations?{allocations:allocations.map(centre=>({key:centre.key,inflow:parseNaira(centre.inflow),outflow:parseNaira(centre.outflow)}))}:{})});
         void save({action:"submit",input});
       }catch(error){setNotice(error instanceof Error?error.message:"Invalid input.");}
    }}>
@@ -114,6 +130,19 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
        <label className="space-y-1 text-xs font-bold">As-of date<input required type="date" max={lagosToday()} value={asOf} onChange={e=>setAsOf(e.target.value)} className={fieldClass}/></label>
        {fields.map(([key,label])=><label key={key} className="space-y-1 text-xs font-bold">{label} (₦)<input required inputMode="decimal" value={actuals[key]} className={fieldClass} onChange={e=>setActuals(a=>({...a,[key]:e.target.value}))}/></label>)}
      </div>
+     <fieldset className="space-y-3 rounded-xl border p-3">
+       <legend className="px-1 text-sm font-bold">Business-unit contribution (optional)</legend>
+       <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={withAllocations} onChange={e=>setWithAllocations(e.target.checked)}/> Include cost-centre breakdown</label>
+       {withAllocations&&<>
+         <p className="text-xs text-slate-600">Allocate each actual receipt and payment exactly once. Totals must match the corporate actual amounts above. Keep shared costs, financing and non-operating flows separate; put unclear items under Unallocated / other. Do not enter campus or client-school transactions. Enter zero only for confirmed zero.</p>
+         <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 items-center text-xs"><span>Cost centre</span><span>Receipts (₦)</span><span>Payments (₦)</span>
+           {allocations.map((centre,i)=><div className="contents" key={centre.key}>
+             <span className="break-words font-medium">{CASH_COST_CENTRES[i].label}</span>
+             {(["inflow","outflow"] as const).map(key=><input key={key} aria-label={CASH_COST_CENTRES[i].label+" "+(key==="inflow"?"receipts":"payments")+" in naira"} required inputMode="decimal" className={fieldClass} value={centre[key]} onChange={e=>setAllocations(prev=>prev.map((item,j)=>j===i?{...item,[key]:e.target.value}:item))}/>)}
+           </div>)}
+         </div>
+       </>}
+     </fieldset>
      <h4 className="font-bold">13-week conservative forecast</h4>
      <p className="text-xs text-slate-600">Week 1 begins the day after the as-of date. Use expected cleared receipts and payments from unrestricted corporate cash, including rent, payroll, subscriptions, debt and other commitments. Enter 0 only for confirmed zero.</p>
      <div className="grid grid-cols-[auto_1fr_1fr] items-center gap-2 text-xs"><span>Week</span><span>Receipts (₦)</span><span>Payments (₦)</span>
