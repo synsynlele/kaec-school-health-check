@@ -162,6 +162,18 @@ function isRoutineSelfCompletion(record: HqRecord) {
 function requireMfa(user: VerifiedKhposUser) {
   if (user.aal !== "aal2") throw new HqError("Verify your authenticator MFA to perform this corporate governance action.", 403);
 }
+/** Corporate finance appointments only; school roles do not grant access. */
+export async function requireHqFinanceAccess(user: VerifiedKhposUser, write = false) {
+  const member = await memberFor(user);
+  if (!canAccess(member, "finance")) throw new HqError("Your appointment does not grant access to HQ finance.", 403);
+  if (write) requireMfa(user);
+}
+/** Management review scope follows existing corporate finance/governance appointments. */
+export async function requireHqCompoundingAccess(user: VerifiedKhposUser, scope: "finance" | "expansion", write = false) {
+  const member = await memberFor(user);
+  if (!canAccess(member, scope === "finance" ? "finance" : "governance")) throw new HqError("Your appointment does not grant access to this review desk.", 403);
+  if (write) requireMfa(user);
+}
 function validateRecordFields(
   input: Record<string, unknown>,
   module: HqDataModule,
