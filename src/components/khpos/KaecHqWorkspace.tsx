@@ -4,6 +4,7 @@ import { actionDestination, focusActionDestination } from "@/components/khpos/ac
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
+import { HqCashReview } from "./HqCashReview";
 import { useActiveNavScroll } from "./useActiveNavScroll";
 
 import Link from "next/link";
@@ -555,8 +556,9 @@ export function KaecHqWorkspace() {
               Use <Link className="font-bold underline" href="/khpos/hq/schools">School Pathfinders</Link> to assign KAEC representatives, map signed supervision commitments, record virtual-first follow-ups and track visits. School access approvals stay in the separate <Link className="font-bold underline" href="/khpos/admin/partnerships">KHP-OS Partnership Registry</Link> with its own permissions.
             </div>}
             {tab === "finance" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-              This is a controlled budget and obligation register, not yet a banking, payment processing or accounting reconciliation system. Approval and money movement remain separate.
+              Budgets and obligations remain separate from independently reviewed cash snapshots. This workspace does not process payments or replace accounting reconciliation.
             </div>}
+            {tab === "finance" && snapshot.allowedModules.includes("finance") && <HqCashReview userId={snapshot.viewer.userId} aal={snapshot.viewer.aal}/>}
             {tab === "work" && <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
               For daily, weekly, monthly, quarterly and yearly work, completing one evidenced cycle creates the next occurrence automatically. Termly work remains a manual scheduling decision. This does not send push alerts or emails.
             </div>}
