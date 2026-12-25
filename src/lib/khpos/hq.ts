@@ -168,6 +168,12 @@ export async function requireHqFinanceAccess(user: VerifiedKhposUser, write = fa
   if (!canAccess(member, "finance")) throw new HqError("Your appointment does not grant access to HQ finance.", 403);
   if (write) requireMfa(user);
 }
+/** Management review scope follows existing corporate finance/governance appointments. */
+export async function requireHqCompoundingAccess(user: VerifiedKhposUser, scope: "finance" | "expansion", write = false) {
+  const member = await memberFor(user);
+  if (!canAccess(member, scope === "finance" ? "finance" : "governance")) throw new HqError("Your appointment does not grant access to this review desk.", 403);
+  if (write) requireMfa(user);
+}
 function validateRecordFields(
   input: Record<string, unknown>,
   module: HqDataModule,
