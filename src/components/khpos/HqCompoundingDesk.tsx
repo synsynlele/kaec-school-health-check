@@ -89,7 +89,7 @@ export function HqCompoundingDesk({scope,userId,aal,members}:{scope:"finance"|"e
    <button type="button" className={button} disabled={busy||!desk||!eligible||history} onClick={()=>open?setOpen(false):showNew()}>{open?"Close form":"New review"}</button>
   </div>
   {!eligible&&<p className="text-xs text-amber-800">Verify your authenticator to submit or review records.</p>}
-  {busy&&<p role="status" className="text-sm text-slate-600">Loading or saving review records…</p>}
+  {busy&&<p role="status" className="text-sm text-slate-600">Fetching or saving review records.</p>}
   {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   {notice&&<p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</p>}
   {desk&&<>
