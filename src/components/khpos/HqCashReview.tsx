@@ -41,7 +41,15 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
    try{const result=await request(undefined,signal); if(!signal?.aborted){setReviews(result.reviews??[]);setNotice("");}}
    catch(e){if(!signal?.aborted){setReviews(null);setNotice(e instanceof Error?e.message:"Cash review unavailable.");}}
  },[request]);
- useEffect(()=>{const controller=new AbortController();void refresh(controller.signal);return()=>controller.abort();},[refresh]);
+ useEffect(()=>{
+   const controller=new AbortController();
+   void request(undefined,controller.signal).then(result=>{
+     if(!controller.signal.aborted){setReviews(result.reviews??[]);setNotice("");}
+   }).catch(e=>{
+     if(!controller.signal.aborted){setReviews(null);setNotice(e instanceof Error?e.message:"Cash review unavailable.");}
+   });
+   return()=>controller.abort();
+ },[request]);
 
  const row=reviews?.find(r=>r.id===selected)??reviews?.[0];
  const calculations=row?cashPlan(row.input):null;
