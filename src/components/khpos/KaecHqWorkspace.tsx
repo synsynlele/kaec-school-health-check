@@ -6,6 +6,7 @@ import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { ActionFeedback } from "./ops/ActionFeedback";
 import { HqCashReview } from "./HqCashReview";
 import { HqCampusFinanceSummary } from "./HqCampusFinanceSummary";
+import { HqCapitalDesk } from "./HqCapitalDesk";
 import { useActiveNavScroll } from "./useActiveNavScroll";
 
 import Link from "next/link";
@@ -559,7 +560,7 @@ export function KaecHqWorkspace() {
             {tab === "finance" && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
               Budgets and obligations remain separate from independently reviewed cash snapshots. This workspace does not process payments or replace accounting reconciliation.
             </div>}
-            {tab === "finance" && snapshot.allowedModules.includes("finance") && <><HqCashReview key={snapshot.viewer.userId} userId={snapshot.viewer.userId} aal={snapshot.viewer.aal}/><HqCampusFinanceSummary key={"campus-"+snapshot.viewer.userId}/></>}
+            {tab === "finance" && snapshot.allowedModules.includes("finance") && <><HqCashReview key={snapshot.viewer.userId} userId={snapshot.viewer.userId} aal={snapshot.viewer.aal}/><HqCampusFinanceSummary key={"campus-"+snapshot.viewer.userId}/><HqCapitalDesk key={"capital-"+snapshot.viewer.userId} userId={snapshot.viewer.userId} aal={snapshot.viewer.aal} members={snapshot.members}/></>}
             {tab === "work" && <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
               For daily, weekly, monthly, quarterly and yearly work, completing one evidenced cycle creates the next occurrence automatically. Termly work remains a manual scheduling decision. This does not send push alerts or emails.
             </div>}
