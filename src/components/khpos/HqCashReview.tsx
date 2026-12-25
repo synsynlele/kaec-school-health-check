@@ -67,7 +67,7 @@ export function HqCashReview({userId,aal}:{userId:string;aal:string}) {
    </div>
    {aal!=="aal2"&&<p className="text-xs text-amber-800">Verify your authenticator in HQ before submitting or reviewing cash figures.</p>}
    {notice&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{notice}</p>}
-   {reviews===null&&!notice&&<p className="text-sm text-slate-500">Loading cash reviews…</p>}
+   {reviews===null&&!notice&&<p role="status" aria-live="polite" className="text-sm text-slate-500">Fetching cash reviews.</p>}
    {reviews?.length===0&&<p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">No cash review yet. Enter reconciled figures and a conservative weekly forecast; unknown amounts must not be entered as zero.</p>}
    {row&&calculations&&<>
     <div className="flex flex-wrap items-center gap-3">
