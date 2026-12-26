@@ -7,6 +7,7 @@ export type HqModule = (typeof HQ_MODULES)[number];
 export type HqDataModule = Exclude<HqModule, "command">;
 export type HqRole = (typeof HQ_ROLES)[number];
 export type HqStatus = "draft" | "active" | "in_review" | "completed" | "cancelled";
+export type HqWorkflowKind = "execution" | "governance" | "process";
 export type HqPriority = "low" | "normal" | "high" | "critical";
 
 const allowedModules: Record<HqRole, readonly HqModule[]> = {
@@ -20,12 +21,12 @@ const allowedModules: Record<HqRole, readonly HqModule[]> = {
   school_pathfinder: ["work", "command"],
 };
 export const HQ_RECORD_TYPES: Record<HqDataModule, readonly string[]> = {
-  governance: ["constitution", "policy", "playbook", "authority", "decision"],
-  people: ["appointment", "responsibility", "handover", "leave", "succession"],
-  work: ["task", "recurring_obligation", "report", "approval", "meeting_action"],
-  partnerships: ["prospect", "agreement", "onboarding", "supervision", "renewal"],
-  products: ["roadmap", "milestone", "release", "incident", "project"],
-  finance: ["budget", "invoice", "expense", "income", "obligation"],
+  governance: ["constitution", "policy", "playbook", "authority", "process", "decision"],
+  people: ["appointment", "responsibility", "handover", "leave", "succession", "policy", "playbook", "process", "sop"],
+  work: ["task", "recurring_obligation", "report", "approval", "meeting_action", "policy", "playbook", "process", "sop"],
+  partnerships: ["prospect", "agreement", "onboarding", "supervision", "renewal", "policy", "playbook", "process", "sop"],
+  products: ["roadmap", "milestone", "release", "incident", "project", "policy", "playbook", "process", "sop"],
+  finance: ["budget", "invoice", "expense", "income", "obligation", "policy", "playbook", "process", "sop"],
 };
 export interface HqMember {
   user_id: string;
@@ -39,6 +40,10 @@ export interface HqRecord {
   id: string;
   module: HqDataModule;
   record_type: string;
+  workflow_kind?: HqWorkflowKind;
+  published_by?: string | null;
+  published_at?: string | null;
+  publication_note?: string;
   title: string;
   description: string;
   status: HqStatus;
@@ -148,11 +153,37 @@ function canEditRecord(member: HqMember, record: HqRecord, userId: string) {
     (record.module === "products" && ["product_architect", "movement_curator"].includes(role)),
   ) || [record.owner_user_id, record.backup_user_id, record.created_by].includes(userId);
 }
+function newWorkflowKind(module: HqDataModule, recordType: string): HqWorkflowKind {
+  if (["constitution","policy","playbook","authority"].includes(recordType) || (module === "governance" && recordType === "process")) return "governance";
+  if (["process","sop","procedure","manual"].includes(recordType)) return "process";
+  return "execution";
+}
+function isReference(record: HqRecord) { return !!record.workflow_kind && record.workflow_kind !== "execution"; }
+function canPublishReference(member: HqMember, record: HqRecord) {
+  if (!canAccess(member, record.module) || !isReference(record)) return false;
+  if (member.role === "vision_custodian") return true;
+  if (record.workflow_kind !== "process") return false;
+  const roles = hqMemberRoles(member);
+  return (["people","work"].includes(record.module) && roles.includes("system_steward")) ||
+    (record.module === "partnerships" && roles.includes("alliance_catalyst")) ||
+    (record.module === "products" && roles.includes("product_architect")) ||
+    (record.module === "finance" && roles.includes("finance_steward"));
+}
+function canReviewReference(member: HqMember, record: HqRecord, actor: string) {
+  return isReference(record) && canAccess(member, record.module) && record.created_by !== actor &&
+    record.owner_user_id !== actor && (canPublishReference(member, record) ||
+      (record.module !== "finance" && hqMemberRoles(member).includes("system_steward")) ||
+      (record.module === "finance" && hqMemberRoles(member).includes("finance_steward")));
+}
 function canReviewRecord(member: HqMember, record: HqRecord, actor: string) {
-  if (!canAccess(member, record.module) || record.created_by === actor || record.owner_user_id === actor) return false;
+  if (isReference(record) || !canAccess(member, record.module) || record.created_by === actor || record.owner_user_id === actor) return false;
   return hqMemberRoles(member).some(role =>
     role === "vision_custodian" || (role === "system_steward" && record.module !== "finance") ||
-    (role === "finance_steward" && record.module === "finance"),
+    (role === "finance_steward" && record.module === "finance") ||
+    (["low","normal"].includes(record.priority) && (
+      (role === "alliance_catalyst" && record.module === "partnerships" && ["prospect","onboarding","supervision"].includes(record.record_type)) ||
+      (role === "product_architect" && record.module === "products" && ["roadmap","project","milestone"].includes(record.record_type))
+    )),
   );
 }
 function isRoutineSelfCompletion(record: HqRecord) {
@@ -256,10 +287,15 @@ export async function createHqRecord(user: VerifiedKhposUser, raw: unknown): Pro
   if (!dataModule(input.module) || !canAccess(actor, input.module)) throw new HqError("This corporate module is not assigned to your role.", 403);
   if (input.module === "finance") requireMfa(user);
   const values = validateRecordFields(input, input.module, user.id);
+  const workflow_kind = newWorkflowKind(input.module, values.record_type);
+  if (workflow_kind !== "execution") {
+    if (values.status !== "draft" || values.amount !== null || values.cadence !== "once") throw new HqError("Reference documents start as drafts with no transaction amount or recurring work cycle.");
+    if (isSelfScoped(actor)) throw new HqError("A corporate leader must create reference documents.",403);
+  }
   if (values.status === "completed" || values.status === "in_review" || values.status === "cancelled") throw new HqError("Start new records as drafts or active work.");
   if (isSelfScoped(actor) && values.owner_user_id !== user.id) throw new HqError("Team members may create work only for themselves.", 403);
   await checkAppointedUsers([values.owner_user_id, values.backup_user_id]);
-  const { error } = await db().from("kaec_hq_records").insert({ ...values, created_by: user.id, updated_by: user.id });
+  const { error } = await db().from("kaec_hq_records").insert({ ...values, workflow_kind, created_by: user.id, updated_by: user.id });
   if (error) throw new HqError("Could not create the corporate record: " + error.message, 500);
   return getHqSnapshot(user);
 }
@@ -271,9 +307,18 @@ export async function updateHqRecord(user: VerifiedKhposUser, raw: unknown): Pro
   const previous = await loadRecord(id);
   if (!canEditRecord(actor, previous, user.id)) throw new HqError("You cannot change this corporate record.", 403);
   if (previous.module === "finance") requireMfa(user);
+  if (isReference(previous) && previous.status !== "draft") throw new HqError("Return the reference document to draft before revising it.",409);
   if (previous.status === "completed" || previous.status === "cancelled") throw new HqError("Closed records cannot be silently rewritten. Create a new record.", 409);
   if (previous.status === "in_review") throw new HqError("Submitted records must first be returned by an independent reviewer.", 409);
   const values = validateRecordFields({ ...previous, ...input, module: previous.module }, previous.module, user.id);
+  if (values.record_type !== previous.record_type) throw new HqError("Record type is fixed. Create a new record rather than relabelling approved work.");
+  if (isReference(previous)) {
+    if (values.status !== "draft" || values.amount !== null || values.cadence !== "once") throw new HqError("Reference type and workflow cannot change. Use the publication action.");
+  }
+  if (!isReference(previous) && ["high","critical"].includes(previous.priority) && ["low","normal"].includes(values.priority) &&
+      !hqMemberRoles(actor).some(role=>role==="vision_custodian" || (role==="system_steward" && previous.module !== "finance") || (role==="finance_steward" && previous.module==="finance"))) {
+    throw new HqError("Only the existing controlled-work authority may lower a high or critical priority.",403);
+  }
   if (values.status === "completed" || values.status === "in_review") {
     throw new HqError("Use Submit for review or Log routine completion to progress work.");
   }
@@ -294,6 +339,7 @@ async function transitionRecord(
   const id = idValue(input.id, "record ID");
   if (!id) throw new HqError("Record ID is required.");
   const previous = await loadRecord(id);
+  if (isReference(previous)) throw new HqError("Use the reference publication workflow, not work completion or verification.",409);
   const expectedStatus = mode === "review" ? "in_review" : "active";
   if (previous.status !== expectedStatus) {
     throw new HqError(mode === "review" ? "Only submitted work can be reviewed." : "Only active work can be progressed.", 409);
@@ -357,6 +403,7 @@ export async function withdrawHqSubmission(user: VerifiedKhposUser, raw: unknown
   const id = idValue(input.id, "record ID");
   if (!id) throw new HqError("Record ID is required.");
   const previous = await loadRecord(id);
+  if (isReference(previous)) throw new HqError("Use Return to draft in the reference publication workflow.",409);
   if (previous.status !== "in_review" || previous.created_by !== user.id || !canAccess(actor, previous.module)) {
     throw new HqError("Only the original submitter may withdraw a pending unreviewed submission.", 403);
   }
@@ -368,6 +415,50 @@ export async function withdrawHqSubmission(user: VerifiedKhposUser, raw: unknown
   }).eq("id",id).eq("status","in_review").eq("updated_at",previous.updated_at).select("id");
   if (error) throw new HqError("The submission could not be withdrawn.",500);
   if (!data?.length) throw new HqError("This submission changed. Refresh and try again.",409);
+  return getHqSnapshot(user);
+}
+/** Internal adoption is distinct from independent work verification, appointments and formal approvals. */
+export async function actOnHqReference(user: VerifiedKhposUser, raw: unknown): Promise<HqSnapshot> {
+  const actor = await memberFor(user);
+  const input = ensureObject(raw);
+  const action = pick(input.referenceAction, ["request_review","practical_review","publish","revise"] as const,"reference action");
+  const id = idValue(input.id,"record ID");
+  if (!id) throw new HqError("Record ID is required.");
+  const record = await loadRecord(id);
+  if (!isReference(record) || !canAccess(actor,record.module)) throw new HqError("This is not an accessible reference document.",403);
+  if (input.expectedUpdatedAt !== record.updated_at) throw new HqError("The document changed. Refresh before taking action.",409);
+  const note = stringValue(input.note,2000,"reference action note",12);
+  const now = new Date().toISOString();
+  const updates: Record<string,unknown> = {updated_by:user.id,updated_at:now};
+  if (action === "publish") {
+    if (!canPublishReference(actor,record)) throw new HqError("Only the designated publication authority may adopt this document.",403);
+    requireMfa(user);
+    if (!["draft","in_review"].includes(record.status)) throw new HqError("Only a draft or pending reference can be published.",409);
+    if (!record.owner_user_id || !record.description.trim()) throw new HqError("Assign an accountable owner and provide the document content before publishing.");
+    await checkAppointedUsers([record.owner_user_id,record.backup_user_id]);
+    if (record.priority === "critical" && !record.backup_user_id) throw new HqError("Critical guidance requires a qualified active backup.");
+    Object.assign(updates,{status:"active",published_by:user.id,published_at:now,publication_note:note});
+  } else if (action === "practical_review") {
+    if (!canReviewReference(actor,record,user.id)) throw new HqError("An eligible independent operational reviewer is required.",403);
+    if (record.module === "finance" || record.priority === "critical") requireMfa(user);
+    if (record.status !== "in_review") throw new HqError("Request practical review first.",409);
+    Object.assign(updates,{reviewed_by:user.id,reviewed_at:now,review_note:note});
+  } else if (action === "request_review") {
+    if (!canEditRecord(actor,record,user.id)) throw new HqError("You cannot request review for this document.",403);
+    if (record.module === "finance" || record.priority === "critical") requireMfa(user);
+    if (record.status !== "draft") throw new HqError("Only a draft can be submitted for practical review.",409);
+    if (!record.owner_user_id) throw new HqError("Assign an accountable owner first.");
+    await checkAppointedUsers([record.owner_user_id,record.backup_user_id]);
+    Object.assign(updates,{status:"in_review",review_note:note,reviewed_by:null,reviewed_at:null});
+  } else {
+    if (record.status !== "active" && record.status !== "in_review") throw new HqError("Only published or submitted guidance can be returned to draft.",409);
+    if (record.status === "active" ? !canPublishReference(actor,record) : !canEditRecord(actor,record,user.id)) throw new HqError("You cannot return this document to draft.",403);
+    if (record.status === "active" || record.module === "finance" || record.priority === "critical") requireMfa(user);
+    Object.assign(updates,{status:"draft",published_by:null,published_at:null,publication_note:"",review_note:note,reviewed_by:null,reviewed_at:null});
+  }
+  const {data,error}=await db().from("kaec_hq_records").update(updates).eq("id",id).eq("status",record.status).eq("updated_at",record.updated_at).select("id");
+  if (error) throw new HqError("The reference action could not be saved.",500);
+  if (!data?.length) throw new HqError("The document changed. Refresh and try again.",409);
   return getHqSnapshot(user);
 }
 export async function changeHqMember(user: VerifiedKhposUser, raw: unknown): Promise<HqSnapshot> {

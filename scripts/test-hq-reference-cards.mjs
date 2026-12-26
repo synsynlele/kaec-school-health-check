@@ -25,6 +25,6 @@ assert.doesNotMatch(expanded,/<details|<summary/);
 assert.match(expanded,/<button>Edit record<\/button>/);
 const hq=fs.readFileSync("src/components/khpos/KaecHqWorkspace.tsx","utf8");
 const library=fs.readFileSync("src/components/khpos/RolePlaybookLibrary.tsx","utf8");
-assert.match(hq,/visible\.map\(\(record\) => <HqReferenceCard[^>]*collapsed=\{isHqReferenceRecord\(record\.record_type\)\}/);
+assert.match(hq,/visible\.map\(\(record\) => <HqReferenceCard[^>]*collapsed=\{isReference\(record\) \|\| isHqReferenceRecord\(record\.record_type\)\}/);
 assert.match(library,/collapsed=\{scope==="hq"\}/);
 console.log("HQ reference disclosures: default collapsed, visible titles, accessible native summary, actions retained, active work and school library unchanged.");

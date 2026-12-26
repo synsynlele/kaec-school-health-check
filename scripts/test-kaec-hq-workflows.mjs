@@ -30,6 +30,10 @@ const rows = [
   record(12,"finance","budget",3,3),
   record(13,"partnerships","supervision",0,0),
 ];
+members.push(
+  {user_id:uuid(5),email:"alliance@example.test",display_name:"Alliance",role:"alliance_catalyst",status:"active"},
+  {user_id:uuid(6),email:"product@example.test",display_name:"Product",role:"product_architect",status:"active"}
+);
 const edits=[];
 const adapter = {
   from(table) {
@@ -117,6 +121,50 @@ await assert.rejects(svc.withdrawHqSubmission(worker,{id:uuid(14)}),e=>e.status=
 await svc.withdrawHqSubmission(vision,{id:uuid(14)});
 assert.equal(rows.find(r=>r.id===uuid(14)).status,"draft");
 assert.match(rows.find(r=>r.id===uuid(14)).review_note,/no approval/i);
+// Existing founder-authored governance can be adopted, never self-verified as completed work.
+const reference = (i,kind,module,type,owner=3) => ({...record(i,module,type,owner,owner),workflow_kind:kind,status:"in_review",description:"Documented internal procedure with clear operating steps."});
+rows.push(reference(15,"governance","people","responsibility"));
+const action=(who,i,referenceAction,extra={})=>svc.actOnHqReference(who,{id:uuid(i),referenceAction,note,expectedUpdatedAt:rows.find(r=>r.id===uuid(i)).updated_at,...extra});
+await assert.rejects(svc.reviewHqRecord(vision,{id:uuid(15),decision:"approve",note}),e=>e.status===409);
+await assert.rejects(action(steward,15,"publish"),e=>e.status===403);
+await assert.rejects(action(user(3,"aal1"),15,"publish"),e=>e.status===403);
+await assert.rejects(action(vision,15,"publish",{expectedUpdatedAt:"stale"}),e=>e.status===409);
+await action(steward,15,"practical_review");
+assert.equal(rows.find(r=>r.id===uuid(15)).status,"in_review");
+await action(vision,15,"publish");
+const adopted=rows.find(r=>r.id===uuid(15));
+assert.equal(adopted.status,"active");
+assert.equal(adopted.published_by,vision.id);
+assert.equal(adopted.reviewed_by,steward.id);
+await assert.rejects(svc.updateHqRecord(vision,{id:uuid(15),title:"Silent rewrite"}),e=>e.status===409);
+await assert.rejects(svc.submitHqRecord(vision,{id:uuid(15),evidence_note:proof}),e=>e.status===409);
+await action(vision,15,"revise");
+assert.equal(adopted.status,"draft");assert.equal(adopted.published_by,null);
+await action(vision,15,"publish"); // practical review is optional
+rows.push(reference(16,"process","partnerships","onboarding",4));
+await assert.rejects(action(user(5),16,"publish"),e=>e.status===403);
+await action(user(4),16,"publish");
+assert.equal(rows.find(r=>r.id===uuid(16)).published_by,user(4).id);
+rows.push(reference(17,"governance","finance","budget"));
+await assert.rejects(action(finance,17,"publish"),e=>e.status===403);
+await action(vision,17,"publish");
+await assert.rejects(svc.createHqRecord(vision,{module:"finance",record_type:"policy",title:"Bad money policy",status:"draft",amount:500}),e=>e.status===400);
+await assert.rejects(svc.createHqRecord(vision,{module:"governance",record_type:"policy",title:"Bad direct publish",status:"active"}),e=>e.status===400);
+await svc.createHqRecord(vision,{module:"governance",record_type:"policy",title:"New draft guidance",status:"draft",workflow_kind:"execution"});
+assert.equal(rows.at(-1).workflow_kind,"governance");
+rows.push({...record(18,"partnerships","supervision"),status:"in_review"});
+await svc.reviewHqRecord(user(4),{id:uuid(18),decision:"approve",note});
+assert.equal(rows.find(r=>r.id===uuid(18)).status,"completed");
+rows.push({...record(19,"partnerships","agreement"),status:"in_review"});
+await assert.rejects(svc.reviewHqRecord(user(4),{id:uuid(19),decision:"approve",note}),e=>e.status===403);
+rows.push({...record(20,"products","release"),status:"in_review"});
+await assert.rejects(svc.reviewHqRecord(user(5),{id:uuid(20),decision:"approve",note}),e=>e.status===403);
+rows.push({...record(21,"work","task"),status:"draft"});
+await assert.rejects(svc.updateHqRecord(vision,{id:uuid(21),record_type:"policy",workflow_kind:"governance"}),e=>e.status===400);
+await assert.rejects(action(vision,21,"publish"),e=>e.status===403);
+assert.match(ui,/!isReference\(record\) && \(record.status === "active" \|\| record.status === "in_review"\)/);
+assert.match(ui,/Documents awaiting publication/);
+assert.match(route,/case "reference"/);
 assert.match(ui, /JSON\.stringify\(\{ \.\.\.values, action \}\)/);
 assert.match(ui, /act\("member", \{ memberAction,/);
 assert.match(ui, /act\("member",\{ memberAction: member\.status/);
