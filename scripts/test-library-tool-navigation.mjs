@@ -60,6 +60,7 @@ assert.equal(url.searchParams.get("tab"), "processes");
 assert.equal(url.searchParams.get("process"), one);
 // Exercise the actual async App Router page: same-path URL changes must produce distinct React keys.
 const Library = () => null;
+const RoleLibrary = () => null;
 const page = load("src/app/khpos/[organisationId]/library/page.tsx", (name) => {
   if (name === "react/jsx-runtime") return JSX;
   if (name === "next/navigation")
@@ -68,6 +69,8 @@ const page = load("src/app/khpos/[organisationId]/library/page.tsx", (name) => {
         throw new Error("Not found");
       },
     };
+  if (name.includes("RolePlaybookLibrary")) return { RolePlaybookLibrary: RoleLibrary };
+  if (name === "next/link") return { default: () => null };
   if (name.includes("InstitutionalLibrary"))
     return { InstitutionalLibrary: Library };
   if (name.includes("library-navigation")) return nav;
@@ -84,6 +87,9 @@ const tools = await render({ tab: "tools", q: "risk" }),
   first = await render({ tab: "processes", process: one }),
   second = await render({ tab: "processes", process: two });
 assert.equal(first.type, Library);
+const roleLibrary=await render({tab:"playbooks"});
+assert.equal(roleLibrary.props.children[1].type,RoleLibrary);
+assert.equal(roleLibrary.props.children[1].props.scope,org);
 assert.equal(first.props.initialProcessId, one);
 assert.equal(first.props.initialTab, "processes");
 assert.equal(first.props.initialQuery, "");

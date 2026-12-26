@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { RolePlaybookLibrary } from "@/components/khpos/RolePlaybookLibrary";
+import Link from "next/link";
 import { InstitutionalLibrary } from "@/components/khpos/ops/InstitutionalLibrary";
 import { libraryNavigationKey } from "@/lib/khpos/ops/library-navigation";
 import { UUID_RE } from "@/lib/http";
@@ -31,6 +33,7 @@ export default async function KhposOperationsLibraryPage({
 
   const query = await searchParams;
   const requestedTab = first(query.tab);
+  if (requestedTab === "playbooks") return <main className="mx-auto max-w-6xl space-y-4 p-4 sm:p-6"><Link href={`/khpos/${organisationId}/library`} className="inline-block text-sm font-semibold text-emerald-800 underline">Back to school library</Link><RolePlaybookLibrary scope={organisationId} compact/></main>;
   const initialTab =
     requestedTab === "processes" || requestedTab === "tools"
       ? requestedTab
