@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { bearerTokenFromRequest, KhposAuthError, verifyKhposAccessToken } from "@/lib/khpos/auth";
 import {
-  bootstrapHq, changeHqMember, completeRoutineHqRecord, createHqRecord,
+  actOnHqReference, bootstrapHq, changeHqMember, completeRoutineHqRecord, createHqRecord,
   getHqSnapshot, HqError, reviewHqRecord, submitHqRecord, updateHqRecord, withdrawHqSubmission,
 } from "@/lib/khpos/hq";
 
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
       case "submit": snapshot = await submitHqRecord(user, body); break;
       case "complete": snapshot = await completeRoutineHqRecord(user, body); break;
       case "review": snapshot = await reviewHqRecord(user, body); break;
+      case "reference": snapshot = await actOnHqReference(user, body); break;
       case "withdraw": snapshot = await withdrawHqSubmission(user, body); break;
       case "member": snapshot = await changeHqMember(user, { ...body, action: body.memberAction }); break;
       default: return json({ ok: false, error: "Unknown KAEC HQ operation." }, 400);
