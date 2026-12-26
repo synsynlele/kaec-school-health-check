@@ -4,6 +4,7 @@ import { useCallback,useEffect,useMemo,useState } from "react";
 import Link from "next/link";
 import { BookOpen,CheckCircle2,Download,FileText } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { HqReferenceCard } from "./HqReferenceCard";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 type Entry={id:string;code:string;title:string;version:string;status:"published"|"superseded";review_status:"reference_draft"|"approved";pdf_name:string;word_name:string;published_at:string;acknowledgedAt:string|null};
@@ -75,17 +76,18 @@ export function RolePlaybookLibrary({scope,compact=false}:{scope:string;compact?
     <button type="submit" className={primary} disabled={!!busy}>{busy==="publish"?"Publishing…":"Publish edition"}</button>
    </form>}
    {!current.length&&!error&&<div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No role playbooks are assigned to your current school or appointment. Contact your authorised leader if a resource is missing.</div>}
-   <div className="grid gap-3">{current.map(entry=><article key={entry.id} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+   <div className="grid gap-3">{current.map(entry=><HqReferenceCard key={entry.id} collapsed={scope==="hq"} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" heading={
     <div className="flex items-start gap-3"><BookOpen className="mt-1 size-6 shrink-0 text-emerald-800"/><div className="min-w-0 flex-1"><h3 className="text-lg font-bold text-slate-950">{entry.title}</h3>
     <p className="mt-1 text-sm text-slate-600">v{entry.version} · {entry.status==="superseded"?"Superseded":entry.review_status==="reference_draft"?"Reference draft — governance review pending":"Approved role guidance"}</p>
     {entry.acknowledgedAt&&<p className="mt-1 flex items-center gap-1 text-sm font-semibold text-emerald-800"><CheckCircle2 className="size-4"/> Reading acknowledged</p>}</div></div>
+    }>
     <div className="mt-4 flex flex-wrap gap-2"><button className={primary} disabled={!!busy} onClick={()=>void read(entry)}><FileText className="size-4"/>{open===entry.id?"Close reading":busy===entry.id?"Loading…":"Read online"}</button>
     <button className={button} disabled={!!busy} onClick={()=>void download(entry,"pdf")}><Download className="size-4"/>PDF</button>
     <button className={button} disabled={!!busy} onClick={()=>void download(entry,"docx")}><Download className="size-4"/>Word</button></div>
     {open===entry.id&&<div className="mt-4 border-t border-slate-200 pt-4"><div className="max-h-[70vh] overflow-y-auto rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-800 whitespace-pre-wrap break-words">{reading}</div>
      {!entry.acknowledgedAt&&entry.status==="published"&&<button type="button" className={primary+" mt-4"} disabled={!!busy} onClick={()=>void acknowledge(entry)}>I have read this version</button>}
     </div>}
-   </article>)}</div>
+   </HqReferenceCard>)}</div>
   </>}
  </section>;
 }
