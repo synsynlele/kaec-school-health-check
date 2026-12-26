@@ -214,6 +214,7 @@ export function MyOnboardingWorkspace({
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-950">
+      <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6"><Link href={`/khpos/${organisationId}/library?tab=playbooks`} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 text-sm font-bold text-emerald-900"><BookOpen className="size-4"/> Read your role playbook</Link></div>
       <ActionFeedback busy={Boolean(busy)} error={error ?? ""} notice={""} onDismiss={() => { setError(""); }} />
       <section className="khpos-hero bg-gradient-to-br from-slate-950 via-brand-950 to-brand-900 text-white">
         <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-12">
