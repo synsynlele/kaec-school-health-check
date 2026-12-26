@@ -4,6 +4,7 @@ import { actionDestination, focusActionDestination } from "@/components/khpos/ac
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
+import { HqReferenceCard, isHqReferenceRecord } from "./HqReferenceCard";
 import { HqCashReview } from "./HqCashReview";
 import { HqCampusFinanceSummary } from "./HqCampusFinanceSummary";
 import { HqCapitalDesk } from "./HqCapitalDesk";
@@ -610,12 +611,14 @@ export function KaecHqWorkspace() {
               </div>
               <div className="mt-4 space-y-3">
                 {visible.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 p-7 text-sm text-slate-600">No matching corporate records yet. Start with a real responsibility, agreement, process or decision.</div>}
-                {visible.map((record) => <article key={record.id} className="rounded-xl border border-slate-200 p-4">
+                {visible.map((record) => <HqReferenceCard key={record.id} collapsed={isHqReferenceRecord(record.record_type)} className="rounded-xl border border-slate-200 p-4" heading={
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0"><p className="text-xs font-bold uppercase tracking-[0.08em] text-slate-500">{pretty(record.record_type)} · {pretty(record.priority)} priority</p>
-                      <h4 className="mt-1 text-base font-black">{record.title}</h4><p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{record.description}</p></div>
+                    <div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[0.08em] text-slate-500">{pretty(record.record_type)} · {pretty(record.priority)} priority</p>
+                      <h4 className="mt-1 break-words text-base font-black">{record.title}</h4></div>
                     <RoleStatus status={record.status}/>
                   </div>
+                }>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600">{record.description}</p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-600">
                     <span>Owner: <strong>{memberLabel(record.owner_user_id)}</strong></span><span>Backup: <strong>{memberLabel(record.backup_user_id)}</strong></span>
                     <span>Due: <strong>{dateOnly(record.due_on)}</strong></span>
@@ -660,7 +663,7 @@ export function KaecHqWorkspace() {
                       <button type="button" onClick={() => setActionRecord(null)} className="rounded-lg border border-emerald-400 px-4 py-2.5 text-xs font-bold">Cancel</button>
                     </div>
                   </form>}
-                </article>)}
+                </HqReferenceCard>)}
               </div>
             </section>
           </>}
