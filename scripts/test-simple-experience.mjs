@@ -14,6 +14,7 @@ vm.runInNewContext(compile('src/components/khpos/SchoolWorkspaceNav.tsx')+'\nexp
  if(name==='react/jsx-runtime')return jsx;
  if(name==='react')return {createContext:()=>({}),useContext:()=>menuAccess,useState(initial){const i=stateCursor++;if(!(i in state))state[i]=initial;return [state[i],v=>state[i]=v];},useRef(initial){const i=refCursor++;return refs[i]??={current:initial};},useEffect:fn=>effects.push(fn)};
  if(name==='next/navigation')return {usePathname:()=>currentPath,useRouter:()=>({push:path=>pushes.push(path)})};
+ if(name==='@/components/navigation/AppearanceSetting')return {AppearanceSetting:'appearance-setting'};
  if(name==='@/components/navigation/LinkPending')return {LinkPending:'span'};
  if(name==='next/link')return {default:'a'};
  if(name==='next/image')return {default:'img'};

@@ -1,5 +1,7 @@
 "use client";
 
+import { AppearanceSetting } from "@/components/navigation/AppearanceSetting";
+
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { WorkspaceSwitchLink } from "@/components/khpos/WorkspaceSwitchLink";
@@ -451,6 +453,7 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
         </nav>
 
         <div className="border-t border-white/10 p-3">
+          <div className="mb-2"><AppearanceSetting /></div>
           <div className="mb-2 empty:hidden"><WorkspaceSwitchLink /></div>
           <div className="grid grid-cols-2 gap-2">
             <Link
@@ -528,6 +531,7 @@ export function SchoolWorkspaceNav({ organisationId, children }: { organisationI
           <nav aria-label="Find your way" className="flex-1 overflow-y-auto p-3"><NavigationGroups base={base} pathname={pathname} onNavigate={() => setMenuOpen(false)} /></nav>
           {signOutError && <p role="alert" className="px-3 text-xs text-rose-200">{signOutError}</p>}
           <button type="button" onClick={() => void signOut()} disabled={signingOut} className="mx-3 mb-2 flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 text-sm font-bold disabled:opacity-50"><LogOut aria-hidden="true" className="size-4" />{signingOut ? "Signing out…" : "Sign out"}</button>
+          <div className="px-3 pb-2"><AppearanceSetting /></div>
           <div className="khpos-mobile-more-footer flex gap-2 border-t border-white/10 p-3 text-xs"><Link href="/account" className="flex min-h-11 items-center rounded-lg border border-white/15 px-3 py-2" onClick={() => setMenuOpen(false)}>Account</Link><Link href="/khpos" className="flex min-h-11 items-center rounded-lg border border-white/15 px-3 py-2" onClick={() => setMenuOpen(false)}>Main entrance</Link></div>
         </div>
       </div>}

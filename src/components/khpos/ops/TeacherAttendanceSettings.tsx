@@ -73,7 +73,7 @@ export function TeacherAttendanceSettings({ organisationId }: { organisationId: 
   if (!campus) return errorMessage ? <p role="alert">{errorMessage}</p> : null;
   return <section id="teacher-attendance" className="scroll-mt-24 space-y-4 rounded-2xl border bg-white p-4 text-slate-900">
     <h2 className="text-lg font-bold">Teacher workdays & sign-in</h2>
-    <p className="text-sm">Set the days teachers are expected on campus, including days without lessons.</p>
+    <p className="text-sm">Set the normal workdays teachers are expected on campus. Published school closures (breaks or holidays) and days outside configured academic terms are excluded automatically. No regular lessons (staff working) remains a staff workday.</p>
     <label className="flex flex-wrap items-center gap-2">Campus
       <select className={field} disabled={busy} value={campus.id} onChange={event => setCampusId(event.target.value)}>
         {campuses.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
