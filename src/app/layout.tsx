@@ -1,3 +1,5 @@
+import { AppearanceFooter } from "@/components/navigation/AppearanceSetting";
+import { appearanceBootScript } from "@/lib/appearance";
 import { AppBootScreen } from "@/components/navigation/AppBootScreen";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -114,12 +116,14 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" style={{ backgroundColor: "#0f172a", minHeight: "100%" }}>
+    <html lang="en" suppressHydrationWarning style={{ backgroundColor: "#0f172a", minHeight: "100%" }}>
       <body className="bg-slate-50 font-sans text-slate-900 antialiased" style={{ margin: 0, minHeight: "100svh" }}>
         <noscript><style>{"[data-app-boot]{display:none!important}"}</style></noscript>
+        <script dangerouslySetInnerHTML={{ __html: appearanceBootScript }} />
         <AppBootScreen />
         <script dangerouslySetInnerHTML={{ __html: pwaInstallCaptureScript }} />
         {children}
+        <AppearanceFooter />
       </body>
     </html>
   );
