@@ -135,9 +135,9 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const load = useCallback(async () => {
-    const read = refreshGate.current.startRead();
+    const read = refreshGate.current.startCoalescedRead();
     if (read === null) return;
-    if (!supabase) { setError("Sign in to see school attendance."); setLoading(false); return; }
+    if (!supabase) { setError("Sign in to see school attendance."); setLoading(false); refreshGate.current.finishRead(read); return; }
     try {
       const session = (await supabase.auth.getSession()).data.session;
       if (!session?.access_token) throw new Error("Your session has ended. Sign in to continue.");
@@ -155,6 +155,7 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
       if (refreshGate.current.canApplyRead(read)) setError(cause instanceof Error ? cause.message : "Could not load school attendance.");
     } finally {
       if (refreshGate.current.canApplyRead(read)) setLoading(false);
+      refreshGate.current.finishRead(read);
     }
   }, [organisationId, supabase]);
 
