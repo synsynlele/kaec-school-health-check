@@ -536,7 +536,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
 
         {tab==="day"&&data.staff&&<TeacherAttendanceHistory key={data.localDay.slice(0,7)} today={data.localDay} organisationId={organisationId} refresh={attendanceRevision}/>}
 
-        {needsAcademic && !academic && !academicError && <p role="status" className="rounded-xl border border-slate-200 bg-white p-3 text-sm">Loading teaching assignments separately…</p>}
+        {needsAcademic && !academic && !academicError && <p role="status" className="rounded-xl border border-slate-200 bg-white p-3 text-sm">Attendance is ready. Teaching assignments are still being retrieved.</p>}
         {needsAcademic && academicError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Teaching assignments: {academicError} <button type="button" className="font-bold underline" onClick={()=>setAcademicRetry(value=>value+1)}>Retry</button></div>}
         {tab==="lessons"&&<div className="space-y-4">
           {canSchedule&&<TimetableRollover school={organisationId} onCopied={()=>void load()}/>}
