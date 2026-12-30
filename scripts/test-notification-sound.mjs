@@ -102,6 +102,7 @@ vm.runInNewContext(ts.transpileModule(bell,{compilerOptions:{module:ts.ModuleKin
     if(name==="lucide-react")return {Bell:"span",X:"span"};
     if(name==="@mmmike/web-push/client")return {isPushSupported:()=>true};
     if(name==="@/lib/supabase/client")return {createBrowserSupabaseClient:()=>({auth:{getSession:async()=>({data:{session:{access_token:"test"}}})}})};
+    if(name==="@/lib/khpos/ops/attendance-refresh")return {createActivityBurstRefresh:()=>({request(){},dispose(){}})};
     if(name==="@/lib/khpos/ops/action-events")return {KHPOS_ACTIVITY_CHANGED:"changed"};
     throw new Error(name);
   },

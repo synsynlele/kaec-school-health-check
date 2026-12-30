@@ -27,7 +27,7 @@ import { needsLocationReview } from "@/lib/khpos/attendance-location";
 import { AssessmentTimetable } from "./AssessmentTimetable";
 import { WeeklyTimetableTable } from "./WeeklyTimetableTable";
 import { AttendanceSaveUnconfirmed, isSchoolAttendance, saveSchoolAttendance, type AttendanceWriteResponse } from "@/lib/khpos/ops/attendance-save";
-import { createAttendanceRefreshGate } from "@/lib/khpos/ops/attendance-refresh";
+import { createAttendanceRefreshGate, needsTeachingAssignments } from "@/lib/khpos/ops/attendance-refresh";
 import { TimetableRollover } from "./TimetableRollover";
 import { findScheduleCollisions } from "@/lib/khpos/ops/schedule-assist";
 
@@ -147,7 +147,10 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   const [exceptionsOnly,setExceptionsOnly]=useState(false);
   const supabase=useMemo(()=>createBrowserSupabaseClient(),[]);
   const [data,setData]=useState<KhposPresenceWorkspace|null>(null);
-  const [academic,setAcademic]=useState<KhposOpsAcademicDeliveryWorkspace|null>(null);
+  const [academicSnapshot,setAcademicSnapshot]=useState<{school:string;workspace:KhposOpsAcademicDeliveryWorkspace}|null>(null);
+  const academic=academicSnapshot?.school===organisationId ? academicSnapshot.workspace : null;
+  const [academicError,setAcademicError]=useState("");
+  const [academicRetry,setAcademicRetry]=useState(0);
   const [correctionCategory, setCorrectionCategory] = useState<"class" | "school" | "missed" | null>(null);
   const [tab,setTab]=useState<Panel>(initialTab);
   const [editingPeriod, setEditingPeriod] = useState("");
@@ -223,14 +226,11 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   },[supabase]);
 
   const load=useCallback(async()=>{
-    const read=refreshGate.current.startRead();
+    const read=refreshGate.current.startCoalescedRead();
     if(read===null)return;
     try {
       const token=await authToken();
       const headers={Authorization:"Bearer "+token};
-      const academicRequest = fetch("/api/khpos/ops/academic-delivery/"+organisationId,{headers,cache:"no-store"})
-        .then(async response => response.ok ? await response.json() as { academic?: KhposOpsAcademicDeliveryWorkspace } : null)
-        .catch(() => null);
       const response=await fetch("/api/khpos/ops/presence/"+organisationId,{headers,cache:"no-store"});
       const body=await response.json() as {ok?:boolean;workspace?:KhposPresenceWorkspace;error?:string};
       if(!response.ok||!body.ok||!body.workspace) throw new Error(body.error??"Attendance could not be loaded.");
@@ -238,11 +238,36 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
       setData(body.workspace);
       setNeedsStatusCheck(false);
       setCampusId(v=>v||body.workspace?.staff?.campusId||body.workspace?.campuses[0]?.id||"");
-      const academicBody = await academicRequest;
-      if(refreshGate.current.canApplyRead(read))setAcademic(academicBody?.academic ?? null);
       if(refreshGate.current.canApplyRead(read))setError("");
     } catch(e){if(refreshGate.current.canApplyRead(read))setError(e instanceof Error?e.message:"Unable to load attendance.");}
+    finally { refreshGate.current.finishRead(read); }
   },[authToken,organisationId]);
+
+  // School attendance and leadership history do not use teaching assignments.
+  // Fetch them only for timetable, tests or HQLS; keep attendance usable even
+  // if the separate academic workspace is slow or unavailable.
+  const needsAcademic = needsTeachingAssignments(tab, Boolean(data?.pilotEnabled));
+  useEffect(() => {
+    if (!needsAcademic) return;
+    const controller = new AbortController();
+    async function loadAcademic() {
+      try {
+        const token = await authToken();
+        if (controller.signal.aborted) return;
+        const response = await fetch("/api/khpos/ops/academic-delivery/"+organisationId,{
+          headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal,
+        });
+        const body = await response.json() as {ok?:boolean; academic?:KhposOpsAcademicDeliveryWorkspace;error?:string};
+        if (!controller.signal.aborted && (response.status===401 || response.status===403)) setAcademicSnapshot(null);
+        if(!response.ok || !body.academic) throw new Error(body.error || "Teaching assignments could not be loaded.");
+        if (!controller.signal.aborted) {setAcademicSnapshot({school:organisationId,workspace:body.academic});setAcademicError("");}
+      } catch(error) {
+        if (!controller.signal.aborted) setAcademicError(error instanceof Error?error.message:"Teaching assignments could not be loaded.");
+      }
+    }
+    void loadAcademic();
+    return () => controller.abort();
+  },[needsAcademic,data,academicRetry,authToken,organisationId]);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const query = new URLSearchParams(window.location.search);
@@ -271,9 +296,16 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   },[load]);
 
   useEffect(()=>{
-    const refresh=()=>{void load();};
+    let lastFocus=0;
+    const refresh=()=>{
+      if(document.visibilityState!=="visible")return;
+      const now=Date.now();
+      if(now-lastFocus<2000)return;
+      lastFocus=now;
+      void load();
+    };
     const visible=()=>{if(document.visibilityState==="visible")refresh();};
-    const activity=(event:Event)=>{if(event instanceof CustomEvent&&event.detail?.organisationId===organisationId)refresh();};
+    const activity=(event:Event)=>{if(event instanceof CustomEvent&&event.detail?.organisationId===organisationId&&document.visibilityState==="visible")void load();};
     window.addEventListener("focus",refresh);document.addEventListener("visibilitychange",visible);window.addEventListener(KHPOS_ACTIVITY_CHANGED,activity);
     return()=>{window.removeEventListener("focus",refresh);document.removeEventListener("visibilitychange",visible);window.removeEventListener(KHPOS_ACTIVITY_CHANGED,activity);};
   },[load,organisationId]);
@@ -504,6 +536,8 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
 
         {tab==="day"&&data.staff&&<TeacherAttendanceHistory key={data.localDay.slice(0,7)} today={data.localDay} organisationId={organisationId} refresh={attendanceRevision}/>}
 
+        {needsAcademic && !academic && !academicError && <p role="status" className="rounded-xl border border-slate-200 bg-white p-3 text-sm">Loading teaching assignments separately…</p>}
+        {needsAcademic && academicError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Teaching assignments: {academicError} <button type="button" className="font-bold underline" onClick={()=>setAcademicRetry(value=>value+1)}>Retry</button></div>}
         {tab==="lessons"&&<div className="space-y-4">
           {canSchedule&&<TimetableRollover school={organisationId} onCopied={()=>void load()}/>}
           {canSchedule&&data.periods.some(p=>!p.termActive&&p.termStartDate&&p.termStartDate>data.localDay)&&<details className={box}><summary className="cursor-pointer text-sm font-bold text-brand-700">Preview upcoming term timetable (not active)</summary><WeeklyTimetableTable periods={data.periods.filter(p=>!p.termActive&&p.termStartDate&&p.termStartDate>data.localDay)} campuses={data.campuses}/></details>}

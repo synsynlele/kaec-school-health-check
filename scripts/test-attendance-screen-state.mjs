@@ -13,6 +13,27 @@ vm.runInNewContext(compile("src/lib/khpos/ops/attendance-save.ts"),{exports:save
 const gate=gateModule.createAttendanceRefreshGate(),old=gate.startRead();
 assert(gate.beginWrite());assert.equal(gate.startRead(),null);assert.equal(gate.beginWrite(),false);assert.equal(gate.canApplyRead(old),false);
 gate.finishWrite();assert.equal(gate.canApplyRead(old),false);const recent=gate.startRead();assert(gate.canApplyRead(recent));
+const coalesced=gateModule.createAttendanceRefreshGate();
+const first=coalesced.startCoalescedRead();
+assert(first!==null);
+for(let i=0;i<10;i++) assert.equal(coalesced.startCoalescedRead(),null,"Concurrent refreshes share one in-flight read");
+assert(coalesced.beginWrite());
+coalesced.finishWrite();
+const postWrite=coalesced.startCoalescedRead();
+assert(postWrite!==null,"Write invalidation permits a fresh read");
+coalesced.finishRead(first);
+assert.equal(coalesced.startCoalescedRead(),null,"Old completion cannot clear new read");
+coalesced.finishRead(postWrite);
+assert(coalesced.startCoalescedRead()!==null,"Later refresh stays available");
+for(const tab of ["day","leaders"])assert.equal(gateModule.needsTeachingAssignments(tab,true),false,"No academic RPC for attendance or leadership");
+for(const tab of ["lessons","exams","hqls"])assert.equal(gateModule.needsTeachingAssignments(tab,true),true,"Academic actions retain assignments");
+assert.equal(gateModule.needsTeachingAssignments("lessons",false),false);
+let refreshes=0,scheduled=0;const timers=new Map();
+const burst=gateModule.createActivityBurstRefresh((callback,delay)=>{assert.equal(delay,400);timers.set(++scheduled,callback);return scheduled;}, id=>timers.delete(id),()=>refreshes++);
+for(let i=0;i<12;i++)burst.request();
+assert.equal(scheduled,1,"Twelve activity notifications schedule exactly one alert request");
+timers.get(1)();timers.delete(1);assert.equal(refreshes,1);
+burst.request();assert.equal(scheduled,2);burst.dispose();assert.equal(timers.size,0,"Unmount cancels scheduled request");
 const refs=[],states=[];let cursor=0,refCursor=0,load,latest,delayed=null;
 let snapshot={localDay:guidance.lagosLocalDay(nowMs),userId:"teacher",pilotEnabled:true,
  staff:{id:"staff",name:"Teacher Example",campusId:"campus"},campuses:[{id:"campus",name:"Campus"}],todayPresence:null,
@@ -56,7 +77,8 @@ const rows=tree=>nodes(tree).filter(x=>typeof x.type==="function"&&x.type.name==
 render();await load();let tree=render();
 assert(rows(tree).some(n=>n.props.step.kind==="school_in"));assert(!rows(tree).some(n=>n.props.step.kind==="school_out"));
 assert(nodes(tree).some(n=>[n.props?.children].flat(Infinity).includes("Teacher Example")),"Staff identity is visibly rendered");
-let release;delayed=new Promise(r=>{release=r;});const staleLoad=load();await Promise.resolve();await Promise.resolve();
+let release;delayed=new Promise(r=>{release=r;});const pendingRequests=requests;const staleLoad=load();await Promise.resolve();await Promise.resolve();
+await Promise.all([load(),load(),load()]);assert.equal(requests,pendingRequests+1,"Repeated Today refresh while loading starts exactly one fetch");
 await rows(tree).find(n=>n.props.step.kind==="school_in").props.onRecord("school_in",null);
 release();await staleLoad;delayed=null;tree=render();
 assert.equal(rows(tree).filter(n=>n.props.step.kind==="school_in").length,0,"Arrival action disappears immediately and cannot be restored by a stale read");

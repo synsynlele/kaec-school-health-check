@@ -12,6 +12,7 @@ import {
   unsubscribe,
 } from "@mmmike/web-push/client";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
+import { createActivityBurstRefresh } from "@/lib/khpos/ops/attendance-refresh";
 import { KHPOS_ACTIVITY_CHANGED } from "@/lib/khpos/ops/action-events";
 
 type Alert = {
@@ -186,12 +187,20 @@ export function NotificationBell({
     const onVisibility = () => {
       if (document.visibilityState === "visible") void refresh();
     };
+    // Several panels can announce a single saved operation. Coalesce the
+    // burst into one automatic refresh; explicit bell open/retry remains
+    // immediate and the independent urgent push delivery is untouched.
+    const activityRefresh = createActivityBurstRefresh(
+      (callback, delay) => window.setTimeout(callback, delay),
+      timer => window.clearTimeout(timer),
+      () => void refresh(true),
+    );
     const onActivity = (event: Event) => {
       if (
         event instanceof CustomEvent &&
         event.detail?.organisationId === organisationId
       ) {
-        void refresh(true);
+        activityRefresh.request();
       }
     };
     window.addEventListener("focus", onFocus);
@@ -200,6 +209,7 @@ export function NotificationBell({
 
     return () => {
       window.clearTimeout(initial);
+      activityRefresh.dispose();
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
