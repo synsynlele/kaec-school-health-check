@@ -435,10 +435,14 @@ async function getAvailableManualProcesses(
   return items;
 }
 
+type VerificationAttentionItem = Pick<KhposOpsVerificationItem, "id" | "title" | "priority" | "submittedForVerificationAt">;
+async function getVerificationQueue(organisationId: string, userId: string): Promise<KhposOpsVerificationItem[]>;
+async function getVerificationQueue(organisationId: string, userId: string, attentionOnly: true): Promise<VerificationAttentionItem[]>;
 async function getVerificationQueue(
   organisationId: string,
   userId: string,
-): Promise<KhposOpsVerificationItem[]> {
+  attentionOnly = false,
+): Promise<KhposOpsVerificationItem[] | VerificationAttentionItem[]> {
   const client = admin();
 
   const { data: routes, error: routeError } = await client.rpc(
@@ -502,6 +506,13 @@ async function getVerificationQueue(
   });
 
   if (!eligibleRows.length) return [];
+  // Notification/attention only needs identity, priority and due dates. Keep
+  // the exact existing reviewer, campus and independent-owner checks above;
+  // skip checklist, evidence, process and display-label hydration here.
+  if (attentionOnly) return eligibleRows.map(work => ({
+    id: work.id, title: work.title, priority: work.priority as KhposOpsVerificationItem["priority"],
+    submittedForVerificationAt: work.submitted_for_verification_at,
+  }));
 
   const processIds = unique(eligibleRows.map((item) => item.process_id));
   const campusIds = unique(eligibleRows.map((item) => item.campus_id));
@@ -673,10 +684,7 @@ async function getVerificationQueue(
   return hydrateArtifacts(organisationId, baseItems);
 }
 
-export async function getKhposOpsMyWork(
-  organisationId: string,
-  userId: string,
-): Promise<KhposOpsMyWork> {
+async function getKhposOpsWorkBase(organisationId: string, userId: string) {
   // The database read function materialises due recurring work atomically
   // before returning the queue, so one RPC is sufficient here.
   const { data, error } = await retryFutureIssuedJwtRead(() => admin().rpc("khpos_ops_get_my_work_server", {
@@ -691,11 +699,23 @@ export async function getKhposOpsMyWork(
     );
   }
 
-  const base = data as unknown as Omit<
+  return data as unknown as Omit<
     KhposOpsMyWork,
     "verificationQueue" | "availableProcesses" | "items"
   > & { items: KhposOpsWorkItem[] };
+}
 
+export async function getKhposOpsWorkAttention(organisationId: string, userId: string) {
+  const base = await getKhposOpsWorkBase(organisationId, userId);
+  const verificationQueue = await getVerificationQueue(organisationId, userId, true);
+  return {
+    items: base.items.map(({id,title,status,priority,dueAt,blockedReason}) => ({id,title,status,priority,dueAt,blockedReason})),
+    verificationQueue,
+  };
+}
+
+export async function getKhposOpsMyWork(organisationId: string, userId: string): Promise<KhposOpsMyWork> {
+  const base = await getKhposOpsWorkBase(organisationId, userId);
   const [items, verificationQueue, availableProcesses] = await Promise.all([
     hydrateArtifacts(
       organisationId,

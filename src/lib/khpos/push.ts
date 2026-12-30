@@ -320,7 +320,7 @@ export async function deliverKhposPushReminders(category?: "learner_attendance" 
           ? await (category === "teacher_attendance" ? teacherAttendanceAlerts : learnerRegisterAlerts)(
               subscription.organisation_id, subscription.user_id, lagosLocalDay(Date.now()),
             )
-          : await getKhposAlerts(subscription.organisation_id, subscription.user_id);
+          : await getKhposAlerts(subscription.organisation_id, subscription.user_id, Date.now(), { pushOnly: true });
         alertsByUserSchool.set(scope, alerts);
       }
 

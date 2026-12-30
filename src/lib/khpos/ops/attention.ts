@@ -2,7 +2,7 @@ import { getAvailabilityHandoffs } from "@/lib/khpos/ops/availability";
 import { getMeetingAlerts } from "@/lib/khpos/ops/meetings";
 import { khposRecordHref } from "@/lib/khpos/ops/record-links";
 import { needsOwnerWorkAction, issueAttentionAction, decisionAttentionActions } from "@/lib/khpos/ops/attention-rules";
-import { getKhposOpsMyWork } from "@/lib/khpos/ops/work";
+import { getKhposOpsWorkAttention } from "@/lib/khpos/ops/work";
 import { getKhposOpsIssues } from "@/lib/khpos/ops/issues";
 import { getKhposOpsDecisions } from "@/lib/khpos/ops/decisions";
 
@@ -66,7 +66,7 @@ export async function getKhposAttention(
   includeMeetings = true,
 ): Promise<KhposAttentionSnapshot> {
   const [work, issues, decisions, meetings, handoffs] = await Promise.all([
-    includeWork ? getKhposOpsMyWork(organisationId, userId) : null,
+    includeWork ? getKhposOpsWorkAttention(organisationId, userId) : null,
     getKhposOpsIssues(organisationId, userId),
     getKhposOpsDecisions(organisationId, userId, { attentionOnly: true }),
     includeMeetings ? getMeetingAlerts(organisationId, userId, nowMs) : Promise.resolve([]),

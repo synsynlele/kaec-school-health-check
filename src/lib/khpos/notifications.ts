@@ -53,6 +53,7 @@ export async function getKhposAlerts(
   organisationId: string,
   userId: string,
   nowMs = Date.now(),
+  options: { pushOnly?: boolean } = {},
 ): Promise<KhposAlert[]> {
   const week = nowMs + 7 * 86_400_000;
 
@@ -101,8 +102,10 @@ export async function getKhposAlerts(
     getAssessmentAlerts(organisationId, userId, lagosLocalDay(nowMs), nowMs).catch(() => []),
     learnerRegisterAlerts(organisationId, userId, lagosLocalDay(nowMs)).catch(() => []),
     teacherAttendanceAlerts(organisationId, userId, lagosLocalDay(nowMs)).catch(() => []),
-    Promise.resolve().then(() => getNetworkImprovementAlerts(organisationId, userId)).catch(() => []),
-    getPolicyAlerts(organisationId,userId,nowMs).catch(() => []),
+    // These categories are always excluded by pushEligibleAlerts. Avoid their
+    // database work during a background delivery pass; in-app alerts stay full.
+    options.pushOnly ? Promise.resolve([]) : Promise.resolve().then(() => getNetworkImprovementAlerts(organisationId, userId)).catch(() => []),
+    options.pushOnly ? Promise.resolve([]) : getPolicyAlerts(organisationId,userId,nowMs).catch(() => []),
   ]);
   const workAlerts: KhposAlert[] = attention.items
     .filter((item) => {
