@@ -15,6 +15,7 @@ vm.runInNewContext(compiled+"\nexports.TypeEditor=TypeEditor;",{exports,Date,For
  if(name==="@/lib/khpos/quick-forms") {const mod={};vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/khpos/quick-forms.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:mod});return mod;}
  if(name==="next/link")return {default:"a"};
  if(name==="@/lib/supabase/client")return {};
+ if(name==="@/lib/khpos/ops/attendance-refresh")return {};
  if(name==="@/lib/khpos/ops/action-events")return {};
  if(name.endsWith("/ActionFeedback"))return {ActionFeedback:"aside"};
  if(name==="@/components/khpos/ops/CustodianInvestorReportsPanel")return {CustodianInvestorReportsPanel:()=>null};

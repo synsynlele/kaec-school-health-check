@@ -13,6 +13,7 @@ import { composeSchoolReport } from "@/lib/khpos/writing-assistant";
 import type { EvidencePrefill } from "@/lib/khpos/report-prefill";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { KHPOS_ACTIVITY_CHANGED } from "@/lib/khpos/ops/action-events";
+import { createActivityBurstRefresh } from "@/lib/khpos/ops/attendance-refresh";
 import type {
   ReportField,
   ReportType,
@@ -157,21 +158,30 @@ export function ReportsWorkspace({
     };
   }, [request, params]);
   useEffect(() => {
-    const focus = () => { if (document.visibilityState === "visible") void load(); };
+    const refresh = createActivityBurstRefresh(
+      (callback, delay) => window.setTimeout(callback, delay),
+      timer => window.clearTimeout(timer),
+      () => { if (document.visibilityState === "visible") void load(); },
+    );
+    const focus = () => { if (document.visibilityState === "visible") refresh.request(); };
     const activity = (event: Event) => {
-      if (event instanceof CustomEvent && event.detail?.organisationId === organisationId) focus();
+      if (event instanceof CustomEvent && event.detail?.organisationId === organisationId) {
+        // A save may complete after an old response started. Do not allow that
+        // response to overwrite the fresh write while its new read is queued.
+        ++listRequest.current;
+        focus();
+      }
     };
     window.addEventListener("focus", focus);
     document.addEventListener("visibilitychange", focus);
     window.addEventListener(KHPOS_ACTIVITY_CHANGED, activity);
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 30000);
+    const timer = window.setInterval(focus, 30000);
     return () => {
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", focus);
       window.removeEventListener(KHPOS_ACTIVITY_CHANGED, activity);
       window.clearInterval(timer);
+      refresh.dispose();
     };
   }, [load, organisationId]);
   useEffect(() => {
