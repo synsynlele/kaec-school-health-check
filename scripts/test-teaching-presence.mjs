@@ -404,12 +404,17 @@ const presenceClient = {
     }
     if (name === "khpos_previous_school_attendance_server") return {data:[]};
     assert.equal(name, "khpos_ops_presence_workspace_server");
-    return { data: { localDay: "2026-11-12", periods: [{ id: periodId, teacherUserId: teacher, session: visibleSession }] } };
+    return { data: { localDay: "2026-11-12", campuses:[{id:campus}], periods: [{ id: periodId, campusId:campus, teacherUserId: teacher, session: visibleSession }] } };
   },
   from(table) {
     return {
       select() { return this; }, eq() { return this; }, in() { return this; }, lte() { return this; },
-      async gte() { return { data: [] }; },
+      is() { return this; }, gte() { return this; },
+      async or(scope) {
+        assert.equal(scope,"campus_id.is.null,campus_id.in.("+campus+")");
+        assert(["khpos_school_plan_entries","khpos_ops_academic_terms"].includes(table));
+        return { data: [] };
+      },
       async maybeSingle() {
         assert.equal(table, "khpos_ops_class_sessions");
         return { data: belongsToTeacher ? { id: visibleSession.id } : null };

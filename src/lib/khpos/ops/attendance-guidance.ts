@@ -63,6 +63,34 @@ export function calendarPauses(presence: KhposPresenceWorkspace, campusId: strin
   return Boolean(calendarPauseForDay(presence, campusId, day, lessons));
 }
 
+/** An activated future term is not a school day. A campus closure overrides it. */
+export function attendanceCalendarOpen(presence: KhposPresenceWorkspace, campusId: string | null, day: string, lessons = false) {
+  if (calendarPauses(presence, campusId, day, lessons)) return false;
+  // Older snapshots have no calendar field; individual period dates still guard
+  // their reminders. A current server response with no matching term is closed.
+  if (!presence.calendarTerms) return true;
+  return presence.calendarTerms.some(term =>
+    (term.campus_id === null || term.campus_id === campusId) &&
+    term.status === "active" && term.start_date <= day && term.end_date >= day);
+}
+
+export function scheduledPeriodToday(presence: KhposPresenceWorkspace, period: KhposPresencePeriod) {
+  const day = presence.localDay;
+  return period.termActive && isToday(day, period.weekday) &&
+    (!period.termStartDate || period.termStartDate <= day) &&
+    (!period.termEndDate || period.termEndDate >= day) &&
+    attendanceCalendarOpen(presence, period.campusId, day, true);
+}
+
+export function attendanceReminderDay(presence: KhposPresenceWorkspace, campusId?: string | null) {
+  const day = presence.localDay;
+  const weekday = new Date(day + "T12:00:00Z").getUTCDay();
+  const campuses = campusId ? [campusId] : presence.campuses.map(campus => campus.id);
+  return campuses.some(campus => attendanceCalendarOpen(presence, campus, day) &&
+    (weekday >= 1 && weekday <= 6 ||
+      presence.periods.some(period => period.campusId === campus && scheduledPeriodToday(presence, period))));
+}
+
 /**
  * A recurring weekly slot stays on the timetable even if a particular
  * historical occurrence was cancelled for midterm. Display the next nominal
@@ -98,17 +126,16 @@ export function attendanceSteps(
 
   const today = presence.localDay;
   const myPeriods = presence.periods
-    .filter((period) => period.teacherUserId === presence.userId && (period.termActive || period.session) &&
-      isToday(today, period.weekday) &&
-      (period.session || !calendarPauses(presence, period.campusId, today, true)))
+    .filter((period) => period.teacherUserId === presence.userId &&
+      isToday(today, period.weekday) && (period.session || scheduledPeriodToday(presence, period)))
     .sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
-  const weekdays = new Date(`${today}T12:00:00Z`).getUTCDay();
-  const schoolDay = weekdays >= 1 && weekdays <= 6 || myPeriods.length > 0;
-  if ((!schoolDay || calendarPauses(presence, presence.staff.campusId, today, false)) && !presence.todayPresence && !myPeriods.length) return [];
+  const schoolDay = attendanceReminderDay(presence, presence.staff.campusId) ||
+    myPeriods.some(period => scheduledPeriodToday(presence, period));
+  if (!schoolDay && !presence.todayPresence && !myPeriods.some(period => period.session)) return [];
 
   const at = (clock: string) => schoolClockMs(today, clock);
-  const starts = myPeriods.map((p) => at(p.start)).filter(Number.isFinite);
-  const ends = myPeriods.map((p) => at(p.end)).filter(Number.isFinite);
+  const starts = myPeriods.filter(p => scheduledPeriodToday(presence, p)).map((p) => at(p.start)).filter(Number.isFinite);
+  const ends = myPeriods.filter(p => scheduledPeriodToday(presence, p)).map((p) => at(p.end)).filter(Number.isFinite);
   // Do not invent common opening and closing times for all partner schools.
   // Use a teacher's actual scheduled lesson times. Without a schedule,
   // manual attendance remains available but there are no invented deadlines.
@@ -167,6 +194,7 @@ export function attendanceSteps(
     let outStatus: AttendanceStepStatus;
     if (checkedClassOut) outStatus = "done";
     else if (!checkedClassIn) outStatus = "blocked";
+    else if (!scheduledPeriodToday(presence, period)) outStatus = "ready";
     else if (nowMs >= end) outStatus = "due";
     else outStatus = "upcoming";
     result.push({

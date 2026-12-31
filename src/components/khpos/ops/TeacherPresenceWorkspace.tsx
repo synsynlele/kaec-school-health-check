@@ -3,7 +3,7 @@
 import { actionDestination, focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
-import { calendarPauses, calendarPauseForDay, nextRegularLessonDay, openClassToday, missedClassCheckouts } from "@/lib/khpos/ops/attendance-guidance";
+import { attendanceReminderDay, scheduledPeriodToday, calendarPauseForDay, nextRegularLessonDay, openClassToday, missedClassCheckouts } from "@/lib/khpos/ops/attendance-guidance";
 
 import { TeacherAttendanceSettings } from "./TeacherAttendanceSettings";
 import { TeacherAttendanceHistory } from "./TeacherAttendanceHistory";
@@ -428,8 +428,8 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
   const observationStreams = roleStreams.filter(stream => observationIds.has(stream.id));
   const canObserve = observationStreams.length > 0;
   const todays=(data?.periods??[])
-    .filter(p=>p.teacherUserId===data?.userId && p.termActive && (!p.termStartDate || !data || data.localDay>=p.termStartDate) && (!p.termEndDate || !data || data.localDay<=p.termEndDate) && possibleToday(data?.localDay??"",p.weekday) &&
-      (p.session || !data || !calendarPauses(data,p.campusId,data.localDay,true)))
+    .filter(p=>data && p.teacherUserId===data.userId && possibleToday(data.localDay,p.weekday) &&
+      (p.session || scheduledPeriodToday(data,p)))
     .sort((a,b)=>a.start.localeCompare(b.start));
   const observed=(data?.observations??[]);
   const canSchedule=canManage || lessonIds.size > 0;
@@ -495,6 +495,8 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
             :<div className="space-y-3">
               <p className="text-sm"><b>Staff member:</b> {data.staff.name}</p>
               <p className="text-sm"><b>School day:</b> {data.localDay}</p>
+              {!attendanceReminderDay(data,data.staff.campusId) && !data.todayPresence &&
+                <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">No scheduled attendance today. Reminders are paused. Record attendance here only if you are actually at school for authorised work.</p>}
               {!!data.previousOpenSchoolAttendance?.length&&<div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-slate-900"><h3 className="font-bold">Finish previous school attendance</h3><p className="text-sm">Report your actual departure. This is an auditable correction, not a verified GPS check-out. Complete any unfinished class with your school leader first.</p>{data.previousOpenSchoolAttendance.map(previous=><form key={previous.id} className="space-y-2 rounded-lg border p-3" onSubmit={event=>{event.preventDefault();const values=new FormData(event.currentTarget);void act("school_previous_out",{presenceId:previous.id,departureTime:values.get("departureTime"),reason:values.get("reason"),confirmed:values.has("confirmed")},"Previous school attendance closed with your self-reported departure.");}}><p className="font-bold">{previous.date} · Arrival {dateTime(previous.in)}</p><label className="block text-sm font-semibold">Actual departure time<input name="departureTime" type="time" required className={field}/></label><label className="block text-sm font-semibold">Why did you miss check-out?<textarea name="reason" minLength={15} maxLength={500} required className={field}/></label><label className="flex gap-2 text-sm"><input type="checkbox" name="confirmed" required/>I confirm this is my actual departure time.</label><button disabled={Boolean(busy)} className="rounded-xl bg-slate-900 px-4 py-2 font-bold text-white disabled:opacity-50">Close previous school day</button></form>)}</div>}
               {data.todayPresence?<>
                 <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900"><b>School check-in recorded:</b> {dateTime(data.todayPresence.in)}<br/><b>School check-out recorded:</b> {dateTime(data.todayPresence.out)}{data.todayPresence.administrativelyClosed?" (administratively closed)":""}</p>
@@ -645,7 +647,12 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
                 const calendarBreak = (lessonDate || today)
                   ? calendarPauseForDay(data,p.campusId,lessonDate ?? data.localDay,true)
                   : null;
-                const paused = Boolean(calendarBreak);
+                const occurrence = lessonDate ?? (today ? data.localDay : null);
+                const outsideTerm = Boolean(occurrence && (
+                  (p.termStartDate && occurrence < p.termStartDate) ||
+                  (p.termEndDate && occurrence > p.termEndDate)
+                ));
+                const paused = Boolean(calendarBreak) || outsideTerm || (today && !scheduledPeriodToday(data,p));
                 const breakEnded = Boolean(calendarBreak && calendarBreak.end_day < data.localDay);
                 const nextSlot = p.termActive && breakEnded ? nextRegularLessonDay(data.localDay,p.weekday) : null;
                 const breakName = calendarBreak?.title?.trim() || "School calendar break";
@@ -656,13 +663,13 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
                       <p className="text-sm text-slate-600">{WEEKDAYS[p.weekday]} {p.start}–{p.end} · {p.room||"Room not set"}</p>
                       <p className="text-xs text-slate-500">{p.teacher}</p>
                        <p className="mt-1 text-xs font-semibold text-indigo-800">Group: {p.teachingGroupKind==="whole_class"?"Whole class":p.teachingGroupLabel||"Not classified"}{p.parallelBlockLabel?` · Parallel block: ${p.parallelBlockLabel}`:""}{p.parallelVerified?" · Verified":""}</p></div>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{attendance?.administrativelyClosed?"Closed by leader":attendance?.out?"Check-out recorded":attendance?"In progress":paused?(breakEnded?`${breakName} · ended ${schoolDayLabel(calendarBreak!.end_day)}`:`${breakName} · paused for this date`):passed?"No check-in recorded":today?"Today":"Scheduled"}</span>
+                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold">{attendance?.administrativelyClosed?"Closed by leader":attendance?.out?"Check-out recorded":attendance?"In progress":paused?(calendarBreak ? (breakEnded?`${breakName} · ended ${schoolDayLabel(calendarBreak.end_day)}`:`${breakName} · paused for this date`) : "No scheduled lesson on this date"):passed?"No check-in recorded":today?"Today":"Scheduled"}</span>
                   </div>
                   {nextSlot&&<p className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs font-semibold text-emerald-950">
                     The break has ended. Next regular class slot: {schoolDayLabel(nextSlot)}, {p.start}–{p.end}.
                     This is a recurring timetable slot, subject to any newly published school-calendar changes.
                   </p>}
-                  {today&&mine&&p.termActive&&!paused&&!p.session&&(openClass ?
+                  {today&&mine&&scheduledPeriodToday(data,p)&&!paused&&!p.session&&(openClass ?
                     <div className="mt-3">
                       <p className="text-sm text-slate-700">Finish {openClass.subject} · {openClass.class} before starting this class.</p>
                       <button type="button" className="mt-2 rounded-lg border px-4 py-2 text-sm font-bold"

@@ -7,7 +7,7 @@ import { getNetworkImprovementAlerts } from "@/lib/khpos/network-improvement-ale
 import { getAnnouncementAlerts } from "@/lib/khpos/announcements";
 import { getKhposAttention } from "@/lib/khpos/ops/attention";
 import { getAssessmentAlerts, getPresenceWorkspace } from "@/lib/khpos/ops/presence";
-import { attendanceSteps, calendarPauses, dueAttendanceSteps, lagosLocalDay, missedClassCheckouts, schoolClockMs } from "@/lib/khpos/ops/attendance-guidance";
+import { attendanceSteps, attendanceReminderDay, dueAttendanceSteps, lagosLocalDay, missedClassCheckouts, schoolClockMs } from "@/lib/khpos/ops/attendance-guidance";
 
 export type KhposAlert = {
   id: string;
@@ -76,9 +76,7 @@ export async function getKhposAlerts(
       category: "attendance",
     }));
     // The presence service returns these records only to authorised school leaders.
-    const weekday = new Date(presence.localDay + "T12:00:00Z").getUTCDay() || 7;
-    const schoolDay = (weekday < 7 || presence.periods.some(period => period.weekday === weekday && period.termActive))
-      && !calendarPauses(presence, null, presence.localDay, false);
+    const schoolDay = attendanceReminderDay(presence, presence.staff?.campusId);
     const missed = presence.pilotEnabled && schoolDay && presence.localDay === lagosLocalDay(nowMs)
       ? missedClassCheckouts(presence) : [];
     const due = schoolClockMs(presence.localDay, "00:00");
