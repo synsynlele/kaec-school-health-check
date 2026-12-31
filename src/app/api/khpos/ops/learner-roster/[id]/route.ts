@@ -59,7 +59,7 @@ export async function POST(request: Request,{params}:{params:Promise<{id:string}
       if(selection.enabled===true) return json({error:"Automatic sync is disabled. Use Sync now."},400);
       const schedule=await rosterSchedule({school_id:school,campus_id:selection.campus,
         workspace_id:pair.external_tenant_id,source_class_id:selection.sourceClass,
-        destination_class_id:selection.classId,term_id:selection.term},actor.id,selection.enabled);
+        destination_class_id:selection.classId,term_id:selection.term},selection.enabled);
       return json({schedule});
     }
     const key=process.env.KSI_ROSTER_BRIDGE_KEY?.trim();
