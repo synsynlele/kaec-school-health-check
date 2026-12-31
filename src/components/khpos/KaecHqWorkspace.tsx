@@ -176,6 +176,8 @@ export function KaecHqWorkspace() {
       setSnapshot(json.snapshot);
       setAccess("ready");
       setError("");
+      await Promise.all([
+      (async () => {
       try {
         const reportResponse = await fetch("/api/khpos/hq/reports", {
           headers: { Authorization: "Bearer " + token }, cache: "no-store",
@@ -185,7 +187,8 @@ export function KaecHqWorkspace() {
           setReportDesk(reportJson.desk);setReportNotice("");
         } else {setReportDesk(null);setReportNotice("Reporting Centre data is currently unavailable.");}
       } catch {setReportDesk(null);setReportNotice("Reporting schedules could not refresh. Open the Reporting Centre to retry.");}
-      {
+      })(),
+      (async () => {
         try {
           const schoolResponse = await fetch("/api/khpos/hq/schools", {
             headers: { Authorization: "Bearer " + token }, cache: "no-store",
@@ -195,7 +198,8 @@ export function KaecHqWorkspace() {
             setSchoolDesk(schoolJson.desk);setSchoolNotice("");
           } else {setSchoolDesk(null);setSchoolNotice("School supervision data is not currently available.");}
         } catch {setSchoolDesk(null);setSchoolNotice("School supervision could not refresh. Open the School Pathfinders desk to retry.");}
-      }
+      })(),
+      ]);
     } catch {
       setAccess("denied");
       setError("The service could not be reached. Check your connection and try again.");

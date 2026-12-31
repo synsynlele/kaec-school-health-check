@@ -36,7 +36,7 @@ type HistoryCategory = "school" | "class";
 type HistorySort = "newest" | "oldest" | "name";
 type HistoryFilter = { query:string; sort:HistorySort; page:number };
 type Domain = { code:string; name:string; test:string; automatic?:string };
-const HQLS: Domain[] = [
+const LEGACY_HQLS: Domain[] = [
  {code:"awakening",name:"1. AWAKENING",test:"Students are pulled into a problem, scenario or tension before definitions and explanation.",automatic:'Teacher starts with “Today we are learning…”'},
  {code:"exploration",name:"2. EXPLORATION",test:"Multiple students reveal crude, incomplete or wrong thinking without premature correction.",automatic:'Teacher says “That’s wrong” during this phase.'},
  {code:"micro_illumination",name:"3. MICRO-ILLUMINATION",test:"Teacher offers only minimal orientation; the learner remains responsible for the work.",automatic:"Full teaching before first student attempt."},
@@ -45,6 +45,13 @@ const HQLS: Domain[] = [
  {code:"second_trial",name:"6. SECOND TRIAL",test:"Learners attempt again, apply understanding and explain improvement."},
  {code:"integration",name:"7. INTEGRATION",test:"Learners reflect on their changed thinking and connections to life or identity.",automatic:"Lesson ends immediately after task completion."},
  {code:"teacher_role_fidelity",name:"8. TEACHER ROLE FIDELITY",test:"Teacher guides with questions rather than dominating learners' thinking."}
+];
+// New observations follow the current six-stage method; the teacher role is
+// evaluated independently. Legacy observations retain their original labels.
+const HQLS: Domain[] = [
+ ...LEGACY_HQLS.slice(0,5),
+ {code:"reflection",name:"6. REFLECTION",test:"Learners explain what changed in their thinking, show evidence of improvement, and connect their learning to an independent application or real-world use.",automatic:"Lesson ends immediately after task completion."},
+ {...LEGACY_HQLS[7],name:"TEACHER ROLE FIDELITY (separate criterion)"}
 ];
 const WEEKDAYS = ["","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
 const emptyRating = {score:"",evidence:"",automaticFailure:false};
@@ -357,13 +364,13 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
       automaticFailure:!!ratings[d.code].automaticFailure
     }));
     if(!hqlsStream){setError("Choose the class being observed.");return;}
-    if(hqlsMode==="full"&&domains.length!==8){setError("A full observation requires all eight domain scores.");return;}
+    if(hqlsMode==="full"&&domains.length!==HQLS.length){setError("A full observation requires six stage scores and the separate teacher-role score.");return;}
     if(domains.length===0){setError("Score at least one observed domain.");return;}
     if(domains.some(d=>d.evidence.length<12)){setError("Write specific observed evidence for every scored domain (at least 12 characters).");return;}
     if(strengths.trim().length<8){setError("Record the instructional strengths observed.");return;}
     if(!requestKey.current) requestKey.current=crypto.randomUUID();
     const saved=await act("hqls_create",{
-      streamId:hqlsStream,classSessionId:hqlsSession||null,observationMode:hqlsMode,requestKey:requestKey.current,domains,strengths:strengths.trim(),
+      streamId:hqlsStream,classSessionId:hqlsSession||null,observationMode:hqlsMode,rubricVersion:"KAEC-HQLS-CLASSROOM-v2",requestKey:requestKey.current,domains,strengths:strengths.trim(),
       improvement:improvement.trim(),coachingAction:coachingAction.trim(),coachingDue
     },"HQLS observation saved. Coaching work is assigned in Today when required.");
     if(saved){
@@ -754,7 +761,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
           <section className={box}>
             <h2 className="text-xl font-black text-slate-900">KAEC HQLS classroom observation</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">Use the KAEC HQLS standards. Record what learners and the teacher actually did. Observations must be completed by a different authorised observer.</p>
-            <p className="mt-2 rounded-xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">Strong = 3 · Partial = 2 · Weak = 1. Full observation: 22–24 Model; 17–21 Coaching; below 17 Retraining. Any automatic failure requires coaching regardless of total score.</p>
+            <p className="mt-2 rounded-xl bg-brand-50 p-3 text-sm font-semibold text-brand-900">Strong = 3 · Partial = 2 · Weak = 1. Six stages + teacher role: 20–21 Model; 15–19 Coaching; below 15 Retraining. Any automatic failure requires coaching regardless of total score.</p>
             {data.canEnableHqls&&<div className="mt-3 rounded-xl border border-brand-200 bg-brand-50 p-3">
               <p className="text-sm font-bold text-brand-900">School HQLS adoption: {data.hqlsEnabled?"Enabled":"Not yet enabled"}</p>
               <p className="mt-1 text-xs text-brand-800">Enable the official KAEC HQLS rubric only when this school has adopted HQLS. Generic classroom observations remain separate.</p>
@@ -773,7 +780,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
                   </select></div>
                 <div><label className="text-sm font-bold">Observation type</label>
                   <select className={field} value={hqlsMode} onChange={e=>setHqlsMode(e.target.value as "full"|"walk")}>
-                    <option value="full">Full observation (all 8 stages)</option>
+                    <option value="full">Full observation (6 stages + teacher role)</option>
                     <option value="walk">Quick learning walk (only seen stages)</option>
                   </select></div>
               </div>
@@ -824,12 +831,12 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
             {observed.length===0?<p className="text-sm text-slate-600">No accessible HQLS observations yet.</p>:<div className="space-y-4">
               {observed.map(o=><div key={o.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black">{o.mode==="full"?"Full HQLS observation":"Quick learning walk"}</h3><span className="text-xs text-slate-500">{dateTime(o.observedAt)}</span></div>
-                <p className="mt-1 text-sm text-slate-600">{o.total===null?"No total score":o.total+"/24 · "+(o.band??"")} {o.automaticFailure?"· Automatic failure (coaching required)":""}</p>
+                <p className="mt-1 text-sm text-slate-600">{o.total===null?"No total score":o.total+"/"+(o.rubricVersion==="KAEC-HQLS-CLASSROOM-v2"?21:24)+" · "+(o.band??"")} {o.automaticFailure?"· Automatic failure (coaching required)":""}</p>
                 <p className="mt-2 text-sm"><b>Strengths:</b> {o.strengths}</p>
                 {o.improvement&&<p className="mt-2 text-sm"><b>Improve:</b> {o.improvement}</p>}
                 {o.coaching&&<p className="mt-2 text-sm"><b>Coaching:</b> {o.coaching}{o.due?" · Due "+o.due:""} {o.coachingWorkId&&<Link className="font-bold text-brand-700 underline" href={"/khpos/"+organisationId+"/work"}>Open Today</Link>}</p>}
-                <details className="mt-2 text-sm"><summary className="cursor-pointer font-bold text-brand-700">View eight-domain evidence</summary>
-                  <ul className="mt-2 space-y-2">{o.domains.map(d=><li key={d.code} className="rounded-lg bg-slate-50 p-2"><b>{HQLS.find(x=>x.code===d.code)?.name??d.code}:</b> {ratingText(d.score)} {d.automaticFailure?"· Automatic failure":""}<p>{d.evidence}</p></li>)}</ul>
+                <details className="mt-2 text-sm"><summary className="cursor-pointer font-bold text-brand-700">{o.rubricVersion==="KAEC-HQLS-CLASSROOM-v2"?"View six-stage and teacher-role evidence":"View legacy eight-domain evidence"}</summary>
+                  <ul className="mt-2 space-y-2">{o.domains.map(d=><li key={d.code} className="rounded-lg bg-slate-50 p-2"><b>{(o.rubricVersion==="KAEC-HQLS-CLASSROOM-v2"?HQLS:LEGACY_HQLS).find(x=>x.code===d.code)?.name??d.code}:</b> {ratingText(d.score)} {d.automaticFailure?"· Automatic failure":""}<p>{d.evidence}</p></li>)}</ul>
                 </details>
                 {o.acknowledgedAt?<p className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900"><b>Teacher&apos;s reflection:</b> {o.teacherResponse}</p>:o.teacherUserId===data.userId?<><label className="mt-3 block text-xs font-bold">Teacher response</label>
                   <label className="grid min-w-0 gap-1 text-sm font-semibold text-inherit"><span>Which stage tempted you to step in, and why?</span><textarea className={field} rows={2} maxLength={1500} value={responses[o.id]||""} onChange={e=>setResponses(old=>({...old,[o.id]:e.target.value}))} placeholder="Which stage tempted you to step in, and why?"/></label>

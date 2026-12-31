@@ -18,7 +18,7 @@ export type OperationProps = {
 };
 function defaultDate(start: string, end: string) {
   const today = financeDate();
-  return today > end ? end : today < start ? start : today;
+  return today > end ? end : today < start ? "" : today;
 }
 function dateField(p: OperationProps) {
   return <Field label="Accounting date" name="date" type="date" value={defaultDate(p.start,p.end)} />;

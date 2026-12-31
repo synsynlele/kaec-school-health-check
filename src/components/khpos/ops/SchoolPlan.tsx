@@ -238,6 +238,10 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
       {!plan && !error && (todayOnly ? <p role="status" className="text-sm text-slate-600">Fetching your school plan.</p> : <LoadingScreen />)}
       {!plan && error && <button type="button" className={button} onClick={() => { setError(""); setRetry(value => value + 1); }}>Retry loading planner</button>}
       <p className="text-sm"><Link className="font-bold text-brand-700 underline" href={`/khpos/${school}/academic-delivery`}>Manage term dates in Teaching plans</Link></p>
+      {plan && <p className="text-sm text-slate-600">Review midterm breaks and holidays before the term starts. A published school closure pauses school and lesson attendance expectations and daily readiness. Choose “No regular lessons” if staff are still working. Draft entries do not take effect.</p>}
+      {plan?.canManage && !editing && <button type="button" className={button} onClick={() => {
+        setSelectedGroup(0); setKind("closure"); setShowArchive(false); setQuery(""); setLimit(pageSize); setEditing("new");
+      }}>Add midterm or holiday closure</button>}
       {plan?.terms.map(term => <p key={term.id} className="text-sm">{term.session} · {term.name} · {term.start} to {term.end}</p>)}
       {plan && !plan.canManage && !plan.canManageInvigilation && <p className="text-sm text-slate-600">Your access is view-only. A school custodian, campus guardian or academic inspector can add entries within their assigned scope.</p>}
       {selectedGroup === 2 && <p className="text-sm text-slate-600">First <Link className="font-bold text-brand-700 underline" href={`/khpos/${school}/teaching-presence?tab=exams`}>add tests or exams to the timetable</Link>. Then choose a paper and an invigilator for each assignment. Publish when the names are ready to appear on the timetable.</p>}

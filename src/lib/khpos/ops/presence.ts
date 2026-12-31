@@ -22,6 +22,7 @@ export interface KhposHqlsDomain {
 }
 export interface KhposHqlsObservation {
   id: string; streamId: string; teacherUserId: string; mode: "full" | "walk";
+  rubricVersion?: "KAEC-HQLS-CLASSROOM-v1" | "KAEC-HQLS-CLASSROOM-v2"; // Unversioned history predates the six-stage rubric.
   domains: KhposHqlsDomain[]; total: number | null; band: "model" | "developing" | "violation" | null;
   automaticFailure: boolean; strengths: string; improvement: string | null;
   coaching: string | null; due: string | null; coachingWorkId: string | null;

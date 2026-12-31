@@ -265,6 +265,39 @@ try {
  console.log("Sectional Promoter: scoped stream drafts and approved-stream timetable creation passed.");
 
 
+ // Upgrade the legacy database in place, never rewrite observations.
+ const originalObservations=(await q("select to_jsonb(o) evidence from khpos_ops_hqls_fidelity_observations o order by id")).map(x=>x.evidence);
+ await db.exec(fs.readFileSync("supabase/migrations/20261231130000_version_hqls_observation_rubric.sql","utf8"));
+ const archived=(await q("select to_jsonb(o) evidence from khpos_ops_hqls_fidelity_observations o order by id")).map(x=>x.evidence);
+ assert.deepEqual(archived,originalObservations);
+ assert.ok((await read(teacher)).observations.every(o=>o.rubricVersion==="KAEC-HQLS-CLASSROOM-v1"));
+ assert.ok((await read(teacher)).observations.some(o=>o.total===23 && o.band==="model" && o.coachingWorkId));
+ const currentRubric=strong.filter(d=>d.code!=="second_trial").map(d=>({...d,code:d.code==="integration"?"reflection":d.code,score:3,automaticFailure:false}));
+ const payload={streamId:stream,observationMode:"full",rubricVersion:"KAEC-HQLS-CLASSROOM-v2",requestKey:id(600),domains:currentRubric,strengths:"Learners explained independent application."};
+ await assert.rejects(act(observer,"hqls_create",{...payload,rubricVersion:undefined}),/Reload KHP-OS/);
+ await assert.rejects(act(observer,"hqls_create",{...payload,domains:currentRubric.slice(0,6)}),/six HQLS stages and the separate teacher-role/);
+ await assert.rejects(act(observer,"hqls_create",{...payload,domains:strong}),/valid HQLS stage evidence/);
+ await assert.rejects(act(observer,"hqls_create",{...payload,domains:currentRubric.map(d=>d.code==="reflection"?{...d,code:"second_trial"}:d)}),/Invalid or repeated/);
+ await assert.rejects(act(teacher,"hqls_create",payload),/authorised|independent/);
+ await act(observer,"hqls_create",payload);
+ await act(observer,"hqls_create",payload);
+ const modeled=(await read(teacher)).observations.find(o=>o.rubricVersion==="KAEC-HQLS-CLASSROOM-v2");
+ assert.equal(modeled.total,21);assert.equal(modeled.band,"model");assert.equal(modeled.coachingWorkId,null);
+ const weak=currentRubric.map(d=>({...d,score:2}));
+ await act(observer,"hqls_create",{...payload,requestKey:id(601),domains:weak});
+ const developing=currentRubric.map((d,i)=>({...d,score:i===0?3:2}));
+ await act(observer,"hqls_create",{...payload,requestKey:id(602),domains:developing});
+ await act(observer,"hqls_create",{...payload,requestKey:id(603),domains:currentRubric.map(d=>d.code==="reflection"?{...d,score:2,automaticFailure:true}:d)});
+ await act(observer,"hqls_create",{...payload,requestKey:id(604),observationMode:"walk",domains:currentRubric.slice(0,1)});
+ const all=(await read(teacher)).observations.filter(o=>o.rubricVersion==="KAEC-HQLS-CLASSROOM-v2");
+ assert.equal(all.length,5);
+ assert.ok(all.some(o=>o.total===14&&o.band==="violation"&&o.coachingWorkId));
+ assert.ok(all.some(o=>o.total===15&&o.band==="developing"&&o.coachingWorkId));
+ assert.ok(all.some(o=>o.total===20&&o.band==="model"&&o.automaticFailure&&o.coachingWorkId));
+ assert.ok(all.some(o=>o.mode==="walk"&&o.total===null&&o.band===null));
+ assert.ok((await read(other,otherOrg)).observations.every(o=>o.rubricVersion!=="KAEC-HQLS-CLASSROOM-v2"));
+ console.log("Versioned HQLS: historical scores/evidence/coaching preserved, six stages plus teacher fidelity, version and evidence checks, proportional bands, coaching, retries and school isolation passed.");
+
  // Actual patched pre-rollover RPC blocks a legitimate next-term teacher.
  const nextTerm=id(910), nextStream=id(911), campusB=id(912), termB=id(913), streamB=id(914), guardianB=id(915), teacherB=id(916);
  await q("update khpos_ops_academic_terms set status='closed',end_date=current_date-1 where id=$1",[term]);
