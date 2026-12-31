@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
@@ -403,7 +404,7 @@ export function ImprovementIntelligenceWorkspace({
 
             {operationalLearning.signals.length ? (
               <div className="mt-6 grid gap-4 xl:grid-cols-2">
-                {operationalLearning.signals.map((signal) => (
+                {<RecordPagination items={operationalLearning.signals} renderItem={(signal) => (
                   <article
                     key={signal.processId}
                     className={"rounded-3xl border p-5 " + learningTone(signal.severity)}
@@ -459,7 +460,7 @@ export function ImprovementIntelligenceWorkspace({
                       <ArrowRight className="size-3.5" />
                     </Link>
                   </article>
-                ))}
+                )} />}
               </div>
             ) : (
               <div className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">

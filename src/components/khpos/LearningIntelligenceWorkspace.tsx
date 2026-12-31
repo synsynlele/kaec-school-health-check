@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { SchoolConnectionIds } from "./SchoolConnectionIds";
 
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -180,7 +181,7 @@ export function LearningIntelligenceWorkspace({ organisationId }: { organisation
         ) : (
           <>
             <section className="grid gap-4 md:grid-cols-2">
-              {workspace.signals.map((signal) => <SignalCard key={signal.key} signal={signal} />)}
+              {<RecordPagination items={workspace.signals} renderItem={(signal) => <SignalCard key={signal.key} signal={signal} />} />}
             </section>
             <section className="rounded-[30px] border border-slate-200 bg-white p-6 sm:p-8">
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

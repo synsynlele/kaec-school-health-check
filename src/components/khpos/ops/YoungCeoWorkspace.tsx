@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -577,7 +578,7 @@ export function YoungCeoWorkspace({
                 {workspace.cycles.length === 0 ? (
                   <Empty text="No Young CEO Hub cycle has been created." />
                 ) : (
-                  workspace.cycles.map((cycle) => (
+                  <RecordPagination preserveDrafts items={workspace.cycles} renderItem={(cycle) => (
                     <CycleCard
                       key={cycle.id}
                       cycle={cycle}
@@ -602,7 +603,7 @@ export function YoungCeoWorkspace({
                       }
                       submit={submit}
                     />
-                  ))
+                  )} />
                 )}
               </section>
 
@@ -614,7 +615,7 @@ export function YoungCeoWorkspace({
                 {workspace.ventures.length === 0 ? (
                   <Empty text="No learner venture has been opened." />
                 ) : (
-                  workspace.ventures.map((venture) => (
+                  <RecordPagination preserveDrafts items={workspace.ventures} renderItem={(venture) => (
                     <VentureCard
                       key={venture.id}
                       venture={venture}
@@ -640,7 +641,7 @@ export function YoungCeoWorkspace({
                       }
                       submit={submit}
                     />
-                  ))
+                  )} />
                 )}
               </section>
 
@@ -721,7 +722,7 @@ export function YoungCeoWorkspace({
                 {workspace.memberEvidence.length === 0 ? (
                   <Empty text="No Young CEO individual evidence has been submitted." />
                 ) : (
-                  workspace.memberEvidence.map((evidence) => (
+                  <RecordPagination preserveDrafts items={workspace.memberEvidence} renderItem={(evidence) => (
                     <EvidenceCard
                       key={evidence.id}
                       evidence={evidence}
@@ -732,7 +733,7 @@ export function YoungCeoWorkspace({
                       }
                       submit={submit}
                     />
-                  ))
+                  )} />
                 )}
               </section>
             </>
@@ -957,7 +958,7 @@ function CycleCard({
 
       {sessions.length > 0 ? (
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          {sessions.map((session) => (
+          {<RecordPagination preserveDrafts items={sessions} renderItem={(session) => (
             <SessionCard
               key={session.id}
               session={session}
@@ -970,7 +971,7 @@ function CycleCard({
               onDate={onDate}
               submit={submit}
             />
-          ))}
+          )} />}
         </div>
       ) : null}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -480,7 +481,7 @@ export function IssuesWorkspace({
           </section>
         ) : (
           <section className="space-y-4">
-            {issueSearch.visibleItems.map((issue) => {
+            {<RecordPagination preserveDrafts items={issueSearch.visibleItems} renderItem={(issue) => {
               const note = notes[issue.id] ?? "";
               const busy = busyId === issue.id;
               const canVerify =
@@ -757,7 +758,7 @@ export function IssuesWorkspace({
                   </details>
                 </article>
               );
-            })}
+            }} />}
           </section>
         )}
       </div>

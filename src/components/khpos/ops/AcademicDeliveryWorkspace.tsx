@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { CatalogClassPicker, ClassSubjectSetup, useClassSubjectCatalog } from "./ClassSubjectCatalog";
@@ -633,7 +634,7 @@ export function AcademicDeliveryWorkspace({
             <Empty text={showArchived ? "No academic term records exist." : "No visible academic terms. Select Show archived and removed to see previous records."} />
           ) : (
             <div className="mt-4 grid gap-3 lg:grid-cols-2">
-              {visibleTerms.map((term) => (
+              {<RecordPagination items={visibleTerms} renderItem={(term) => (
                 <article
                   key={term.id}
                   className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
@@ -710,7 +711,7 @@ export function AcademicDeliveryWorkspace({
                     busy={busyId !== null} onManage={(action, reason) => manageTerm(term.id, action, reason)}
                   />}
                 </article>
-              ))}
+              )} />}
             </div>
           )}
         </section>
@@ -915,7 +916,7 @@ export function AcademicDeliveryWorkspace({
             </label>
             <label className="text-sm font-bold">Records per page
               <select className="mt-1 w-full rounded-lg border p-2 font-normal" value={curriculumPageSize} onChange={event => { setCurriculumPageSize(Number(event.target.value)); setCurriculumPage(0); }}>
-                {[10, 20, 50, 100].map(value => <option key={value}>{value}</option>)}
+                {[10, 20, 50].map(value => <option key={value}>{value}</option>)}
               </select>
             </label>
           </div>
@@ -978,7 +979,7 @@ export function AcademicDeliveryWorkspace({
             <Empty text="No teaching observation is visible yet." />
           ) : (
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              {workspace.observations.map((observation) => {
+              {<RecordPagination preserveDrafts items={workspace.observations} renderItem={(observation) => {
                 const noteKey = "obs-follow-note-" + observation.id;
                 const refKey = "obs-follow-ref-" + observation.id;
                 return (
@@ -1083,7 +1084,7 @@ export function AcademicDeliveryWorkspace({
                       )}
                   </article>
                 );
-              })}
+              }} />}
             </div>
           )}
         </section>
@@ -1452,7 +1453,7 @@ function StreamCard({
             <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
               {stream.targets.length} historical weekly target(s) retained in the archive. Restore the record to resume planning.
             </div>
-          ) : stream.targets.map((target) => (
+          ) : <RecordPagination preserveDrafts items={stream.targets} renderItem={(target) => (
             <TargetCard
               key={target.id}
               target={target}
@@ -1468,7 +1469,7 @@ function StreamCard({
               setSelect={setSelect}
               submit={submit}
             />
-          ))
+          )} />
         )}
       </div></details>
 

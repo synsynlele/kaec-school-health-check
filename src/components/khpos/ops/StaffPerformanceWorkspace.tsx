@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -732,7 +733,7 @@ export function StaffPerformanceWorkspace({
               </section>
             ) : (
               <section className="space-y-5">
-                {reviewSearch.visibleItems.map((review) => {
+                {<RecordPagination preserveDrafts items={reviewSearch.visibleItems} renderItem={(review) => {
                   const developmentRequired = [
                     "support_required",
                     "improvement_required",
@@ -1625,7 +1626,7 @@ export function StaffPerformanceWorkspace({
                       )}
                     </article>
                   );
-                })}
+                }} />}
               </section>
             )}
           </>

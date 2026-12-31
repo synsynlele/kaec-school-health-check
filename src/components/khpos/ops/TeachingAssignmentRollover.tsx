@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 
 import {useRef,useState} from "react";
 import Link from "next/link";
@@ -21,7 +22,7 @@ export function TeachingAssignmentRollover({school,scope}:{school:string;scope:S
  const [confirmed,setConfirmed]=useState(false);
  const [pending,setPending]=useState<Batch|null>(null);
  const [notice,setNotice]=useState("");
- const [limit,setLimit]=useState(50);
+
  const [busy,setBusy]=useState(false);
  const locking=useRef(false);
  const ready=preview?.rows.filter(row=>row.status==="ready")??[];
@@ -42,7 +43,7 @@ export function TeachingAssignmentRollover({school,scope}:{school:string;scope:S
   finally{setBusy(false);locking.current=false;}
  }
  function clear(){setSelected([]);setConfirmed(false);setPending(null);}
- function refresh(){return run(async()=>{clear();setPreview(null);setLimit(50);setPreview(await request({action:"preview",...scope}));});}
+ function refresh(){return run(async()=>{clear();setPreview(null);setPreview(await request({action:"preview",...scope}));});}
  function copy(){return run(async()=>{
   if(!preview||!selected.length||!confirmed||!valid)return;
   const batch:Batch=pending??{action:"copy",...scope,request:crypto.randomUUID(),token:preview.token,ids:[...selected],schemeSource,schemeReference:schemeReference.trim(),timetableReference:timetableReference.trim(),expectedWeeks,confirmed:true};
@@ -61,12 +62,12 @@ export function TeachingAssignmentRollover({school,scope}:{school:string;scope:S
    {!preview.rows.length&&<p className="text-sm">No previous teaching assignments in this campus.</p>}
    {!!ready.length&&<button type="button" className={button} disabled={locked} onClick={()=>{setSelected(ready.slice(0,25).map(row=>row.sourceId));setConfirmed(false);}}>Select next {Math.min(25,ready.length)} ready assignments</button>}
    <div className="space-y-2">
-    {preview.rows.slice(0,limit).map(row=><label key={row.sourceId} className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+    {<RecordPagination items={preview.rows} label="Eligible records" renderItem={row=><label key={row.sourceId} className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
      <input type="checkbox" className="mt-1" checked={selected.includes(row.sourceId)} disabled={locked||row.status!=="ready"||(!selected.includes(row.sourceId)&&selected.length>=25)} onChange={event=>{setSelected(previous=>event.target.checked?[...previous,row.sourceId]:previous.filter(id=>id!==row.sourceId));setConfirmed(false);}}/>
      <span className="min-w-0 break-words"><strong>{row.class}{row.section?" "+row.section:""} · {row.subject}</strong><br/>{row.teacher}<br/><span className={row.status==="review"?"text-amber-800":"text-slate-700"}>{row.reason}{row.destinationStatus?" ("+row.destinationStatus+")":""}</span></span>
-    </label>)}
+    </label>} />}
    </div>
-   {limit<preview.rows.length&&<button type="button" className={button} onClick={()=>setLimit(n=>n+50)}>Show more assignments</button>}
+
    {!!selected.length&&<div className="space-y-3 rounded-xl border border-slate-300 bg-white p-3">
     <p className="font-bold text-sm">{selected.length} selected · Maximum 25 per batch</p>
     <p className="text-sm text-slate-700">Use the actual approved new-term scheme collection for these assignments. If different subjects use different references, select and save them in separate batches. Nothing is approved automatically.</p>

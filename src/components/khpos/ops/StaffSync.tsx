@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import {useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 type Row={id:string;name:string;email:string};
@@ -28,7 +29,7 @@ export function StaffSync({school,onSelect,existing}:{school:string;onSelect:(ro
  <div className="flex flex-wrap gap-2">{[["Check sharing",null],["Enable sharing",true],["Disable sharing",false]].map(([label,value])=><button key={String(label)} type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold" disabled={busy} onClick={()=>void run("staffSettings",value===null?{}:{enabled:value})}>{label}</button>)}<button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold" disabled={busy} onClick={()=>void run("staffPreview")}>Find staff</button></div>
  {enabled!==null&&<p className="text-sm">Sharing: {enabled?"Enabled":"Disabled"}</p>}
  {error&&<p role="alert" className="break-words text-sm text-red-800">{error}</p>}
- {rows.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div className="min-w-0"><p className="font-semibold">{row.name}</p><p className="break-all text-sm">{row.email}</p></div>{existing.includes(row.email.toLowerCase())?<span className="text-sm font-semibold">Already registered</span>:<button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold" onClick={()=>onSelect(row)}>Use staff profile</button>}</div>)}
+ {<RecordPagination items={rows} renderItem={row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div className="min-w-0"><p className="font-semibold">{row.name}</p><p className="break-all text-sm">{row.email}</p></div>{existing.includes(row.email.toLowerCase())?<span className="text-sm font-semibold">Already registered</span>:<button type="button" className="min-h-11 rounded-lg border px-3 text-sm font-semibold" onClick={()=>onSelect(row)}>Use staff profile</button>}</div>} />}
  {rows.length>0&&<button type="button" className="min-h-11 rounded-lg border px-3" disabled={busy} onClick={()=>void run("staffLink",{after:pageStart})}>Link existing verified profiles on this page</button>}
  {notice&&<p role="status" className="text-sm">{notice}</p>}
  {after&&<button type="button" className="min-h-11 rounded-lg border px-3" disabled={busy} onClick={()=>void run("staffPreview",{after})}>Next page</button>}

@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { SchoolConnectionIds } from "../SchoolConnectionIds";
 import { StaffSync } from "./StaffSync";
 
@@ -719,7 +720,7 @@ export function PeopleWorkspace({
           </section>
         ) : (
           <section className="space-y-5">
-            {staffSearch.visibleItems.map((staff) => {
+            {<RecordPagination preserveDrafts items={staffSearch.visibleItems} label="Staff records" renderItem={(staff) => {
               const blockers = [
                 !staff.accountLinked ? "KHP-OS account not linked" : null,
                 staff.accountLinked && !staff.accessMembershipActive
@@ -1235,7 +1236,7 @@ export function PeopleWorkspace({
                   </details>
                 </article>
               );
-            })}
+            }} />}
           </section>
         )}
 

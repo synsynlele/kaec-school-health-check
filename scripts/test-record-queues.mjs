@@ -58,7 +58,7 @@ for(const [page, queue, filtered] of [
     source.includes("useRecordSearch(\n    queueItems,") && source.includes("setSummaryFilter(null); "+queue+".setView(view)");
   assert.ok(defaultQueue || summaryQueue,page+" must preserve queue lifecycle filter");
   assert.ok(source.includes("<RecordQueueSearchControls query={"+filtered+".query}"),page+" missing toolbar");
-  assert.ok(source.includes(filtered+".visibleItems.map("),page+" still renders unsorted/unfiltered items");
+  assert.ok(source.includes("items={"+filtered+".visibleItems}"),page+" still renders unsorted/unfiltered items");
   assert.ok(source.includes("No "+(page==="PeopleWorkspace"?"staff":page==="AssetsMaintenanceWorkspace"?"assets":"")),page+" missing empty state");
   count+=5;
 }
@@ -84,7 +84,7 @@ for (const [page, searches] of Object.entries(expandedQueues)) {
   for (const search of searches) {
     assert.ok(source.includes("const "+search+" = useRecordSearch("),page+" missing "+search);
     assert.ok(source.includes("<RecordQueueSearchControls query={"+search+".query}"),page+" toolbar missing "+search);
-    assert.ok(source.includes(search+".visibleItems.map("),page+" does not render filtered "+search);
+    assert.ok(source.includes("items={"+search+".visibleItems}"),page+" does not render filtered "+search);
     count += 3;
   }
 }
@@ -103,8 +103,8 @@ count += 5;
 
 const today=read(base+"MyWorkWorkspace.tsx");
 assert.ok(today.includes("const workSearch = useRecordSearch("));
-assert.ok(today.includes("<RecordQueueSearchControls")&&today.includes("verificationItems.map("));
-assert.ok(today.includes("availableProcesses.map(")&&today.includes("workSearch.visibleItems"));
+assert.ok(today.includes("<RecordQueueSearchControls")&&today.includes("items={verificationItems}"));
+assert.ok(today.includes("items={availableProcesses}")&&today.includes("workSearch.visibleItems"));
 count += 3;
 assert.ok(today.includes("<details className=")&&today.includes("History · {completedItems.length}"));
 assert.ok(!today.includes("completedItems.slice(0, 10)"));

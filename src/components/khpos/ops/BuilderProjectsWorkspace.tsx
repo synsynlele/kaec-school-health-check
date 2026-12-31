@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -654,7 +655,7 @@ export function BuilderProjectsWorkspace({
             <Empty text="No Builder Project Cycle is visible yet." />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
-              {workspace.cycles.map((cycle) => (
+              {<RecordPagination preserveDrafts items={workspace.cycles} renderItem={(cycle) => (
                 <CycleCard
                   key={cycle.id}
                   cycle={cycle}
@@ -669,7 +670,7 @@ export function BuilderProjectsWorkspace({
                   }
                   submit={submit}
                 />
-              ))}
+              )} />}
             </div>
           )}
         </section>
@@ -688,7 +689,7 @@ export function BuilderProjectsWorkspace({
           {workspace.projects.length === 0 ? (
             <Empty text="No Builder or Personal Project is visible yet." />
           ) : (
-            workspace.projects.map((project) => (
+            <RecordPagination preserveDrafts items={workspace.projects} renderItem={(project) => (
               <ProjectCard
                 key={project.id}
                 project={project}
@@ -716,7 +717,7 @@ export function BuilderProjectsWorkspace({
                 }
                 submit={submit}
               />
-            ))
+            )} />
           )}
         </section>
       ) : null}
@@ -1585,7 +1586,7 @@ function DefenceSection({
         {project.defences.length === 0 ? (
           <p className="text-xs text-slate-500">No defence attempt yet.</p>
         ) : (
-          project.defences.map((defence) => (
+          <RecordPagination preserveDrafts items={project.defences} renderItem={(defence) => (
             <DefenceCard
               key={defence.id}
               defence={defence}
@@ -1600,7 +1601,7 @@ function DefenceSection({
               onDate={onDate}
               submit={submit}
             />
-          ))
+          )} />
         )}
       </div>
     </details>
@@ -1869,7 +1870,7 @@ function EvidenceSection({
 
       {project.memberEvidence.length > 0 ? (
         <div className="mt-4 space-y-2">
-          {project.memberEvidence.map((evidence) => (
+          {<RecordPagination preserveDrafts items={project.memberEvidence} renderItem={(evidence) => (
             <EvidenceCard
               key={evidence.id}
               evidence={evidence}
@@ -1877,7 +1878,7 @@ function EvidenceSection({
               onNote={onNote}
               submit={submit}
             />
-          ))}
+          )} />}
         </div>
       ) : null}
     </details>
@@ -2077,7 +2078,7 @@ function PortfolioSection({
 
       {project.portfolioLinks.length > 0 ? (
         <div className="mt-4 space-y-2">
-          {project.portfolioLinks.map((link) => (
+          {<RecordPagination preserveDrafts items={project.portfolioLinks} renderItem={(link) => (
             <PortfolioLinkCard
               key={link.id}
               link={link}
@@ -2085,7 +2086,7 @@ function PortfolioSection({
               onNote={onNote}
               submit={submit}
             />
-          ))}
+          )} />}
         </div>
       ) : null}
     </details>

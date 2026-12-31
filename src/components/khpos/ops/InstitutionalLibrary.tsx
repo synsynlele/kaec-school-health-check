@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -552,7 +553,7 @@ export function InstitutionalLibrary({
                 </label>
                 <label className="text-sm font-bold">Show per page
                   <select value={policyPageSize} onChange={(e) => {setPolicyPageSize(Number(e.target.value)); setPolicyPage(1);}} className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm">
-                    {[20,50,100].map((size) => <option value={size} key={size}>{size}</option>)}
+                    {[10,20,50].map((size) => <option value={size} key={size}>{size}</option>)}
                   </select>
                 </label>
               </div>
@@ -609,7 +610,7 @@ export function InstitutionalLibrary({
             {focusedProcessId && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-50 p-4 text-sm"><p>Showing the selected process. {processes.length===0?"It may no longer be available to your account.":processes[0]?.activeVersion ? "Its current published document is expanded below." : "This process has no published document yet. Its registered details are shown below."}</p><Link href={`/khpos/${organisationId}/library?tab=processes`} className="inline-flex min-h-12 items-center rounded-xl border border-brand-300 px-4 py-3 font-bold text-brand-800">Show all processes</Link></div>}
             <div className="mt-6 space-y-4">
               {processes.length ? (
-                processes.map((process) => (
+                <RecordPagination items={processes} renderItem={(process) => (
                   <div key={process.id} id={`library-process-${process.id}`} tabIndex={-1} className="scroll-mt-36 space-y-2">
                     {canEditDocuments && <div className="flex justify-end">
                       <Link href={`/khpos/${organisationId}/library?tab=processes&q=${encodeURIComponent(process.code)}&edit=${process.id}`} className="rounded-full border border-brand-300 bg-brand-50 px-4 py-2 text-xs font-black text-brand-800">
@@ -618,7 +619,7 @@ export function InstitutionalLibrary({
                     </div>}
                     <ProcessDocument process={process} organisationId={organisationId} defaultOpen={focusedProcessId === process.id || query.trim().toLowerCase() === process.code.toLowerCase()} />
                   </div>
-                ))
+                )} />
               ) : (
                 <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm leading-6 text-slate-600">
                   No process matches this search.
@@ -639,7 +640,7 @@ export function InstitutionalLibrary({
             </div>
 
             <div className="mt-6 grid gap-4 lg:grid-cols-2">
-              {tools.map((tool) => (
+              {<RecordPagination items={tools} renderItem={(tool) => (
                 <details
                   key={tool.id}
                   className="group rounded-3xl border border-slate-200 bg-white shadow-sm open:shadow-md"
@@ -668,7 +669,7 @@ export function InstitutionalLibrary({
                     <ToolUsageGuide tool={tool} organisationId={organisationId} processes={library.processes} />
                   </div>
                 </details>
-              ))}
+              )} />}
             </div>
           </section>
         )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -118,7 +119,7 @@ export function ClassSubjectSetup({ catalog, campuses }: {
       </fieldset>
     </form>
     <ul className="mt-3 max-h-48 space-y-1 overflow-auto text-sm">
-      {catalog.entries.filter(entry => kind === "class" ? entry.campusId !== null : entry.campusId === null).map(entry =>
+      {<RecordPagination items={catalog.entries.filter(entry => kind === "class" ? entry.campusId !== null : entry.campusId === null)} list="list" renderItem={entry =>
         <li key={entry.id} className="flex flex-wrap items-center gap-3 border-b border-slate-100 py-2">
           <span className="mr-auto">{entry.label}{entry.section && ` · ${entry.section}`}{entry.campusId && ` · ${campuses.find(c => c.id === entry.campusId)?.name ?? "Campus"}`}
             {entry.available === false && " · Unavailable"}
@@ -133,7 +134,7 @@ export function ClassSubjectSetup({ catalog, campuses }: {
               void mutate({ action: "delete", id: entry.id }, "Removed from the list.");
             }
           }}>Delete</button>
-        </li>)}
+        </li>} />}
     </ul>
   </details>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import Link from "next/link";
 import { LinkPending } from "@/components/navigation/LinkPending";
 import { actionDestination } from "@/components/khpos/actionDestination";
@@ -443,7 +444,7 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
         </li>)}
       </ul>
     </details>}
-    {visibleEntries?.map(item => {
+    {<RecordPagination preserveDrafts items={visibleEntries} disabled={todayInvigilation} renderItem={item => {
       const canStart = now >= Date.parse(item.starts_at) - 1800000 && now <= Date.parse(item.ends_at) + 1800000;
       return <details key={item.id} open={todayInvigilation ? true : undefined} className="min-w-0 space-y-2 break-words rounded-xl border p-3 text-sm">
         <summary className="cursor-pointer font-bold">{item.title} · {item.class_label} · Attendance and marking</summary>
@@ -486,6 +487,6 @@ export function AssessmentTimetable({ school, today, assignments = [], todayInvi
           <button type="submit" disabled={busy} className={button}>Record submission</button>
         </form>}
       </details>;
-    })}
+    }} />}
   </section>;
 }

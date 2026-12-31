@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -596,7 +597,7 @@ export function LeadershipFinancialWorkspace({
             <EmptyState text="No leadership opportunities are recorded yet." />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
-              {workspace.leadershipOpportunities.map((item) => (
+              {<RecordPagination preserveDrafts items={workspace.leadershipOpportunities} renderItem={(item) => (
                 <LeadershipCard
                   key={item.id}
                   item={item}
@@ -607,7 +608,7 @@ export function LeadershipFinancialWorkspace({
                   setReferences={setReferences}
                   submit={submit}
                 />
-              ))}
+              )} />}
             </div>
           )}
         </section>
@@ -625,7 +626,7 @@ export function LeadershipFinancialWorkspace({
             <EmptyState text="No Financial Capability activities are recorded yet." />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
-              {workspace.financialActivities.map((item) => (
+              {<RecordPagination preserveDrafts items={workspace.financialActivities} renderItem={(item) => (
                 <FinancialCard
                   key={item.id}
                   item={item}
@@ -638,7 +639,7 @@ export function LeadershipFinancialWorkspace({
                   setDates={setDates}
                   submit={submit}
                 />
-              ))}
+              )} />}
             </div>
           )}
         </section>
@@ -659,7 +660,7 @@ export function LeadershipFinancialWorkspace({
             <EmptyState text="No Leadership or Financial Capability evidence is visible yet." />
           ) : (
             <div className="space-y-3">
-              {workspace.evidence.map((item) => (
+              {<RecordPagination preserveDrafts items={workspace.evidence} renderItem={(item) => (
                 <EvidenceCard
                   key={item.id}
                   item={item}
@@ -672,7 +673,7 @@ export function LeadershipFinancialWorkspace({
                   }
                   submit={submit}
                 />
-              ))}
+              )} />}
             </div>
           )}
         </section>

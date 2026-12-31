@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { TeachingAssignmentRollover } from "./TeachingAssignmentRollover";
@@ -16,12 +17,12 @@ export function TimetableRollover({school,onCopied}:{school:string;onCopied:()=>
   const [options,setOptions]=useState<Campus[]|null>(null);
   const [campus,setCampus]=useState("");const [source,setSource]=useState("");const [target,setTarget]=useState("");
   const [preview,setPreview]=useState<Preview|null>(null);const [selected,setSelected]=useState<string[]>([]);
-  const [confirmed,setConfirmed]=useState(false);const [limit,setLimit]=useState(50);
+  const [confirmed,setConfirmed]=useState(false);
   const [busy,setBusy]=useState(false);const [notice,setNotice]=useState("");
   const [pending,setPending]=useState<Batch|null>(null);
   const lock=useRef(false);
   const endpoint="/api/khpos/ops/timetable-rollover/"+school;
-  function clear() {setPreview(null);setSelected([]);setConfirmed(false);setLimit(50);setPending(null);}
+  function clear() {setPreview(null);setSelected([]);setConfirmed(false);setPending(null);}
   async function call(payload?:object) {
     const session=(await createBrowserSupabaseClient()?.auth.getSession())?.data.session;
     if (!session?.access_token) throw new Error("Sign in to prepare the timetable.");
@@ -74,14 +75,14 @@ export function TimetableRollover({school,onCopied}:{school:string;onCopied:()=>
       {!preview.rows.length&&<p className="text-sm">No active weekly slots found in the selected source term.</p>}
       {ready.length>0&&<button type="button" className={button} disabled={locked} onClick={()=>{setSelected(ready.slice(0,25).map(r=>r.sourceId));setConfirmed(false);}}>Select next {Math.min(25,ready.length)} ready slots</button>}
       <div className="grid gap-2">
-        {preview.rows.slice(0,limit).map(r=><label key={r.sourceId} className="flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+        {<RecordPagination items={preview.rows} label="Eligible records" renderItem={r=><label key={r.sourceId} className="flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm">
           <input className="mt-1" type="checkbox" disabled={locked||r.status!=="ready"||(!selected.includes(r.sourceId)&&selected.length>=25)}
             checked={selected.includes(r.sourceId)} onChange={e=>{setSelected(prev=>e.target.checked?[...prev,r.sourceId]:prev.filter(x=>x!==r.sourceId));setConfirmed(false);}}/>
           <span className="min-w-0 break-words"><strong>{r.class}{r.section?" "+r.section:""} · {r.subject}</strong><br/>{days[r.weekday]} {r.start.slice(0,5)}–{r.end.slice(0,5)} · {r.teacher} · {r.room||"Room not set"}{r.groupLabel?" · "+r.groupLabel:""}<br/>
           <span className={r.status==="review"?"text-amber-800":"text-slate-700"}>{r.reason}</span></span>
-        </label>)}
+        </label>} />}
       </div>
-      {limit<preview.rows.length&&<button type="button" className={button} onClick={()=>setLimit(n=>n+50)}>Show more slots</button>}
+
       {!!selected.length&&<div className="space-y-2 rounded-lg bg-slate-50 p-3">
         <p className="text-sm font-bold">Selected {selected.length} slots to copy (maximum 25 per action)</p>
         <ul className="max-h-44 overflow-y-auto text-xs">{preview.rows.filter(r=>selected.includes(r.sourceId)).map(r=><li key={r.sourceId}>{r.class} · {r.subject} · {days[r.weekday]} {r.start.slice(0,5)}</li>)}</ul>

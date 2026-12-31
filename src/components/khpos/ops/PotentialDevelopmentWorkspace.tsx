@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -1087,7 +1088,7 @@ function PotentialRecords({
 
       {learner.hypotheses.length > 0 ? (
         <div className="grid gap-4 lg:grid-cols-2">
-          {learner.hypotheses.map((item) => {
+          {<RecordPagination preserveDrafts items={learner.hypotheses} renderItem={(item) => {
             const stateKey = `hyp-state-${item.id}`;
             const noteKey = `hyp-note-${item.id}`;
             return (
@@ -1183,14 +1184,14 @@ function PotentialRecords({
                 ) : null}
               </article>
             );
-          })}
+          }} />}
         </div>
       ) : null}
 
       {learner.explorations.length > 0 ? (
         <div className="space-y-3">
           <h3 className="text-sm font-black">Explorations</h3>
-          {learner.explorations.map((item) => {
+          {<RecordPagination preserveDrafts items={learner.explorations} renderItem={(item) => {
             const noteKey = `exp-note-${item.id}`;
             const refKey = `exp-ref-${item.id}`;
             return (
@@ -1286,7 +1287,7 @@ function PotentialRecords({
                 ) : null}
               </article>
             );
-          })}
+          }} />}
         </div>
       ) : null}
 
@@ -1296,7 +1297,7 @@ function PotentialRecords({
             Evidence record · {learner.evidence.length}
           </summary>
           <div className="mt-3 grid gap-3 lg:grid-cols-2">
-            {learner.evidence.map((item) => (
+            {<RecordPagination items={learner.evidence} renderItem={(item) => (
               <div key={item.id} className="rounded-xl bg-slate-50 p-3">
                 <p className="text-xs font-black">{item.title}</p>
                 <p className="mt-1 text-[11px] font-semibold capitalize text-slate-500">
@@ -1306,7 +1307,7 @@ function PotentialRecords({
                   {item.evidenceNote}
                 </p>
               </div>
-            ))}
+            )} />}
           </div>
         </details>
       ) : null}
@@ -1317,7 +1318,7 @@ function PotentialRecords({
             School-owned reflection summaries · {learner.reflections.length}
           </summary>
           <div className="mt-3 space-y-2">
-            {learner.reflections.map((item) => (
+            {<RecordPagination items={learner.reflections} renderItem={(item) => (
               <div key={item.id} className="rounded-xl bg-slate-50 p-3">
                 <p className="text-xs font-black capitalize">
                   {readable(item.reflectionType)}
@@ -1331,7 +1332,7 @@ function PotentialRecords({
                   </p>
                 ) : null}
               </div>
-            ))}
+            )} />}
           </div>
         </details>
       ) : null}
@@ -1339,7 +1340,7 @@ function PotentialRecords({
       {learner.reviews.length > 0 ? (
         <div className="space-y-3">
           <h3 className="text-sm font-black">Potential Progress Reviews</h3>
-          {learner.reviews.map((review) => (
+          {<RecordPagination preserveDrafts items={learner.reviews} renderItem={(review) => (
             <ReviewCard
               key={review.id}
               review={review}
@@ -1348,7 +1349,7 @@ function PotentialRecords({
               setNotes={setNotes}
               submit={submit}
             />
-          ))}
+          )} />}
         </div>
       ) : null}
     </section>

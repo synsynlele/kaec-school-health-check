@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 type Campus={id:string;name:string;school?:string;pathfinder:string|null;open:number;overdue:number;critical:number;awaitingReview:number;escalations?:number;blocked?:number;unreviewedVisits?:number;pastDueVisits?:number;lastActivity:string|null};
@@ -29,11 +30,11 @@ export function NetworkIntelligence({onOpen}:{onOpen:(target:NetworkAttentionTar
   return()=>{window.clearTimeout(first);window.clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
  },[load]);
  const attention=(c:Campus)=>Boolean(c.open||c.overdue||c.critical||c.awaitingReview||!c.pathfinder||c.escalations||c.blocked||c.unreviewedVisits||c.pastDueVisits);
- const render=(title:string,rows:Campus[])=>rows.length>0&&<div className="space-y-2"><h3 className="font-bold">{title}</h3>{rows.filter(c=>!exceptions||attention(c)).length===0&&<p className="text-sm text-slate-600">No current exceptions in this portfolio.</p>}<div className="khpos-network-card-grid">{rows.filter(c=>!exceptions||attention(c)).map(c=><article key={c.id} className="rounded-xl border border-slate-200 p-3">
+ const render=(title:string,rows:Campus[])=>rows.length>0&&<div className="space-y-2"><h3 className="font-bold">{title}</h3>{rows.filter(c=>!exceptions||attention(c)).length===0&&<p className="text-sm text-slate-600">No current exceptions in this portfolio.</p>}<div className="khpos-network-card-grid">{<RecordPagination items={rows.filter(c=>!exceptions||attention(c))} renderItem={c=><article key={c.id} className="rounded-xl border border-slate-200 p-3">
  <div className="flex flex-wrap justify-between gap-2"><div><h4 className="font-bold">{c.name}</h4>{c.school&&<p className="text-xs text-slate-600">{c.school}</p>}</div><span className="text-xs font-semibold">{c.pathfinder??"No active Pathfinder"}</span></div>
  <div className="mt-2 flex flex-wrap gap-2 text-xs font-semibold">{[["Open",c.open],["Overdue",c.overdue],["Critical",c.critical],["Awaiting review",c.awaitingReview],["Escalations",c.escalations],["Blocked",c.blocked],["Unreviewed visits",c.unreviewedVisits],["Past-due visits",c.pastDueVisits]].filter(([,n])=>n!==undefined).map(([label,n])=><span key={label} className="rounded-lg bg-slate-100 px-2 py-1">{label}: {n}</span>)}</div>
  <p className="mt-2 text-xs text-slate-600">{c.lastActivity?"Last recorded activity: "+new Date(c.lastActivity).toLocaleString():"No supervision activity recorded."}</p>
- </article>)}</div></div>;
+ </article>} />}</div></div>;
  const all=data?[...data.kns,...data.partners]:[];
  const queue=data?[
   ...data.kns.map(c=>({kind:"kns" as const,id:c.id,name:c.name,critical:c.critical,overdue:c.overdue,issues:[c.critical?c.critical+" critical action(s)":null,c.escalations?c.escalations+" Guardian escalation(s)":null,c.overdue?c.overdue+" overdue action(s)":null,c.awaitingReview?c.awaitingReview+" awaiting review":null,!c.pathfinder?"No assigned Pathfinder":null].filter(Boolean)})),
@@ -53,7 +54,7 @@ export function NetworkIntelligence({onOpen}:{onOpen:(target:NetworkAttentionTar
    <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={exceptions} onChange={e=>setExceptions(e.target.checked)}/>Show only schools requiring attention</label>
    {!all.length&&<p className="text-sm text-slate-600">No active supervised schools in your portfolio.</p>}
    {render("KNS campuses",data.kns)}{render("Independent partner schools",data.partners)}
-   {data.launches.length>0&&<div className="space-y-2"><h3 className="font-bold">Campus launch pipeline</h3><div className="khpos-network-card-grid">{data.launches.map(l=><article key={l.id} className="rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap justify-between gap-2"><h4 className="font-bold">{l.name}</h4><span className="text-xs font-semibold">{l.effectiveReady?"Certified readiness":l.status==="certified"?"Certification requires active campus":l.status}</span></div><p className="text-sm text-slate-600">Target: {l.targetDate} · {l.verified}/{l.total} verified · {l.overdue} overdue · {l.awaitingReview} awaiting review</p><progress value={l.verified} max={l.total||12} className="mt-2 h-2 w-full accent-emerald-700" aria-label={l.name+" readiness"}/></article>)}</div></div>}
+   {data.launches.length>0&&<div className="space-y-2"><h3 className="font-bold">Campus launch pipeline</h3><div className="khpos-network-card-grid">{<RecordPagination items={data.launches} renderItem={l=><article key={l.id} className="rounded-xl border border-slate-200 p-3"><div className="flex flex-wrap justify-between gap-2"><h4 className="font-bold">{l.name}</h4><span className="text-xs font-semibold">{l.effectiveReady?"Certified readiness":l.status==="certified"?"Certification requires active campus":l.status}</span></div><p className="text-sm text-slate-600">Target: {l.targetDate} · {l.verified}/{l.total} verified · {l.overdue} overdue · {l.awaitingReview} awaiting review</p><progress value={l.verified} max={l.total||12} className="mt-2 h-2 w-full accent-emerald-700" aria-label={l.name+" readiness"}/></article>} />}</div></div>}
    <p className="text-xs text-slate-600">Updated {new Date(data.asOf).toLocaleString()}. Counts reflect recorded supervision, not academic quality or financial health. A zero count does not prove that a school has no problems.</p>
   </>}
  </section>;

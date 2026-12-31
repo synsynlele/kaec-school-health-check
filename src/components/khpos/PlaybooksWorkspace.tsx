@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { plainLabel } from "@/lib/khpos/plain-language";
@@ -270,7 +271,7 @@ export function PlaybooksWorkspace({ organisationId }: { organisationId: string 
             </div>
           ) : (
             <div className="mt-6 space-y-6">
-              {workspace.plans.map((plan) => {
+              {<RecordPagination items={workspace.plans} renderItem={(plan) => {
                 const progress = interventionPlaybookProgress(plan);
                 return (
                   <article key={plan.id} className="overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-sm">
@@ -421,7 +422,7 @@ export function PlaybooksWorkspace({ organisationId }: { organisationId: string 
                     </div>
                   </article>
                 );
-              })}
+              }} />}
             </div>
           )}
         </section>

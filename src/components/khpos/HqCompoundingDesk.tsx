@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import {useMemo,useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 import {CENTRES,MODULES,subjectKey,parseMoney,validateInput,metrics,budgetVariance,type Field,type Kind,type ReviewRow,type ReviewInput} from "@/lib/khpos/hq-compounding";
@@ -99,7 +100,7 @@ export function HqCompoundingDesk({scope,userId,aal,members}:{scope:"finance"|"e
     {kind==="budget"&&!history&&desk.rows.length===CENTRES.length&&desk.rows.every(r=>r.status==="verified")&&<div className="rounded-lg bg-emerald-50 p-3 text-sm"><strong>Complete verified monthly plan</strong><p>Receipts {money(desk.rows.reduce((n,r)=>n+Number(r.input.receipts),0))} · payments {money(desk.rows.reduce((n,r)=>n+Number(r.input.payments),0))}</p>{desk.actual?.allocations&&<p>Actual receipts {money(desk.actual.allocations.reduce((n,r)=>n+r.inflow,0))} · actual payments {money(desk.actual.allocations.reduce((n,r)=>n+r.outflow,0))}</p>}</div>}
     {kind==="budget"&&<p className="text-xs text-slate-600">Submit one budget per cost centre for the selected month. Verified baselines are frozen; actuals come from the latest matching verified cash review, not campus cash. No variance is calculated from an incomplete month.</p>}
     {!desk.rows.length&&<p className="text-sm text-slate-600">No records in this view yet.</p>}
-    {desk.rows.map(row=><article className="space-y-2 rounded-xl border border-slate-200 p-3" key={row.id}>
+    {<RecordPagination preserveDrafts items={desk.rows} renderItem={row=><article className="space-y-2 rounded-xl border border-slate-200 p-3" key={row.id}>
       <div className="flex flex-wrap justify-between gap-2"><div className="min-w-0"><h4 className="font-bold break-words">{title(row)}</h4><p className="text-xs text-slate-600">Owner: {ownerName(row.owner_id)} · {row.created_at.slice(0,10)}</p></div><span className="text-xs font-bold capitalize">{row.status}</span></div>
       {row.due_on&&<p className={"text-xs "+(row.due_on<=today()?"text-amber-800":"text-slate-600")}>Recorded action/review date: {row.due_on}{row.due_on<=today()?" — check follow-up":""}</p>}
       {summary(row)}
@@ -107,7 +108,7 @@ export function HqCompoundingDesk({scope,userId,aal,members}:{scope:"finance"|"e
       {!history&&row.status==="submitted"&&(eligible&&row.owner_id!==userId&&row.created_by!==userId?<button type="button" disabled={busy} className={outline} onClick={()=>{setSelected(selected===row.id?null:row.id);setNote("");}}>Independent review</button>:<p className="text-xs text-slate-600">A different authorised reviewer is required (not the submitter or owner).</p>)}
       {!history&&eligible&&row.status!=="submitted"&&!(kind==="budget"&&row.status==="verified")&&<button type="button" disabled={busy} className={outline} onClick={()=>showNew(row)}>New version</button>}
       {selected===row.id&&<div className="space-y-2"><label className="block text-xs font-bold">Decision evidence and next action<textarea value={note} maxLength={1500} className={field} onChange={e=>setNote(e.target.value)}/></label><div className="flex flex-wrap gap-2">{["verified","returned"].map(decision=><button type="button" key={decision} disabled={busy||note.trim().length<15} className={decision==="verified"?button:outline} onClick={()=>void save({action:"review",kind,id:row.id,decision,note},"Independent decision recorded.")}>{decision==="verified"?"Verify evidence":"Return for correction"}</button>)}</div></div>}
-    </article>)}
+    </article>} />}
     {(desk.page>0||desk.hasMore)&&<div className="flex gap-2 items-center"><button type="button" className={outline} disabled={busy||desk.page===0} onClick={()=>void load(desk.page-1)}>Previous</button><span className="text-xs">Page {desk.page+1}</span><button type="button" className={outline} disabled={busy||!desk.hasMore||desk.page>=1000} onClick={()=>void load(desk.page+1)}>Next</button></div>}
   </>}
   {open&&desk&&eligible&&<form className="space-y-3 rounded-xl border border-emerald-200 p-3" onSubmit={e=>{

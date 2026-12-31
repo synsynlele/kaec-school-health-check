@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { CaseFamilyContacts } from "./CaseFamilyContacts";
 
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -732,7 +733,7 @@ export function LearnerProgressWorkspace({
                 <Empty text="No learner-risk signals are visible." />
               ) : (
                 <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                  {signalSearch.visibleItems.map((signal) => (
+                  {<RecordPagination preserveDrafts items={signalSearch.visibleItems} renderItem={(signal) => (
                     <RiskSignalCard
                       key={signal.id}
                       signal={signal}
@@ -748,7 +749,7 @@ export function LearnerProgressWorkspace({
                       setDates={setDates}
                       submit={submit}
                     />
-                  ))}
+                  )} />}
                 </div>
               )}
             </section>
@@ -766,7 +767,7 @@ export function LearnerProgressWorkspace({
                 <Empty text="No structured learner-support cases are visible." />
               ) : (
                 <div className="mt-4 space-y-5">
-                  {learnerCaseSearch.visibleItems.map((supportCase) => (
+                  {<RecordPagination preserveDrafts items={learnerCaseSearch.visibleItems} renderItem={(supportCase) => (
                     <SupportCaseCard
                       key={supportCase.id}
                       supportCase={supportCase}
@@ -782,7 +783,7 @@ export function LearnerProgressWorkspace({
                       setDates={setDates}
                       submit={submit}
                     />
-                  ))}
+                  )} />}
                 </div>
               )}
             </section>
@@ -1096,7 +1097,7 @@ export function LearnerProgressWorkspace({
                   Progression decisions
                 </p>
                 <div className="mt-4 grid gap-4 lg:grid-cols-2">
-                  {workspace.progressionDecisions.map((decision) => (
+                  {<RecordPagination preserveDrafts items={workspace.progressionDecisions} renderItem={(decision) => (
                     <article
                       key={decision.id}
                       className="rounded-[26px] border border-slate-200 bg-white p-5 shadow-sm"
@@ -1184,7 +1185,7 @@ export function LearnerProgressWorkspace({
                         </div>
                       ) : null}
                     </article>
-                  ))}
+                  )} />}
                 </div>
               </section>
             ) : null}
@@ -1741,7 +1742,7 @@ function SupportCaseCard({
           <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
             Intervention evidence
           </p>
-          {supportCase.interventions.map((intervention) => (
+          {<RecordPagination preserveDrafts items={supportCase.interventions} renderItem={(intervention) => (
             <div
               key={intervention.id}
               className="rounded-2xl border border-slate-200 bg-slate-50 p-4"
@@ -1850,7 +1851,7 @@ function SupportCaseCard({
                 </div>
               ) : null}
             </div>
-          ))}
+          )} />}
         </div>
       ) : null}
 
@@ -2142,7 +2143,7 @@ function SupportCaseCard({
             Reassessment history
           </p>
           <div className="mt-3 space-y-2">
-            {supportCase.reassessments.map((item) => (
+            {<RecordPagination items={supportCase.reassessments} renderItem={(item) => (
               <div key={item.id} className="rounded-xl bg-slate-50 p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
@@ -2160,7 +2161,7 @@ function SupportCaseCard({
                   {item.evidenceNote}
                 </p>
               </div>
-            ))}
+            )} />}
           </div>
         </div>
       ) : null}

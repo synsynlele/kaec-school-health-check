@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useRecordFocus } from "./useRecordFocus";
 import { khposRecordAnchor } from "@/lib/khpos/ops/record-links";
 
@@ -791,7 +792,7 @@ export function AvailabilityWorkspace({
               </section>
             ) : (
               <section className="space-y-5">
-                {availabilitySearch.visibleItems.map((availabilityCase) => {
+                {<RecordPagination preserveDrafts items={availabilitySearch.visibleItems} renderItem={(availabilityCase) => {
                   const acceptedCoverage =
                     availabilityCase.coverage.filter((coverage) =>
                       ["accepted", "completed"].includes(coverage.status),
@@ -1408,7 +1409,7 @@ export function AvailabilityWorkspace({
                         )}
                     </article>
                   );
-                })}
+                }} />}
               </section>
             )}
           </>

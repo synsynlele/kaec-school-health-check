@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -390,7 +391,7 @@ export function AcademicAssuranceWorkspace({
             {workspace.cycles.length === 0 ? (
               <Empty text="No assessment periods to show." />
             ) : (
-              workspace.cycles.filter(cycle => !["closed","cancelled"].includes(cycle.status)).map((cycle) => (
+              <RecordPagination preserveDrafts items={workspace.cycles.filter(cycle => !["closed","cancelled"].includes(cycle.status))} renderItem={(cycle) => (
                 <CycleCard
                   key={cycle.id}
                   cycle={cycle}
@@ -402,9 +403,9 @@ export function AcademicAssuranceWorkspace({
                   setFlags={setFlags}
                   submit={submit}
                 />
-              ))
+              )} />
             )}
-            {workspace.cycles.some(cycle=>["closed","cancelled"].includes(cycle.status)) && <details className="rounded-xl border bg-white p-3 space-y-3"><summary className="cursor-pointer text-sm font-bold">Completed and cancelled periods ({workspace.cycles.filter(cycle=>["closed","cancelled"].includes(cycle.status)).length})</summary>{workspace.cycles.filter(cycle=>["closed","cancelled"].includes(cycle.status)).map(cycle=><CycleCard key={cycle.id} cycle={cycle} workspace={workspace} values={values} flags={flags} busyId={busyId} setValue={setValue} setFlags={setFlags} submit={submit}/>)}</details>}
+            {workspace.cycles.some(cycle=>["closed","cancelled"].includes(cycle.status)) && <details className="rounded-xl border bg-white p-3 space-y-3"><summary className="cursor-pointer text-sm font-bold">Completed and cancelled periods ({workspace.cycles.filter(cycle=>["closed","cancelled"].includes(cycle.status)).length})</summary>{<RecordPagination preserveDrafts items={workspace.cycles.filter(cycle=>["closed","cancelled"].includes(cycle.status))} renderItem={cycle=><CycleCard key={cycle.id} cycle={cycle} workspace={workspace} values={values} flags={flags} busyId={busyId} setValue={setValue} setFlags={setFlags} submit={submit}/>} />}</details>}
           </section>
 
           <section id="assurance-integrity" className="scroll-mt-24 space-y-4">
@@ -422,7 +423,7 @@ export function AcademicAssuranceWorkspace({
             {workspace.integrityCases.length === 0 ? (
               <Empty text="No academic-integrity case is visible." />
             ) : (
-              workspace.integrityCases.map((item) => (
+              <RecordPagination preserveDrafts items={workspace.integrityCases} renderItem={(item) => (
                 <IntegrityCard
                   key={item.id}
                   item={item}
@@ -432,7 +433,7 @@ export function AcademicAssuranceWorkspace({
                   setValue={setValue}
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </section>
 
@@ -451,7 +452,7 @@ export function AcademicAssuranceWorkspace({
             {workspace.resultCorrections.length === 0 ? (
               <Empty text="No result-correction workflow is visible." />
             ) : (
-              workspace.resultCorrections.map((item) => (
+              <RecordPagination preserveDrafts items={workspace.resultCorrections} renderItem={(item) => (
                 <CorrectionCard
                   key={item.id}
                   item={item}
@@ -460,7 +461,7 @@ export function AcademicAssuranceWorkspace({
                   setValue={setValue}
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </section>
 
@@ -482,7 +483,7 @@ export function AcademicAssuranceWorkspace({
               {workspace.closeouts.length === 0 ? (
                 <Empty text="No academic close-out has been prepared." />
               ) : (
-                [...workspace.closeouts].sort((a,b)=>Number(b.termId===initialCloseTerm)-Number(a.termId===initialCloseTerm)).map((item) => (
+                <RecordPagination preserveDrafts items={[...workspace.closeouts].sort((a,b)=>Number(b.termId===initialCloseTerm)-Number(a.termId===initialCloseTerm))} renderItem={(item) => (
                   <CloseoutCard
                     key={item.id}
                     item={item}
@@ -493,7 +494,7 @@ export function AcademicAssuranceWorkspace({
                     setValue={setValue}
                     submit={submit}
                   />
-                ))
+                )} />
               )}
             </section>
           ) : null}
@@ -904,7 +905,7 @@ function CycleCard({
           <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
             Question-paper review
           </p>
-          {cycle.packages.map((pkg) => (
+          {<RecordPagination preserveDrafts items={cycle.packages} renderItem={(pkg) => (
             <PackageRow
               key={pkg.id}
               pkg={pkg}
@@ -914,7 +915,7 @@ function CycleCard({
               setValue={setValue}
               submit={submit}
             />
-          ))}
+          )} />}
         </div>
       ) : null}
 
@@ -1032,7 +1033,7 @@ function CycleCard({
           <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
             Examination readiness
           </p>
-          {cycle.readinessItems.map((item) => (
+          {<RecordPagination preserveDrafts items={cycle.readinessItems} renderItem={(item) => (
             <ReadinessRow
               key={item.id}
               item={item}
@@ -1042,7 +1043,7 @@ function CycleCard({
               setValue={setValue}
               submit={submit}
             />
-          ))}
+          )} />}
         </div>
       ) : null}
     </article>

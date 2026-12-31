@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useState } from "react";
 import type { AcademicRecordHistory } from "@/lib/khpos/ops/academic-delivery";
 
@@ -99,11 +100,11 @@ export function AcademicRecordManagement({
           </summary>
           {history.length ? (
             <ul className="mt-2 space-y-2">
-              {history.slice(0, 10).map((entry) => (
+              {<RecordPagination items={history} list="list" renderItem={(entry) => (
                 <li key={entry.id} className="text-xs leading-5 text-slate-600">
                   <strong className="capitalize">{entry.action}</strong> · {new Date(entry.createdAt).toLocaleString()} · {entry.reason}
                 </li>
-              ))}
+              )} />}
             </ul>
           ) : <p className="mt-2 text-xs text-slate-500">No amendments have been recorded in the new lifecycle register.</p>}
         </details>

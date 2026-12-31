@@ -11,6 +11,7 @@ const task={id:'owned-report',title:'Weekly class progress',period_start:'2026-1
 const workspace={summary:{open:1,overdue:0,review:0},tasks:[task]};
 const document={visibilityState:'visible',addEventListener:(key,fn)=>listeners[key]=fn,removeEventListener:()=>{}};
 const window={location:{search:''},setTimeout:(fn,ms)=>{timeouts.set(++timeoutId,{fn,ms});return timeoutId;},clearTimeout:id=>timeouts.delete(id),setInterval:(fn,ms)=>{timers.push({fn,ms});return 1;},clearInterval:()=>{},addEventListener:(key,fn)=>listeners[key]=fn,removeEventListener:()=>{}};
+const PaginationMock=({items,renderItem,renderPage})=>{const rows=items??[];return renderPage?renderPage(rows):rows.map((item,index)=>renderItem?.(item,index,rows));};
 const compiled=ts.transpileModule(fs.readFileSync('src/components/khpos/ReportsWorkspace.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
 class CustomEvent {constructor(type,init){this.type=type;this.detail=init.detail;}}
 vm.runInNewContext(compiled,{exports,Date,URLSearchParams,window,document,CustomEvent,fetch:async()=>{requests++;const value=delayResponse?{...workspace,summary:{...workspace.summary,open:99}}:workspace;if(delayResponse)await delayResponse;return {ok:true,json:async()=>({workspace:value})};},require(name){
@@ -25,10 +26,11 @@ vm.runInNewContext(compiled,{exports,Date,URLSearchParams,window,document,Custom
  if(name==='@/lib/khpos/ops/action-events')return {KHPOS_ACTIVITY_CHANGED:'changed'};
  if(name.endsWith("/ActionFeedback"))return {ActionFeedback:"aside"};
  if(name==="@/components/khpos/ops/CustodianInvestorReportsPanel")return {CustodianInvestorReportsPanel:()=>null};
+ if(name==="@/components/khpos/RecordPagination")return {RecordPagination:PaginationMock};
  if(name==="@/components/navigation/LoadingScreen")return {LoadingScreen:"div"};
  throw new Error(name);
 }});
-function nodes(n){return !n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(nodes)];}
+function nodes(n){if(Array.isArray(n))return n.flatMap(nodes);if(n?.type===PaginationMock)return nodes(PaginationMock(n.props));return !n||typeof n!=='object'?[]:[n,...[n.props?.children].flat(Infinity).flatMap(nodes)];}
 state[0]=workspace;
 const tree=exports.ReportsWorkspace({organisationId:'school',compact:true});
 const all=nodes(tree);

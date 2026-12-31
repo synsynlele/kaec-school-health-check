@@ -56,6 +56,7 @@ const campus={id:"campus",name:"Campus",canManage:true,location:null};
 let state=[[campus],"campus","","","200","Verified on-site pin","","",false,null,false], cursor=0;
 let reading={status:"captured",latitude:6.55,longitude:3.25,accuracy:500};
 const panelExports={};
+const PaginationMock=({items,renderItem,renderPage})=>{const rows=items??[];return renderPage?renderPage(rows):rows.map((item,index)=>renderItem?.(item,index,rows));};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/components/khpos/CampusLocationPanel.tsx","utf8"),{
  compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022},
 }).outputText,{exports:panelExports,Number,Math,String,encodeURIComponent,require(name){
@@ -66,10 +67,11 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/components/khpos/Camp
  if(name==="@/lib/supabase/client")return {createBrowserSupabaseClient:()=>({})};
  if(name==="@/lib/khpos/attendance-location")return {captureAttendanceLocation:async()=>reading,locationCaptureHelp:ok.api.locationCaptureHelp};
  if(name.endsWith("/ActionFeedback"))return {ActionFeedback:"aside"};
+ if(name==="@/components/khpos/RecordPagination")return {RecordPagination:PaginationMock};
  throw new Error(name);
 }});
 function render(){cursor=0;return panelExports.CampusLocationPanel({school:"school"});}
-function nodes(node){if(!node||typeof node!=="object")return [];return [node,...[node.props?.children].flat(Infinity).flatMap(nodes)];}
+function nodes(node){if(Array.isArray(node))return node.flatMap(nodes);if(node?.type===PaginationMock)return nodes(PaginationMock(node.props));if(!node||typeof node!=="object")return [];return [node,...[node.props?.children].flat(Infinity).flatMap(nodes)];}
 function button(tree,text){return nodes(tree).find(n=>n.type==="button"&&n.props.children===text);}
 let tree=render();await button(tree,"Use my current position for the pin").props.onClick();tree=render();
 assert.equal(state[2],"6.55");assert.equal(state[3],"3.25");

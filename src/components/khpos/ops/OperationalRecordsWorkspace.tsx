@@ -250,7 +250,7 @@ export function OperationalRecordsWorkspace({
     useState<KhposOperationalRecordsWorkspace | null>(null);
   const [tab, setTab] = useState<Tab>("records");
   const [query, setQuery] = useState("");
-  const [pageSize, setPageSize] = useState<20 | 50 | 100>(20);
+  const [pageSize, setPageSize] = useState<10 | 20 | 50>(20);
   const [page, setPage] = useState(1);
   const [sortOrder, setSortOrder] = useState<"default" | "name_asc" | "name_desc" | "date_asc" | "date_desc">("default");
   const [error, setError] = useState(
@@ -471,8 +471,8 @@ export function OperationalRecordsWorkspace({
           </label>
           <label className="text-xs font-semibold text-slate-700">
             Display per page
-            <select aria-label="Display per page" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 20 | 50 | 100); setPage(1); }} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-950">
-              {[20, 50, 100].map(size => <option key={size} value={size}>{size}</option>)}
+            <select aria-label="Display per page" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as 10 | 20 | 50); setPage(1); }} className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-950">
+              {[10, 20, 50].map(size => <option key={size} value={size}>{size}</option>)}
             </select>
           </label>
         </section>

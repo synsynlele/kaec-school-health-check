@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CheckCircle2, ClipboardCheck, DoorOpen, KeyRound, RefreshCw, ShieldCheck, UsersRound, XCircle } from "lucide-react";
@@ -163,7 +164,7 @@ export function GateVisitorsWorkspace({organisationId}:{organisationId:string}){
           </label>
         </div>
         {visits.length===0?<p className="mt-5 rounded-xl bg-slate-50 p-5 text-sm text-slate-600">No visitor records match this view.</p>:
-          <div className="mt-5 space-y-3">{visits.map((visit:GateVisit)=><article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <div className="mt-5 space-y-3">{<RecordPagination items={visits} renderItem={(visit:GateVisit)=><article key={visit.id} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-black">{visit.visitor_name}</h3>
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${visit.status==="on_campus"?"bg-emerald-50 text-emerald-800":visit.status==="awaiting_admission"?"bg-amber-50 text-amber-900":"bg-slate-100 text-slate-700"}`}>{statusLabel(visit.status)}</span>
@@ -179,7 +180,7 @@ export function GateVisitorsWorkspace({organisationId}:{organisationId:string}){
               </>}
               {visit.status==="on_campus"&&<button disabled={!!busy} onClick={()=>void act({mode:"depart",visitId:visit.id},visit.id)} className={button+" bg-slate-950 text-white"}><DoorOpen className="size-4"/> Record departure</button>}
             </div>
-          </article>)}</div>}
+          </article>} />}</div>}
       </section>
       <p className="text-xs leading-5 text-slate-500"><ShieldCheck className="mr-1 inline size-4"/> Visitor details are restricted to authorised school staff. The visitor tablet cannot view this register. No student attendance records are duplicated.</p>
     </div>

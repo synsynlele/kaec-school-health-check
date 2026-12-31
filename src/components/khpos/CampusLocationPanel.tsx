@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { ActionFeedback } from "./ops/ActionFeedback";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -41,7 +42,7 @@ export function CampusLocationPanel({ school, hq = false, onLoaded }: { school: 
     <summary className="cursor-pointer font-black">Campus attendance locations</summary>
     <p className="mt-3 text-sm leading-6">An authorised Custodian, campus Guardian or HQ supervisor sets each campus pin once. Use your current position only while physically at that campus, or enter its known coordinates. A 200 m starting boundary can be adjusted to suit the site. Pin changes affect future check-ins; saved evidence keeps its original boundary.</p>
     {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
-    <ul className="my-3 space-y-1 text-sm">{campuses.map(c => <li key={c.id}><strong>{c.name}:</strong> {c.location ? `${c.location.latitude}, ${c.location.longitude} · ${c.location.radius} m boundary` : "Location not configured"}</li>)}</ul>
+    <ul className="my-3 space-y-1 text-sm">{<RecordPagination items={campuses} list="list" renderItem={c => <li key={c.id}><strong>{c.name}:</strong> {c.location ? `${c.location.latitude}, ${c.location.longitude} · ${c.location.radius} m boundary` : "Location not configured"}</li>} />}</ul>
     {campuses.some(c => c.canManage) && <form className="grid gap-3 sm:grid-cols-2" onSubmit={async e => {
       e.preventDefault(); if (!campus?.canManage || !hasPin || (coarseAccuracy !== null && !pinReviewed)) return; setBusy(true); setError(""); setNotice("");
       try { const rows = await request({ campusId: selected, latitude: Number(latitude), longitude: Number(longitude), radius: Number(radius), updatedAt: campus.location?.updatedAt ?? null, reason }); setCampuses(rows); onLoaded?.(rows); setNotice("Campus location saved."); }

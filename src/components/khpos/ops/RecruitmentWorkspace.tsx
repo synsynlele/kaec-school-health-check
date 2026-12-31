@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -467,7 +468,7 @@ export function RecruitmentWorkspace({
                 {workforceSearch.visibleItems.length === 0 ? (
                   <Empty text="No workforce request has been created." />
                 ) : (
-                  workforceSearch.visibleItems.map((request) => (
+                  <RecordPagination preserveDrafts items={workforceSearch.visibleItems} renderItem={(request) => (
                     <WorkforceCard
                       key={request.id}
                       request={request}
@@ -478,7 +479,7 @@ export function RecruitmentWorkspace({
                       }
                       submit={submit}
                     />
-                  ))
+                  )} />
                 )}
               </section>
 
@@ -496,7 +497,7 @@ export function RecruitmentWorkspace({
                 {vacancySearch.visibleItems.length === 0 ? (
                   <Empty text="No vacancy has been created from an approved need." />
                 ) : (
-                  vacancySearch.visibleItems.map((vacancy) => (
+                  <RecordPagination preserveDrafts items={vacancySearch.visibleItems} renderItem={(vacancy) => (
                     <VacancyCard
                       key={vacancy.id}
                       vacancy={vacancy}
@@ -515,7 +516,7 @@ export function RecruitmentWorkspace({
                       }
                       submit={submit}
                     />
-                  ))
+                  )} />
                 )}
               </section>
             </>
@@ -535,7 +536,7 @@ export function RecruitmentWorkspace({
             {applicationsSearch.visibleItems.length === 0 ? (
               <Empty text="No candidate application is visible in your scope." />
             ) : (
-              applicationsSearch.visibleItems.map((application) => (
+              <RecordPagination preserveDrafts items={applicationsSearch.visibleItems} renderItem={(application) => (
                 <ApplicationCard
                   key={application.id}
                   application={application}
@@ -560,7 +561,7 @@ export function RecruitmentWorkspace({
                   }
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </section>
         </>
@@ -1012,7 +1013,7 @@ function ApplicationCard({
 
       {application.evaluations.length > 0 ? (
         <div className="mt-4 grid gap-2 lg:grid-cols-2">
-          {application.evaluations.map((evaluation) => (
+          {<RecordPagination items={application.evaluations} renderItem={(evaluation) => (
             <div
               key={evaluation.id}
               className="rounded-2xl border border-slate-200 bg-slate-50 p-3"
@@ -1041,7 +1042,7 @@ function ApplicationCard({
                 </p>
               ) : null}
             </div>
-          ))}
+          )} />}
         </div>
       ) : null}
 

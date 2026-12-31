@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -106,7 +107,7 @@ export function IdeasBoard({ scope }: { scope: string }) {
           {replyTo && <button type="button" onClick={() => { setReplyTo(null); setBody(""); }} className="ml-3 text-sm underline">Cancel reply</button>}
         </fieldset>
       </form>
-      {board.posts.filter(post => post.private === privateView).map(post => <article key={post.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      {<RecordPagination items={board.posts.filter(post => post.private === privateView)} renderItem={post => <article key={post.id} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <header className="text-sm"><strong>{post.author}</strong> · {new Date(post.createdAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })} WAT</header>
         <p className="whitespace-pre-wrap break-words">{post.body}</p>
         {post.replies.map(reply => <div key={reply.id} className="ml-3 border-l pl-3">
@@ -118,7 +119,7 @@ export function IdeasBoard({ scope }: { scope: string }) {
           setBody("");
           focusActionDestination(document.getElementById("idea-composer"));
         }} className="text-sm font-semibold text-blue-800">Reply</button>
-      </article>)}
+      </article>} />}
       {!board.posts.some(post => post.private === privateView) && <p className="text-sm">No discussions here yet.</p>}
     </>}
   </main>;

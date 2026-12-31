@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useEffect, useState } from "react";
 import type {DecisionShare,DecisionShareOption} from "@/lib/khpos/ops/decisions";
 
@@ -45,7 +46,7 @@ export function DecisionCollaborationInbox({shares,busyId,onAction}:{shares:Deci
  return <section className="space-y-3 rounded-2xl border border-brand-200 bg-white p-4">
    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-black">Leadership correspondence</h2><button type="button" className={button} onClick={()=>setHistory(!history)}>{history?"Show pending only":"Show history"}</button></div>
    {!visible.length&&<p className="text-sm text-slate-600">No pending consultations or copies.</p>}
-   {visible.map(share=>{
+   {<RecordPagination preserveDrafts items={visible} renderItem={share=>{
     const note=notes[share.id]??"";
     const busy=busyId===share.id;
     const act=async(action:string)=>{if(await onAction(share.decisionId,action,{shareId:share.id,note:note.trim(),guidance:guidance[share.id]},share.id))setNotes(n=>({...n,[share.id]:""}));};
@@ -68,6 +69,6 @@ export function DecisionCollaborationInbox({shares,busyId,onAction}:{shares:Deci
        </div>
      </div>
     </details>;
-   })}
+   }} />}
  </section>;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -294,7 +295,7 @@ export function WorldReadyWorkspace({
         </div>
       ) : (
         <section className="space-y-5">
-          {workspace.records.map((record) => (
+          {<RecordPagination preserveDrafts items={workspace.records} renderItem={(record) => (
             <WorldReadyRecordCard
               key={record.id}
               record={record}
@@ -309,7 +310,7 @@ export function WorldReadyWorkspace({
               setDate={(key, value) => setDates((current) => ({ ...current, [key]: value }))}
               submit={submit}
             />
-          ))}
+          )} />}
         </section>
       )}
     </main>

@@ -84,7 +84,7 @@ export function FinanceBudgets({ p }: { p: OperationProps }) {
       <Field label="Planned spending (₦)" name="amount" type="money" value={selected ? (Number(selected.amount)/100).toFixed(2) : ""} />
     </FinanceForm>
     <LoadingState {...data} />
-    {data.data && <Grid rows={data.data} columns={[
+    {data.data && <Grid paginate rows={data.data} columns={[
       ["Category",row=>str(row.category)],["Department",row=>str(row.department)],["Planned",row=>money(row,"amount")],
       ["Spent",row=>money(row,"spent")],["Remaining",row=>currency(BigInt(str(row.amount))-BigInt(str(row.spent))+"")],
       ["Used",row=>percent(row.spent,row.amount)],
@@ -153,10 +153,10 @@ export function FinanceReports({ p }: { p: OperationProps }) {
       {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
       <Grid rows={metrics.map(([key,label])=>({label,value:summary[key]}))} columns={[["Metric",r=>str(r.label)],["Amount",r=>money(r,"value")]]} />
       <Expand title="Income and expenditure by category">
-        <Grid rows={categories} columns={[["Category",r=>str(r.category)],["Type",r=>str(r.kind)],["Amount",r=>money(r,"amount")]]} />
+        <Grid paginate rows={categories} columns={[["Category",r=>str(r.category)],["Type",r=>str(r.kind)],["Amount",r=>money(r,"amount")]]} />
       </Expand>
       <Expand title="Cash, bank and reconciliation">
-        <Grid rows={accounts} columns={[["Account",r=>str(r.name)],["Balance",r=>money(r,"balance")],["Reconciled through",r=>str(r.reconciled)||"Awaiting reconciliation"]]} />
+        <Grid paginate rows={accounts} columns={[["Account",r=>str(r.name)],["Balance",r=>money(r,"balance")],["Reconciled through",r=>str(r.reconciled)||"Awaiting reconciliation"]]} />
       </Expand>
     </>}
     {!annual && <Expand title="Overdue invoices and fee reminder drafts">

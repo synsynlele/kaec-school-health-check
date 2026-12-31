@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { NetworkCampusOversight } from "../NetworkCampusOversight";
 import { CampusReportStandard } from "../CampusReportStandard";
@@ -75,7 +76,7 @@ export function CampusReadinessWorkspace({ organisationId }: { organisationId: s
             {recorded && <><p className="text-sm">{recorded.observation} · {recorded.evidenceReference}</p>{recorded.resolutionNote && <p className="text-sm text-slate-600">Resolution: {recorded.resolutionNote} · {recorded.resolutionEvidence}</p>}{recorded.verificationNote && <p className="text-sm text-slate-600">Review: {recorded.verificationNote}</p>}</>}
           </div>;
         })}</div></section>)}
-      {exceptions.length > 0 && <section className="space-y-3"><h2 className="text-xl font-bold">Campus checks needing action</h2>{exceptions.map((entry) => {
+      {exceptions.length > 0 && <section className="space-y-3"><h2 className="text-xl font-bold">Campus checks needing action</h2>{<RecordPagination items={exceptions} renderItem={(entry) => {
         const campus = data.campuses.find((item) => item.id === entry.campusId);
         const key = `resolution-${entry.id}`;
         return <div key={entry.id} className="min-w-0 space-y-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 sm:p-5"><h3 className="font-bold">{campus?.name} · {entry.operatingDate} · {checks.find((item) => item.code === entry.code)?.title} · {entry.status}</h3><p className="text-sm">{entry.observation}</p>
@@ -83,7 +84,7 @@ export function CampusReadinessWorkspace({ organisationId }: { organisationId: s
           {campus?.canManage && entry.status === "resolved" && <div className="space-y-2">{note(`${key}-review`, "Independent review finding")}{button("Verify resolution", () => void act("verify", { checkId: entry.id, note: fields[`${key}-review`] }), !fields[`${key}-review`]?.trim())} {button("Return for further work", () => void act("return", { checkId: entry.id, note: fields[`${key}-review`] }), !fields[`${key}-review`]?.trim())}<p className="text-xs text-slate-600">The leader who submitted the resolution cannot verify it.</p></div>}
           <details className="text-sm"><summary className="cursor-pointer font-semibold">History ({entry.events.length})</summary><ol className="mt-2 space-y-1">{entry.events.map((event) => <li key={event.id}>{event.type} · {new Date(event.createdAt).toLocaleString()} · {event.note}</li>)}</ol></details>
         </div>;
-      })}</section>}
+      }} />}</section>}
     </>}
   </main>;
 }

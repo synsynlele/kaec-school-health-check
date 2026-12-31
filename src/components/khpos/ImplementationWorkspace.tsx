@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { plainLabel } from "@/lib/khpos/plain-language";
@@ -183,7 +184,7 @@ export function ImplementationWorkspace({
           </section>
         ) : (
           <div className="space-y-8">
-            {workspace.plans.map((plan) => {
+            {<RecordPagination items={workspace.plans} renderItem={(plan) => {
               const completedActions = plan.actions.filter(
                 (action) => action.status === "completed",
               ).length;
@@ -430,7 +431,7 @@ export function ImplementationWorkspace({
                   </div>
                 </section>
               );
-            })}
+            }} />}
           </div>
         )}
       </div>

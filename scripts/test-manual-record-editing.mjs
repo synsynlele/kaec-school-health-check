@@ -65,8 +65,8 @@ const operational = read("src/components/khpos/ops/OperationalRecordsWorkspace.t
 const recordService = read("src/lib/khpos/ops/records.ts");
 const work = read("src/components/khpos/ops/MyWorkWorkspace.tsx");
 const reports = read("src/components/khpos/ReportsWorkspace.tsx");
-assert.match(operational, /useState<20 \| 50 \| 100>\(20\)/);
-assert.match(operational, /\[20, 50, 100\]/);
+assert.match(operational, /useState<10 \| 20 \| 50>\(20\)/);
+assert.match(operational, /\[10, 20, 50\]/);
 for (const list of ["records","checklists","evidence"]) {
   assert.ok(operational.includes(list + ".slice(start, end).map"), list + " must be paginated");
 }

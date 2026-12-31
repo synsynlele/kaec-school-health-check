@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import {useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 import type {KhposOpsPolicy,KhposOpsPolicyVersion} from "@/lib/khpos/ops/library";
@@ -14,7 +15,7 @@ async function policyRequest(school:string,query="",body?:object){
  return data.result;
 }
 export function PolicyMaintenance({organisationId,policy,canArchive,onArchived}:{organisationId:string;policy:KhposOpsPolicy;canArchive:boolean;onArchived:()=>void}){
- const [staff,setStaff]=useState<Staff[]|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[reason,setReason]=useState(""),[filter,setFilter]=useState("all"),[limit,setLimit]=useState(20);
+ const [staff,setStaff]=useState<Staff[]|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[reason,setReason]=useState(""),[filter,setFilter]=useState("all");
  const custom=policy.code.includes("-CUSTOM-")&&policy.priority!=="C0";
  async function load(){
   setBusy(true);setMessage("");
@@ -33,10 +34,9 @@ export function PolicyMaintenance({organisationId,policy,canArchive,onArchived}:
    <p className="text-sm text-slate-600">Counts distinct active school accounts assigned to mandatory roles. Pending positions and family accounts are tracked separately.</p>
    <button type="button" onClick={()=>void load()} disabled={busy} className="min-h-11 rounded-xl border px-4 text-sm font-bold">{staff?"Refresh staff list":"View staff acknowledgements"}</button>
    {staff&&<><div className="grid gap-2 sm:grid-cols-3">{[["Required",staff.length],["Acknowledged",acknowledged],["Outstanding",staff.length-acknowledged]].map(([label,count])=><div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-bold text-slate-600">{label}</p><p className="text-xl font-black">{count}</p></div>)}</div>
-    <label className="block text-sm font-bold">Filter <select value={filter} onChange={e=>{setFilter(e.target.value);setLimit(20);}} className="ml-2 rounded-lg border bg-white p-2"><option value="all">All required staff</option><option value="pending">Outstanding</option><option value="complete">Acknowledged</option></select></label>
-    <div className="space-y-2">{matched.slice(0,limit).map(s=><div key={s.id} className="flex flex-wrap justify-between gap-2 rounded-xl border p-3 text-sm"><div className="min-w-0 break-words"><b>{s.name}</b><p className="text-xs text-slate-600">{s.roles.join(", ")}</p></div><span className={s.acknowledgedAt?"text-emerald-800":"text-amber-800"}>{s.acknowledgedAt?new Date(s.acknowledgedAt).toLocaleDateString("en-NG",{timeZone:"Africa/Lagos"}):"Outstanding"}</span></div>)}</div>
+    <label className="block text-sm font-bold">Filter <select value={filter} onChange={e=>{setFilter(e.target.value);}} className="ml-2 rounded-lg border bg-white p-2"><option value="all">All required staff</option><option value="pending">Outstanding</option><option value="complete">Acknowledged</option></select></label>
+    <div className="space-y-2">{<RecordPagination items={matched} label="Staff acknowledgement" renderItem={s=><div key={s.id} className="flex flex-wrap justify-between gap-2 rounded-xl border p-3 text-sm"><div className="min-w-0 break-words"><b>{s.name}</b><p className="text-xs text-slate-600">{s.roles.join(", ")}</p></div><span className={s.acknowledgedAt?"text-emerald-800":"text-amber-800"}>{s.acknowledgedAt?new Date(s.acknowledgedAt).toLocaleDateString("en-NG",{timeZone:"Africa/Lagos"}):"Outstanding"}</span></div>} />}</div>
     {!matched.length&&<p className="text-sm text-slate-600">No matching required staff accounts.</p>}
-    {matched.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+20)} className="min-h-11 rounded-xl border px-4 text-sm font-bold">Show 20 more</button>}
    </>}
   </div>}
   {canArchive&&custom&&<details className="rounded-xl border border-amber-200 p-3"><summary className="cursor-pointer text-sm font-bold text-amber-900">Archive independent custom policy</summary>
@@ -56,8 +56,8 @@ export function PolicyArchives({organisationId}:{organisationId:string}){
   <button type="button" disabled={busy} onClick={()=>void load()} className="mt-3 min-h-11 rounded-xl border px-4 text-sm font-bold">{items?"Refresh archive":"Load archived policies"}</button>
   {error&&<p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
   {items?.length===0&&<p className="mt-3 text-sm">No archived policies.</p>}
-  {items?.map(item=><details key={item.id} className="mt-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-bold">{item.name} · Archived</summary><p className="mt-2 break-words">{item.reason}</p><p className="text-xs text-slate-600">{new Date(item.retiredAt).toLocaleDateString("en-NG",{timeZone:"Africa/Lagos"})}</p>
+  {<RecordPagination items={items} renderItem={item=><details key={item.id} className="mt-3 rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-bold">{item.name} · Archived</summary><p className="mt-2 break-words">{item.reason}</p><p className="text-xs text-slate-600">{new Date(item.retiredAt).toLocaleDateString("en-NG",{timeZone:"Africa/Lagos"})}</p>
    {item.versions.map(v=><details key={v.id} className="mt-2 rounded-lg border p-3"><summary className="cursor-pointer font-semibold">Version {v.version} · {v.status}</summary><div className="mt-3 space-y-2 break-words"><p><b>Purpose:</b> {v.purpose}</p><p><b>Scope:</b> {v.scope}</p>{sections.map(([label,key])=><div key={key}><b>{label}</b><ul className="list-disc pl-5">{v[key].map((line,i)=><li key={i}>{line}</li>)}</ul></div>)}</div></details>)}
-  </details>)}
+  </details>} />}
  </details>;
 }

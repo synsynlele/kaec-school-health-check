@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { AssessmentTimetable } from "./AssessmentTimetable";
 import { SchoolPlan } from "./SchoolPlan";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -555,7 +556,7 @@ export function MyWorkWorkspace({
             </div>
 
             <div className="mt-6 grid gap-4 lg:grid-cols-2">
-              {availableProcesses.map((process) => {
+              {<RecordPagination items={availableProcesses} label="Available processes" renderItem={(process) => {
                 const busyKey = [
                   "process",
                   process.processId,
@@ -622,7 +623,7 @@ export function MyWorkWorkspace({
                     </button>
                   </article>
                 );
-              })}
+              }} />}
             </div>
           </details>
         )}
@@ -642,7 +643,7 @@ export function MyWorkWorkspace({
               </p>
             </div>
 
-            {verificationItems.map((item) => {
+            {<RecordPagination preserveDrafts items={verificationItems} label="Verification queue" renderItem={(item) => {
               const reviewNote = reviewNotes[item.id] ?? "";
               const isBusy = busyId === item.id;
 
@@ -810,7 +811,7 @@ export function MyWorkWorkspace({
                   </div>
                 </article>
               );
-            })}
+            }} />}
           </section>
         )}
 
@@ -840,7 +841,7 @@ export function MyWorkWorkspace({
 
             {taskFilter !== "all" && <p className="text-sm">Showing {taskFilter} tasks. <button type="button" className="font-bold underline" onClick={() => setTaskFilter("all")}>Show all tasks</button></p>}
             {shownTasks.length === 0 && <p className="text-sm text-slate-600">No tasks match this view.</p>}
-            {shownTasks.map((item) => {
+            {<RecordPagination preserveDrafts items={shownTasks} label="Tasks" renderItem={(item) => {
               const note = notes[item.id] ?? "";
               const isBusy = busyId === item.id;
               const operatingProcess = item.processCode
@@ -1181,7 +1182,7 @@ export function MyWorkWorkspace({
                   </div>
                 </article>
               );
-            })}
+            }} />}
           </section>
         )}
 
@@ -1202,14 +1203,14 @@ export function MyWorkWorkspace({
                 View {awaitingItems.length} submitted item{awaitingItems.length === 1 ? "" : "s"}
               </summary>
               <ul className="mt-3 space-y-2">
-                {awaitingItems.map((item) => (
+                {<RecordPagination items={awaitingItems} list="list" label="Awaiting review" renderItem={(item) => (
                   <li key={item.id} className="rounded-lg border border-slate-100 p-3">
                     <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                     <p className="mt-1 text-xs text-slate-600">
                       {item.roleTitle} · Awaiting review
                     </p>
                   </li>
-                ))}
+                )} />}
               </ul>
             </details>
           </section>
@@ -1222,7 +1223,7 @@ export function MyWorkWorkspace({
               History · {completedItems.length} completed item{completedItems.length === 1 ? "" : "s"}
             </summary>
             <div className="mt-3 space-y-2">
-              {completedItems.map((item) => (
+              {<RecordPagination items={completedItems} label="Completed work" renderItem={(item) => (
                 <div
                   key={item.id}
                   className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
@@ -1240,7 +1241,7 @@ export function MyWorkWorkspace({
                     {formatDate(item.completedAt)}
                   </span>
                 </div>
-              ))}
+              )} />}
             </div>
           </details>
         )}

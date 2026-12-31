@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
@@ -323,7 +324,7 @@ export function HumanPotentialIntelligenceWorkspace({
               </p>
             </div>
             <div className="mt-6 grid gap-4 md:grid-cols-2">
-              {workspace.signals.map((signal) => (
+              {<RecordPagination items={workspace.signals} renderItem={(signal) => (
                 <article
                   key={signal.key}
                   className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -353,7 +354,7 @@ export function HumanPotentialIntelligenceWorkspace({
                     ))}
                   </div>
                 </article>
-              ))}
+              )} />}
             </div>
           </section>
         )}

@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useEffect,useRef,useState } from "react";
 import { ManualSyncReceipts } from "./ManualSyncReceipts";
 import { continueManualSync,manualSyncRequest,type ManualSyncRun } from "./manual-sync-client";
@@ -67,13 +68,13 @@ export function FamilySync({school,campuses,parents,onChanged}:{school:string;ca
   {error&&<p role="alert" className="break-words text-sm text-red-800">{error}</p>}
   {notice&&<p role="status" className="text-sm">{notice}</p>}
   {rows.length>0&&<><label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={busy} checked={rows.every(r=>checked.includes(r.id))} onChange={e=>setChecked(e.target.checked?rows.map(r=>r.id):[])} />Select all on this page</label>
-   {rows.map(row=><div key={row.id} className="space-y-2 rounded-lg border border-zinc-200 p-3">
+   {<RecordPagination items={rows} renderItem={row=><div key={row.id} className="space-y-2 rounded-lg border border-zinc-200 p-3">
     <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" disabled={busy} checked={checked.includes(row.id)} onChange={e=>setChecked(old=>e.target.checked?[...old,row.id]:old.filter(id=>id!==row.id))}/><span className="break-words">{row.name} · {row.links.length} learners</span></label>
     <p className="break-all text-xs">{row.email||"No email"} · {row.phone||"No phone"}</p>
     <p className="break-words text-xs">{row.links.map(l=>l.learnerName||l.learnerId).join(", ")||"No active learners"}</p>
     <label className="block text-sm">Link to existing parent (optional)<select className={field} disabled={busy||Boolean(row.linkedParentId)} value={row.linkedParentId||targets[row.id]||""} onChange={e=>setTargets(old=>({...old,[row.id]:e.target.value}))}><option value="">Create or use existing sync link</option>{parents.filter(p=>p.active&&p.campusId===scope).map(p=><option key={p.id} value={p.id}>{p.name} · {p.email||p.phone||p.id.slice(0,8)}</option>)}</select></label>
     {results[row.id]&&<p className="break-words text-sm">{results[row.id]}</p>}
-   </div>)}
+   </div>} />}
    <button type="button" className={button} disabled={busy||!checked.length} onClick={()=>void importSelected()}>Sync selected ({checked.length})</button>
    {after&&<button type="button" className={button} disabled={busy} onClick={()=>void run("preview",{after})}>Next page</button>}
   </>}
