@@ -85,6 +85,25 @@ try {
  await assert.rejects(evaluate(capture({accuracy:-1})),/range/);
  await assert.rejects(evaluate(capture({latitude:null})),/valid/);
  await act(guardian,"pilot_enable",{enabled:true});
+ // Current home-campus staff should never obtain cross-campus authority from
+ // an expired, future, or revoked role; keep their own manual check-in path.
+ const secondCampus=id(92),secondary=id(93);
+ await q("insert into khpos_ops_campuses(id,organisation_id,name,status) values($1,$2,'Synthetic second campus','active')",[secondCampus,org]);
+ await q("insert into khpos_ops_role_assignments(id,role_id,user_id,campus_id,status,start_date,end_date) values($1,$2,$3,$4,'active',current_date-10,current_date-1)",[secondary,teacherRole,teacher,secondCampus]);
+ assert.ok((await read(teacher)).campuses.some(c=>c.id===secondCampus),"Reproduce stale appointment exposure before migration");
+ await db.exec(fs.readFileSync("supabase/migrations/20261231131000_presence_current_campus_appointments.sql","utf8"));
+ for(const [status,starts,ends] of [["active",-10,-1],["active",1,20],["revoked",-10,20]]) {
+   await q("update khpos_ops_role_assignments set status=$2,start_date=current_date+$3::int,end_date=current_date+$4::int where id=$1",[secondary,status,starts,ends]);
+   assert.ok(!(await read(teacher)).campuses.some(c=>c.id===secondCampus));
+   assert.ok(!(await campuses(teacher)).some(c=>c.id===secondCampus));
+   await assert.rejects(act(teacher,"school_in",{campusId:secondCampus,location:capture()}),/authorised/i);
+ }
+ await q("update khpos_ops_role_assignments set status='active',start_date=current_date,end_date=current_date where id=$1",[secondary]);
+ assert.ok((await read(teacher)).campuses.some(c=>c.id===secondCampus));
+ assert.ok((await campuses(teacher)).some(c=>c.id===secondCampus));
+ await q("update khpos_ops_role_assignments set end_date=current_date-1,start_date=current_date-10 where id=$1",[secondary]);
+ await assert.rejects(act(teacher,"school_in",{campusId:otherCampus,location:capture()}),/authorised/i);
+ assert.ok((await read(teacher)).campuses.some(c=>c.id===campus));
  await act(teacher,"school_in",{campusId:campus,location:capture()});
  let ws=await read(teacher);assert.equal(ws.todayPresence.checkInLocation.status,"within_boundary");
  const original=ws.todayPresence.checkInLocation.campus;
@@ -100,6 +119,12 @@ try {
  await assert.rejects(q("select khpos_ops_presence_history_server($1,$2,$3,$3)",[other,org,day]),/membership/);
  const privileges=(await q("select has_function_privilege('anon','public.khpos_attendance_location_evaluate_server(jsonb,uuid)','execute') anon,has_function_privilege('authenticated','public.khpos_attendance_campus_save_server(uuid,uuid,boolean,jsonb)','execute') client,has_function_privilege('service_role','public.khpos_attendance_campus_save_server(uuid,uuid,boolean,jsonb)','execute') server"))[0];
  assert.deepEqual(privileges,{anon:false,client:false,server:true});
+ // A genuinely current additional appointment gives the actor the correct
+ // second campus, and the actual record is still scoped to that campus.
+ await q("insert into khpos_ops_role_assignments(id,role_id,user_id,campus_id,status,start_date,end_date) values($1,$2,$3,$4,'active',current_date,current_date)",[id(94),inspectorRole,observer,secondCampus]);
+ await act(observer,"school_in",{campusId:secondCampus,location:capture()});
+ assert.equal((await read(observer)).todayPresence.campusId,secondCampus);
+ await act(observer,"school_out",{location:{status:"timeout",reason:"GPS timed out while leaving school"}});
  // HQ staff have no access merely by holding a school role. Appointed Pathfinder sees only their active engagement.
  const engagement=id(200),visit=id(201);
  await q("insert into kaec_hq_members(user_id,email,display_name,role,granted_by) values($1,'hq@test.invalid','Supervisor','alliance_catalyst',$1),($2,'pathfinder@test.invalid','Pathfinder','school_pathfinder',$1)",[guardian,observer]);
@@ -114,5 +139,5 @@ try {
  await q("update kaec_hq_pathfinder_sessions set status='checked_in',check_in_at=now(),check_in_location=$2,updated_by=$3 where id=$1",[visit,loc,observer]);
  await assert.rejects(q("update kaec_hq_pathfinder_sessions set campus_id=null where id=$1",[visit]),/change campus/);
  const stored=(await q("select check_in_location from kaec_hq_pathfinder_sessions where id=$1",[visit]))[0];assert.equal(stored.check_in_location.status,loc.status);
- console.log("Attendance location SQL passed: distance/accuracy/staleness, atomic staff in/out, historical snapshots, scoped school/HQ permissions, stale pin edits, cross-school rejection, service grants and scheduled Pathfinder campus guard.");
+ console.log("Attendance location SQL passed: distance/accuracy/staleness, atomic staff in/out, historical snapshots, scoped school/HQ permissions, stale pin edits, cross-school rejection, service grants and scheduled Pathfinder campus guard; current-date appointment scope, expired/future/revoked denial and valid home/secondary campus arrivals.");
 } catch(e) { console.error(e.message, e.where??""); process.exitCode=1; } finally { await db.close(); }

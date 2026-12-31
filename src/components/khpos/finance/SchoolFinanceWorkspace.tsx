@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { BarChart3, BookOpen, CircleDollarSign, ClipboardList, LayoutDashboard, ReceiptText, Settings2 } from "lucide-react";
-import { currency, toKobo } from "@/lib/khpos/ops/school-finance-shared";
+import { currency, toKobo, financeDate } from "@/lib/khpos/ops/school-finance-shared";
 import { SchoolFinancialHealthWorkspace } from "@/components/khpos/ops/SchoolFinancialHealthWorkspace";
 import { FinanceOversight } from "./FinanceOversight";
 import { FinanceClassSummary } from "./FinanceClassSummary";
@@ -92,8 +92,8 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
   function openFees(view: "class" | "payment", id = "") {
     setLearner(id);setFeesView(view);changeTab("Fees & Receipts");focusSection();
   }
-  async function openPeriod() {
-    try { await write("ledger","openPeriod",{ term:termKey },"Accounting period opened."); }
+  async function openPeriod(extra: { accountingStart?: string; note?: string } = {}) {
+    try { await write("ledger","openPeriod",{ term:termKey, ...extra },"Accounting period opened."); }
     catch { /* Error is shown in the workspace. */ }
   }
   async function prepare() {
@@ -103,6 +103,16 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
     } catch { /* Error is shown in the workspace. */ }
   }
 
+  const openingControl = <div className="space-y-3">
+    <button className={primary} disabled={busy} onClick={()=>void openPeriod()}>Open accounting period from term start</button>
+    {canApprove && <Expand title="Start accounting before lessons resume">
+      <p className="text-sm text-slate-700">Choose the real accounting start for this term. It must follow the previous term and cannot overlap another accounting period. School dates and attendance are unchanged. No transactions or opening balances are created. For combined campus statements, use consistent accounting dates.</p>
+      <FinanceForm disabled={busy} submitLabel="Open with earlier accounting start" onSubmit={async row=>openPeriod({accountingStart:row.accountingStart,note:row.note})}>
+        <Field label="Actual accounting start date" name="accountingStart" type="date" />
+        <Field label="Reason for starting earlier" name="note" maxLength={1000} />
+      </FinanceForm>
+    </Expand>}
+  </div>;
   const financeUrl = `/khpos/${organisationId}/financial-health`;
 
   return <main className="khpos-interface-page mx-auto max-w-7xl min-w-0 space-y-4 break-words leading-relaxed px-4 py-5 pb-24 text-slate-950 sm:px-6">
@@ -140,7 +150,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
     {campus && !oversightOnly && <>
       {!directory && !collection && period && <section className={card} aria-label="Record school money">
         <h2 className="text-lg font-bold">Record school money</h2>
-        {closed ? <p className="text-sm text-slate-700">This period is closed. Choose an open term to record money.</p> :
+        {closed ? <p className="text-sm text-slate-700">This period is closed. Choose an open term to record money.</p> : start > financeDate() ? <p className="text-sm text-slate-700">Accounting starts {start}. You can prepare fee schedules now; record money only on the actual transaction date when accounting opens.</p> :
           accounts.error ? <p role="alert" className="text-sm text-rose-800">Cash and bank accounts could not load. Try reopening Finance.</p> :
           accounts.loading ? <LoadingState loading /> :
           !accounts.data?.length ? <button type="button" className={secondary} onClick={()=>{changeTab("Settings");focusSection();}}>Set up a cash or bank account</button> :
@@ -167,7 +177,7 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
           <h2 className="text-lg font-bold">{term ? "Open this accounting period" : "Set up the academic calendar"}</h2>
           <p className="text-sm text-slate-700">{term ? "Open this term’s accounting period to start billing and recording transactions." :
             "Create an academic term in Academic Delivery or the school calendar, then return to Finance."}</p>
-          {term && <button className={primary} disabled={busy} onClick={()=>void openPeriod()}>Open accounting period</button>}
+          {term && openingControl}
         </section>}
         {collection && period && <>
           <LoadingState {...catalog} />
@@ -232,7 +242,8 @@ export function SchoolFinanceWorkspace({ organisationId, collection, directory =
           {term && <section className={card}>
             <h2 className="text-xl font-bold">Accounting period</h2>
             <p className="text-sm text-slate-700">{start} to {end} · {period ? (closed?"Closed":"Open") : "Awaiting setup"}</p>
-            {!period && <button className={primary} disabled={busy} onClick={()=>void openPeriod()}>Open accounting period</button>}
+            {period && start !== str(term.academicStarts) && <p className="text-sm text-slate-700">Academic term: {str(term.academicStarts)} to {str(term.academicEnds)}. Accounting starts earlier; school-day activities are unaffected.</p>}
+            {!period && openingControl}
             {period && canApprove && <FinanceForm disabled={busy} submitLabel={closed?"Reopen period":"Close period"} onSubmit={async row => {
               if (window.confirm(closed?"Reopen this accounting period?":"Close this accounting period and lock new entries?"))
                 await write("ledger",closed?"reopenPeriod":"closePeriod",{ period,note:row.note });

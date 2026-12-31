@@ -447,5 +447,55 @@ assert(!JSON.stringify(stored.rows).includes(familySource.email));assert(!JSON.s
 await db.exec("set role authenticated");await assert.rejects(db.query("select * from public.khpos_manual_sync_runs"),/permission denied/);await assert.rejects(manual("list"),/permission denied/);await db.exec("reset role");
 await db.exec("set role service_role");await assert.rejects(db.query("select * from public.khpos_manual_sync_batches"),/permission denied/);assert((await manual("list")).length);await db.exec("reset role");
 console.log("Manual receipts: 51 synthetic learners interrupted after 50, exact replay without duplicate links, cursor safety, conflicts, revocation, campus/pair isolation, selected-family transaction and no receipt PII passed.");
+// Model management's January 5 as Lagos today and teaching January 11 as six days later.
+await migrate("20261231123000_finance_preterm_accounting_start");
+const prepTerm=id(1100), priorTerm=id(1101);
+const {today,termStart,termEnd,priorStart,priorEnd,tomorrow}= (await db.query(`
+ select d::text as today,(d+6)::text as "termStart",(d+101)::text as "termEnd",
+ (d-101)::text as "priorStart",(d-18)::text as "priorEnd",(d+1)::text as tomorrow
+ from (select (now() at time zone 'Africa/Lagos')::date d) v
+`)).rows[0];
+await db.query("insert into khpos_ops_academic_terms values ($1,$2,$3,'Prior term','Prep fixture',$4,$5,'closed'),($6,$2,$3,'Second term','Prep fixture',$7,$8,'draft')",[priorTerm,school,campus,priorStart,priorEnd,prepTerm,termStart,termEnd]);
+const prepCommand={key:id(1102),term:prepTerm,accountingStart:today,note:"Management resumes before lessons."};
+await assert.rejects(ledger("openPeriod",prepCommand,officer),/does not permit/);
+await assert.rejects(ledger("openPeriod",{...prepCommand,accountingStart:priorEnd},owner),/overlapping another term/);
+await assert.rejects(ledger("openPeriod",{...prepCommand,accountingStart:termEnd},owner),/on or before/);
+await assert.rejects(ledger("openPeriod",{...prepCommand,note:""},owner),/reason/);
+const prep=(await ledger("openPeriod",prepCommand,owner));
+const prepPeriod=prep.id;
+assert.deepEqual(await ledger("openPeriod",prepCommand,owner),prep);
+await assert.rejects(ledger("openPeriod",prepCommand,owner,school,otherCampus),/identifier is already in use/);
+assert.equal((await ledger("periods")).find(t=>t.term===prepTerm).starts,today);
+assert.equal((await ledger("periods")).find(t=>t.term===prepTerm).academicStarts,termStart);
+assert.equal((await ledger("entries",{period:prepPeriod})).length,0);
+assert.equal((await ledger("invoices",{period:prepPeriod})).length,0);
+await assert.rejects(ledger("openPeriod",{...prepCommand,key:id(1103),accountingStart:tomorrow},owner),/original dates/);
+const prepTxn=(key,fields)=>({period:prepPeriod,key:id(key),date:today,...fields});
+const preLearner=(await register("saveLearner",{...student,term:prepTerm,admission:"PRETERM-FIXTURE",name:"Preterm synthetic learner"})).id;
+const prepSchedule=(await ledger("saveSchedule",prepTxn(1104,{class:classId,label:"Preterm tuition",amount:1000000,due:termStart,paymentLimit:4}))).id;
+await assert.rejects(ledger("billSchedule",prepTxn(1105,{schedule:prepSchedule,learner:preLearner,date:tomorrow})),/date|period/i);
+assert.equal((await ledger("billSchedule",prepTxn(1106,{schedule:prepSchedule,learner:preLearner}))).created,1);
+assert.equal((await ledger("billSchedule",prepTxn(1106,{schedule:prepSchedule,learner:preLearner}))).created,1);
+assert.equal((await ledger("invoices",{period:prepPeriod,learner:preLearner})).length,1);
+const preInvoice=(await ledger("invoices",{period:prepPeriod,learner:preLearner}))[0];
+assert.equal(preInvoice.issued,today);
+const prePay=prepTxn(1107,{invoice:preInvoice.id,amount:200000,account:bank,kind:"payment",reference:"PRETERM-RECEIPT"});
+await assert.rejects(ledger("post",{...prePay,date:tomorrow}),/date|period/i);
+await assert.rejects(ledger("post",{...prePay,date:priorEnd}),/date|period/i);
+const prePaid=await ledger("post",prePay);
+assert.deepEqual(await ledger("post",prePay),prePaid);
+assert.equal((await ledger("receipt",{period:prepPeriod,id:prePaid.id}))[0].posted,today);
+assert.equal(await value("finance_invoice_balance",[preInvoice.id]),800000);
+assert.equal((await db.query("select start_date::text from khpos_ops_academic_terms where id=$1",[prepTerm])).rows[0].start_date,termStart);
+const prepAudit=(await ledger("audit",{period:prepPeriod})).find(a=>a.record_id===prepPeriod&&a.action==="openPeriod");
+assert.equal(prepAudit.detail.note,prepCommand.note);
+const oldOpening={period:prepPeriod,date:today,rows:[{admission:"PRETERM-FIXTURE",kind:"credit",amount:"5000"}]};
+assert.equal((await ledger("previewOpening",oldOpening))[0].result,"ready");
+assert.equal((await ledger("previewOpening",{...oldOpening,date:tomorrow}))[0].result,"error");
+assert.equal((await ledger("importOpening",oldOpening))[0].result,"awaiting review");
+assert.equal((await ledger("importOpening",oldOpening))[0].result,"already recorded or awaiting review");
+assert.equal(await value("finance_learner_credit",[school,campus,preLearner]),0);
+await assert.rejects(ledger("closePeriod",prepTxn(1108,{note:"Close early for fixture"}),owner),/Wait until the period ends/);
+console.log("Preterm accounting: exact campus/custodian scope, no overlap, immutable dates, real issue/receipt dates, replay, no automatic posting, academic dates preserved and opening review passed.");
 await db.close();
 console.log("Phase 6: finance tables deny direct access and use service-only, role-scoped database operations");

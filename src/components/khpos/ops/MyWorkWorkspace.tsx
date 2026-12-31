@@ -74,7 +74,12 @@ export function MyWorkWorkspace({
   const [message, setMessage] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
-  const [library, setLibrary] = useState<KhposOpsLibrary | null>(null);
+  const [library, setLibrary] = useState<{ organisationId: string; data: KhposOpsLibrary } | null>(null);
+  const [processRequest, setProcessRequest] = useState<{ organisationId: string; codes: string[]; attempt: number } | null>(null);
+  const [processError, setProcessError] = useState("");
+  const requestedCodes = processRequest?.organisationId === organisationId ? processRequest.codes : [];
+  const libraryLoaded = library?.organisationId === organisationId;
+  const libraryAttempt = processRequest?.organisationId === organisationId ? processRequest.attempt : 0;
   const [attention, setAttention] = useState<KhposAttentionSnapshot | null>(null);
   const workSearch = useRecordSearch(
     work?.items ?? [],
@@ -138,16 +143,15 @@ export function MyWorkWorkspace({
     return () => { active = false; controller.abort(); };
   }, [organisationId, supabase]);
 
-  const hasProcessDocuments = work?.items.some(item => item.processCode) ?? false;
-
   useEffect(() => {
-    if (!supabase || !hasProcessDocuments) return;
+    if (!supabase || !libraryAttempt || libraryLoaded) return;
     const controller = new AbortController();
     void (async () => {
       try {
         const { data } = await supabase.auth.getSession();
         const token = data.session?.access_token;
-        if (!token || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        if (!token) { setProcessError("Your session has ended. Sign in again to view the process."); return; }
         const response = await fetch(`/api/khpos/ops/library/${organisationId}`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
@@ -156,16 +160,16 @@ export function MyWorkWorkspace({
         const body = (await response.json()) as { ok?: boolean; library?: KhposOpsLibrary; error?: string };
         if (controller.signal.aborted) return;
         if (response.ok && body.ok && body.library) {
-          setLibrary(body.library);
+          setLibrary({ organisationId, data: body.library });
         } else {
-          setError(body.error ?? "Your work loaded, but its operating processes could not be loaded.");
+          setProcessError(body.error ?? "Operating processes could not be loaded.");
         }
       } catch {
-        if (!controller.signal.aborted) setError("Your work loaded, but its operating processes are temporarily unavailable.");
+        if (!controller.signal.aborted) setProcessError("Operating processes are temporarily unavailable.");
       }
     })();
     return () => controller.abort();
-  }, [hasProcessDocuments, organisationId, supabase]);
+  }, [libraryAttempt, libraryLoaded, organisationId, supabase]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -380,7 +384,7 @@ export function MyWorkWorkspace({
   const completedItems = visibleItems.filter((item) => item.status === "completed");
   const otherActions = (attention?.items ?? []).filter(item => item.kind !== "work" && item.kind !== "verification");
   const processByCode = new Map(
-    (library?.processes ?? []).map((process) => [process.code, process]),
+    (libraryLoaded ? library.data.processes : []).map((process) => [process.code, process]),
   );
 
   return (
@@ -893,12 +897,31 @@ export function MyWorkWorkspace({
                     )}
                   </div>
 
-                  {operatingProcess && (
+                  {item.processCode && requestedCodes.includes(item.processCode) && operatingProcess && (
                     <section className="mt-6">
                       <p className="mb-2 text-xs font-black uppercase tracking-[0.16em] text-brand-700">
                         Approved operating process
                       </p>
-                      <ProcessDocument process={operatingProcess} compact />
+                      <ProcessDocument process={operatingProcess} compact defaultOpen />
+                    </section>
+                  )}
+
+                  {item.processCode && (!requestedCodes.includes(item.processCode) || !operatingProcess) && (
+                    <section className="mt-4 text-sm">
+                      {!requestedCodes.includes(item.processCode) ? (
+                        <button type="button" className="font-bold text-brand-700 underline" onClick={() => {
+                          const code = item.processCode!;
+                          setProcessRequest(previous => {
+                            const current = previous?.organisationId === organisationId ? previous : null;
+                            return { organisationId, codes: [...(current?.codes ?? []), code], attempt: current?.attempt ?? 1 };
+                          });
+                        }}>View approved operating process</button>
+                      ) : libraryLoaded ? <p className="text-slate-600">No operating process is available for this task.</p>
+                        : processError ? <><p role="alert">{processError}</p><button type="button" className="font-bold text-brand-700 underline" onClick={() => {
+                          setProcessError("");
+                          setProcessRequest(previous => previous ? { ...previous, attempt: previous.attempt + 1 } : previous);
+                        }}>Retry loading process</button></>
+                        : <p role="status" aria-live="polite" className="text-slate-600">Fetching approved operating process.</p>}
                     </section>
                   )}
 

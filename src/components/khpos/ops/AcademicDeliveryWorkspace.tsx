@@ -893,7 +893,10 @@ export function AcademicDeliveryWorkspace({
                 {otherTotal>0&&<span className="rounded-lg bg-slate-100 px-3 py-2">{otherTotal} other / review</span>}
               </>}
             </div>
-            {unscheduledTotal>0&&<Link href={`/khpos/${organisationId}/teaching-presence?tab=lessons`} className="inline-flex text-sm font-bold text-brand-700 underline">Open weekly timetable to review missing periods</Link>}
+            {selectedTeachingTerm && selectedTeachingTerm.status !== "closed" && <div className="space-y-2 text-sm text-slate-600">
+              <p>Timetable ready means periods are prepared, not that curriculum approval or learner publication is complete. Review missing periods and publish the reviewed learner timetable separately in Teaching Presence.</p>
+              <div className="flex flex-wrap gap-3"><Link href={`/khpos/${organisationId}/teaching-presence?tab=lessons`} className="font-bold text-brand-700 underline">Review weekly timetable and publication</Link><Link href={`/khpos/${organisationId}/calendar`} className="font-bold text-brand-700 underline">Review midterm and holiday closures</Link></div>
+            </div>}
           </div>
           <div className="mt-4 grid gap-3 rounded-2xl border bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-sm font-bold">Search curriculum records

@@ -12,7 +12,7 @@ const columns = ["Admission number","Balance type","Amount (NGN)"];
 export function FinanceOpeningImport({ p, reload }: { p: OperationProps; reload: () => void }) {
   const [rows,setRows] = useState<string[][]>([]);
   const [status,setStatus] = useState<Row[]>([]);
-  const [date,setDate] = useState(p.start < financeDate() ? p.start : "");
+  const [date,setDate] = useState(p.start <= financeDate() ? p.start : "");
   const [offset,setOffset] = useState(0);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
@@ -65,10 +65,10 @@ export function FinanceOpeningImport({ p, reload }: { p: OperationProps; reload:
     finally {if (commit) reload();setBusy(false);}
   }
   return <div className="space-y-3">
-    <p className="text-sm text-slate-700">Use a separate file for balances brought forward. The School Custodian reviews each row. Historical balances do not count as new income.</p>
+    <p className="text-sm text-slate-700">Use a separate file for balances brought forward. The School Custodian reviews each row. Historical balances do not count as new income. Import only verified balances not already recorded in KHP-OS; no automatic import is performed.</p>
     <button className={secondary} onClick={()=>csv("opening-balances-template",[columns,["KNS-001","debt","35000.00"],["KNS-002","credit","2500.00"]])}>Download opening balances template</button>
     <label className="grid max-w-xs gap-1 text-sm font-semibold">Effective date
-      <input type="date" className={selectClass} value={date} min={p.start} max={p.end} disabled={busy||p.closed}
+      <input type="date" className={selectClass} value={date} min={p.start} max={p.end < financeDate() ? p.end : financeDate()} disabled={busy||p.closed}
         onChange={event=>{ setDate(event.target.value);setPreview(false);setStatus([]); }} />
     </label>
     <label className="grid gap-1 text-sm font-semibold">Opening balances spreadsheet
