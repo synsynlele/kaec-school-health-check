@@ -71,7 +71,7 @@ export function ReportPreview() {
             <div key={b.label}>
               <div className="mb-1.5 flex items-center justify-between text-[11px]">
                 <span className="font-medium text-slate-600">{b.label}</span>
-                <span className="font-bold" style={{ color: b.color }}>{b.pct}%</span>
+                <span data-report-figure={b.pct >= 70 ? "green" : "amber"} className="font-bold" style={{ color: b.color }}>{b.pct}%</span>
               </div>
               <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                 <div className="h-full rounded-full" style={{ width: `${b.pct}%`, background: b.color }} />
