@@ -8,7 +8,7 @@ const output = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const mod = await import("data:text/javascript;base64," + Buffer.from(output).toString("base64"));
-const { attendanceSteps, dueAttendanceSteps, lagosLocalDay, calendarPauses, calendarPauseForDay, nextRegularLessonDay, missedClassCheckouts } = mod;
+const { attendanceSteps, dueAttendanceSteps, lagosLocalDay, calendarPauses, calendarPauseForDay, attendanceReminderDay, scheduledPeriodToday, nextRegularLessonDay, missedClassCheckouts } = mod;
 const now = (time) => Date.parse("2026-10-15T" + time + ":00+01:00");
 const period = {
   id:"00000000-0000-0000-0000-000000000021", streamId:"stream",
@@ -133,4 +133,45 @@ assert.match(attendanceUI,/The break has ended\. Next regular class slot/);
 assert.match(attendanceUI,/breakEnded/);
 assert.match(attendanceUI,/nextRegularLessonDay\(data\.localDay,p\.weekday\)/);
 
+// A term can be activated before its first day. The old reminder only read
+// termActive, and incorrectly sent school and class reminders on Dec 31.
+const secondTerm = {campus_id:"campus",status:"active",start_date:"2027-01-11",end_date:"2027-04-16"};
+const futurePeriod = {...period,termStartDate:secondTerm.start_date,termEndDate:secondTerm.end_date};
+const holiday = {...base,localDay:"2026-12-31",periods:[futurePeriod],calendarTerms:[]};
+const on = (day, time="08:10") => Date.parse(day+"T"+time+":00+01:00");
+assert.deepEqual(attendanceSteps(holiday,on(holiday.localDay)),[]);
+assert.deepEqual(dueAttendanceSteps(attendanceSteps(holiday,on(holiday.localDay))),[]);
+assert.equal(attendanceReminderDay(holiday,"campus"),false);
+assert.equal(scheduledPeriodToday(holiday,futurePeriod),false);
+assert.equal(dueAttendanceSteps(attendanceSteps({...holiday,calendarTerms:undefined},on(holiday.localDay))).length,0,
+  "Even a legacy snapshot cannot make a future period trigger a reminder");
+const mondayPeriod = {...futurePeriod,weekday:1};
+const reopened = {...holiday,localDay:"2027-01-11",calendarTerms:[secondTerm],periods:[mondayPeriod]};
+assert.deepEqual(dueAttendanceSteps(attendanceSteps(reopened,on(reopened.localDay))).map(x=>x.kind),["school_in"]);
+assert.equal(attendanceReminderDay(reopened,"campus"),true);
+const midterm = {...reopened,localDay:"2027-02-22",calendarClosures:[
+  {campus_id:"campus",kind:"closure",start_day:"2027-02-22",end_day:"2027-02-26"}
+]};
+assert.deepEqual(attendanceSteps(midterm,on(midterm.localDay)),[]);
+assert.equal(attendanceReminderDay(midterm,"campus"),false);
+const restart = {...midterm,localDay:"2027-03-01"};
+assert.equal(dueAttendanceSteps(attendanceSteps(restart,on(restart.localDay)))[0].kind,"school_in");
+const staffWorkday={...reopened,calendarClosures:[{campus_id:"campus",kind:"no_lessons",start_day:reopened.localDay,end_day:reopened.localDay}]};
+assert.equal(attendanceReminderDay(staffWorkday,"campus"),true);
+assert.equal(attendanceSteps(staffWorkday,on(staffWorkday.localDay)).some(step=>step.kind.startsWith("class")),false);
+assert.deepEqual(dueAttendanceSteps(attendanceSteps(staffWorkday,on(staffWorkday.localDay))),[]);
+const otherCampus = {...reopened,calendarTerms:[{...secondTerm,campus_id:"another"}]};
+assert.deepEqual(attendanceSteps(otherCampus,on(otherCampus.localDay)),[]);
+const closedTerm = {...reopened,calendarTerms:[{...secondTerm,status:"closed"}]};
+assert.deepEqual(attendanceSteps(closedTerm,on(closedTerm.localDay)),[]);
+const afterTerm = {...reopened,localDay:"2027-04-19",calendarTerms:[]};
+assert.deepEqual(attendanceSteps(afterTerm,on(afterTerm.localDay)),[]);
+const actualArrival = {...holiday,todayPresence:{...arrival,in:new Date(on(holiday.localDay,"07:40")).toISOString()}};
+assert.equal(find(attendanceSteps(actualArrival,on(holiday.localDay)),"school_in").status,"done");
+assert.equal(find(attendanceSteps(actualArrival,on(holiday.localDay)),"school_out").status,"ready");
+assert.deepEqual(dueAttendanceSteps(attendanceSteps(actualArrival,on(holiday.localDay))),[]);
+assert.match(notifications,/attendanceReminderDay\(presence, presence.staff\?\.campusId\)/);
+assert.match(presenceSource,/\.eq\("status", "active"\)\.lte\("start_date", workspace.localDay\)\.gte\("end_date", workspace.localDay\)/);
+assert.match(presenceSource,/\.is\("archived_at", null\)\.is\("deleted_at", null\)/);
+assert.match(attendanceUI,/scheduledPeriodToday\(data,p\)&&!paused/);
 console.log("Today attendance and reminders: scheduled windows, duplicate/completed suppression, assigned-teacher privacy, Lagos date boundary, correct action links, and conservative scheduler verified.");

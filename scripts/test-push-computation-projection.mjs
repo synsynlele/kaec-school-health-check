@@ -7,6 +7,12 @@ const school="school",actor="actor",now=Date.parse("2026-12-30T10:00:00Z"),calls
 const alert=category=>({id:category,title:category,detail:"Example",href:"/test",dueAt:new Date(now+3600000).toISOString(),urgent:true,level:"action",category});
 const service=name=>async(org,user)=>{assert.equal(org,school);assert.equal(user,actor);calls.push(name);return [alert(name)];};
 const exports={};
+const guidance={};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("src/lib/khpos/ops/attendance-guidance.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:guidance,Intl,Date});
+const term={campus_id:"campus",status:"active",start_date:"2027-01-11",end_date:"2027-04-16"};
+const period={id:"p",teacherUserId:actor,campusId:"campus",termActive:true,termStartDate:term.start_date,termEndDate:term.end_date,weekday:3,start:"08:00",end:"09:00",session:null};
+let presence={localDay:"2026-12-30",userId:actor,pilotEnabled:true,staff:{campusId:"campus"},campuses:[{id:"campus"}],periods:[period],calendarTerms:[],calendarClosures:[],todayPresence:null,openClassSessions:[{date:"2026-12-29",id:"old"}]};
+
 vm.runInNewContext(code,{exports,require(name){
  if(name.endsWith("roster-schedule"))return {rosterServiceClient:()=>({rpc:async(_name,params)=>{assert.equal(params.p_actor,actor);assert.equal(params.p_school,school);calls.push("policy_acknowledgement");return {data:[{id:"policy",title:"Policy",detail:"Example",due:"2026-12-30",category:"policy_acknowledgement"}]};}})};
  if(name.endsWith("teacher-attendance"))return {teacherAttendanceAlerts:service("teacher_attendance")};
@@ -16,8 +22,8 @@ vm.runInNewContext(code,{exports,require(name){
  if(name.endsWith("network-improvement-alerts"))return {getNetworkImprovementAlerts:service("network_improvement")};
  if(name.endsWith("/announcements"))return {getAnnouncementAlerts:service("announcement")};
  if(name.endsWith("/attention"))return {getKhposAttention:async()=>({items:[]})};
- if(name.endsWith("/presence"))return {getAssessmentAlerts:service("assessment"),getPresenceWorkspace:async()=>({localDay:"2026-12-30",periods:[],pilotEnabled:true})};
- if(name.endsWith("attendance-guidance"))return {attendanceSteps:()=>[],dueAttendanceSteps:()=>[],calendarPauses:()=>true,lagosLocalDay:()=>"2026-12-30",missedClassCheckouts:()=>[],schoolClockMs:()=>0};
+ if(name.endsWith("/presence"))return {getAssessmentAlerts:service("assessment"),getPresenceWorkspace:async()=>presence};
+ if(name.endsWith("attendance-guidance"))return guidance;
  throw Error(name);
 }});
 const full=await exports.getKhposAlerts(school,actor,now);
@@ -27,5 +33,17 @@ assert.deepEqual(JSON.parse(JSON.stringify(exports.pushEligibleAlerts(projected,
 assert(before.includes("policy_acknowledgement")&&before.includes("network_improvement"),"In-app-only categories remain available");
 assert.equal(calls.length,before.length-2,"Exactly two redundant category queries eliminated per push pass");
 assert(!calls.includes("policy_acknowledgement")&&!calls.includes("network_improvement"));
+assert.equal(full.filter(a=>a.category==="attendance").length,0,"Closed term has no personal or missed-class reminder in the bell");
+assert.equal(projected.filter(a=>a.category==="attendance").length,0,"Closed term has no attendance pushes");
+presence={...presence,localDay:"2027-01-11",calendarTerms:[term],periods:[{...period,weekday:1}]};
+const openTime=Date.parse("2027-01-11T07:10:00Z");
+const opened=await exports.getKhposAlerts(school,actor,openTime,{pushOnly:true});
+assert(opened.some(a=>a.id==="attendance:school-in:2027-01-11"),"Normal school arrival reminder resumes");
+assert(opened.some(a=>a.title==="Review missed class checkouts"),"Existing authorised historical correction is still available on school days");
+presence={...presence,localDay:"2027-02-22",calendarClosures:[{campus_id:"campus",kind:"closure",start_day:"2027-02-22",end_day:"2027-02-26"}]};
+const breakAlerts=await exports.getKhposAlerts(school,actor,Date.parse("2027-02-22T07:10:00Z"),{pushOnly:true});
+assert(!breakAlerts.some(a=>a.category==="attendance"),"Published closure stops class and school reminders");
+assert(breakAlerts.some(a=>a.category==="meeting"),"Unrelated operational alerts still arrive");
+
 assert(fs.readFileSync("src/lib/khpos/push.ts","utf8").includes("Date.now(), { pushOnly: true }"),"Only delivery route requests push projection");
 console.log("Push eligibility unchanged, 2 unused category queries removed per scope; in-app policy/network alerts retained.");

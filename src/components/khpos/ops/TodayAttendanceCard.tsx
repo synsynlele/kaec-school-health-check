@@ -9,7 +9,7 @@ import Link from "next/link";
 import { CheckCircle2, Clock3, School, BookOpenCheck } from "lucide-react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { announceKhposActivityChanged, KHPOS_ACTIVITY_CHANGED } from "@/lib/khpos/ops/action-events";
-import { attendanceSteps, type AttendanceStep } from "@/lib/khpos/ops/attendance-guidance";
+import { attendanceSteps, attendanceReminderDay, type AttendanceStep } from "@/lib/khpos/ops/attendance-guidance";
 import type { KhposPresenceWorkspace } from "@/lib/khpos/ops/presence";
 
 import { AttendanceSaveUnconfirmed, isSchoolAttendance, saveSchoolAttendance, type AttendanceWriteResponse } from "@/lib/khpos/ops/attendance-save";
@@ -288,6 +288,8 @@ export function TodayAttendanceCard({ organisationId }: { organisationId: string
             <AttendanceLocationEvidence location={presence.todayPresence.checkInLocation} label="Arrival location"/>
             {presence.todayPresence.out && <AttendanceLocationEvidence location={presence.todayPresence.checkOutLocation} label="Departure location"/>}
           </div>}
+          {!attendanceReminderDay(presence, presence.staff.campusId) && !presence.todayPresence && steps.length === 0 &&
+            <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">No school attendance is expected today. School check-in reminders resume on the next open school day. If you are at school for authorised work, use the full attendance page to record your actual arrival.</p>}
           <p className="mt-5 text-sm font-semibold text-slate-700">{due} action{due === 1 ? "" : "s"} due now · {done} recorded</p>
           {schoolSteps.length > 0 &&
             <div className="mt-4">

@@ -29,8 +29,11 @@ export interface KhposHqlsObservation {
 }
 export type SchoolClosure = { campus_id: string | null; kind: "closure" | "no_lessons"; title?: string | null; start_day: string; end_day: string };
 
+export type AttendanceCalendarTerm = { campus_id: string | null; status: string; start_date: string; end_date: string };
+
 export interface KhposPresenceWorkspace {
   calendarClosures?: SchoolClosure[];
+  calendarTerms?: AttendanceCalendarTerm[];
   sectionalScheduleStreamIds?: string[];
   lessonScheduleStreamIds?: string[];
   assessmentScheduleStreamIds?: string[];
@@ -100,13 +103,28 @@ export async function getPresenceWorkspace(org: string, actor: string): Promise<
   const from = date.toISOString().slice(0, 10);
   date.setUTCDate(date.getUTCDate() + 6);
   const to = date.toISOString().slice(0, 10);
-  const { data: closures, error: closureError } = await service().from("khpos_school_plan_entries")
-    .select("campus_id,kind,title,start_day,end_day").eq("organisation_id", org).eq("published", true)
-    .in("kind", ["closure", "no_lessons"]).lte("start_day", to).gte("end_day", from);
-  if (closureError) fail(closureError.message);
-  const {data:previous,error:previousError}=await service().rpc("khpos_previous_school_attendance_server",{p_actor:actor,p_org:org,p_input:{}});
-  if(previousError)fail(previousError.message);
-  return { ...workspace, previousOpenSchoolAttendance:previous, calendarClosures: closures as SchoolClosure[] };
+  // Only return term information for campuses already authorised by the presence RPC.
+  // Fetch the current active window even if no periods have been assigned.
+  const campusIds = [...new Set([...workspace.campuses.map(campus => campus.id), ...workspace.periods.map(period => period.campusId)])];
+  const campusScope = campusIds.length ? "campus_id.is.null,campus_id.in.(" + campusIds.join(",") + ")" : "campus_id.is.null";
+  const [closureResult, termResult, previousResult] = await Promise.all([
+    service().from("khpos_school_plan_entries")
+      .select("campus_id,kind,title,start_day,end_day").eq("organisation_id", org).eq("published", true)
+      .is("archived_at", null).is("deleted_at", null)
+      .in("kind", ["closure", "no_lessons"]).lte("start_day", to).gte("end_day", from)
+      .or(campusScope),
+    service().from("khpos_ops_academic_terms")
+      .select("campus_id,status,start_date,end_date").eq("organisation_id", org)
+      .eq("status", "active").lte("start_date", workspace.localDay).gte("end_date", workspace.localDay)
+      .or(campusScope),
+    service().rpc("khpos_previous_school_attendance_server",{p_actor:actor,p_org:org,p_input:{}}),
+  ]);
+  if (closureResult.error) fail(closureResult.error.message);
+  if (termResult.error) fail(termResult.error.message);
+  if (previousResult.error) fail(previousResult.error.message);
+  return { ...workspace, previousOpenSchoolAttendance:previousResult.data,
+    calendarClosures: closureResult.data as SchoolClosure[],
+    calendarTerms: termResult.data as AttendanceCalendarTerm[] };
 }
 export async function actOnPresence(org: string, actor: string, mode: string, input: Record<string, unknown>) {
   if(mode==="school_previous_out"){
