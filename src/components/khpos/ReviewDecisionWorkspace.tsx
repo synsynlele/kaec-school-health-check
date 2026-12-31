@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
@@ -351,7 +352,7 @@ export function ReviewDecisionWorkspace({
           </section>
         )}
 
-        {pending.map((review) => {
+        {<RecordPagination items={pending} renderItem={(review) => {
           const selected = selections[review.id] ?? review.recommendation.decision;
           return (
             <article key={review.id} className="overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-sm">
@@ -503,7 +504,7 @@ export function ReviewDecisionWorkspace({
               </div>
             </article>
           );
-        })}
+        }} />}
 
         {!!history.length && (
           <section>
@@ -515,7 +516,7 @@ export function ReviewDecisionWorkspace({
               </div>
             </div>
             <div className="mt-5 grid gap-4 lg:grid-cols-2">
-              {history.map((review) => (
+              {<RecordPagination items={history} renderItem={(review) => (
                 <article key={review.id} className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
                   <div className="flex items-start justify-between gap-4">
                     <div>
@@ -534,7 +535,7 @@ export function ReviewDecisionWorkspace({
                     <p className="mt-3 text-xs leading-5 text-slate-500"><strong>Decision note:</strong> {review.decision.note}</p>
                   )}
                 </article>
-              ))}
+              )} />}
             </div>
           </section>
         )}

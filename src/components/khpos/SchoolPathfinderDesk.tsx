@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination, focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -324,7 +325,7 @@ export function SchoolPathfinderDesk() {
                 {scopedCommitments.length===0&&<p className="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-500">
                   No agreed commitments have been entered. This is not a failed school: there is no evidence yet to assess.
                 </p>}
-                {scopedCommitments.map(c=>{
+                {<RecordPagination preserveDrafts items={scopedCommitments} renderItem={c=>{
                   const history=desk.followups.filter(f=>f.commitment_id===c.id);
                   const overdueItem=!!today&&!!c.due_on&&c.due_on<today&&!["verified","cancelled"].includes(c.status);
                   const actor=canLog(selected);
@@ -384,7 +385,7 @@ export function SchoolPathfinderDesk() {
                       </div>)}</div>
                     </details>}
                   </article>;
-                })}
+                }} />}
               </div>
             </section>
             <div className="rounded-xl bg-white p-4 text-xs leading-6 text-slate-600">

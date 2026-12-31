@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import Link from "next/link";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 import { NetworkCampusOversight } from "./NetworkCampusOversight";
@@ -46,7 +47,7 @@ export function NetworkGovernanceDesk(){
  }
  const pathfinders=snapshot?.people??[];
  function portfolio(rows:Portfolio[],kind:"kns"|"partners",manage:boolean){
-  return rows.length===0?<p className="text-sm text-slate-500">No authorised schools in this portfolio yet.</p>:<div className="khpos-network-card-grid">{rows.map(row=>
+  return rows.length===0?<p className="text-sm text-slate-500">No authorised schools in this portfolio yet.</p>:<div className="khpos-network-card-grid">{<RecordPagination preserveDrafts items={rows} renderItem={row=>
    <article key={row.id} className="rounded-xl border border-slate-200 p-3">
     <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-bold text-slate-900">{row.campus??row.school}</h3>{row.campus&&<p className="text-xs text-slate-500">{row.school}</p>}</div><span className="text-xs font-semibold text-slate-600">{row.active===false?"Inactive":row.pathfinderName??"Unassigned"}</span></div>
     {kind==="partners"&&<p className="mt-2 text-sm text-slate-600">{row.open} open · {row.blocked} blocked · {row.awaitingReview} awaiting review</p>}
@@ -57,7 +58,7 @@ export function NetworkGovernanceDesk(){
      <button className={button} disabled={busy||drafts[row.id]===undefined||(kind==="partners"&&!drafts[row.id])} onClick={()=>void act({action:kind==="kns"?"assign_kns":"assign_partner",id:row.id,personId:drafts[row.id],updatedAt:row.updatedAt},"Pathfinder assignment updated.")}>Save assignment</button>
     </div>}
     {snapshot?.vision&&kind==="kns"&&row.active!==false&&<button type="button" disabled={busy} className="mt-3 text-sm font-semibold text-red-700 underline disabled:opacity-50" onClick={()=>{if(window.confirm("Remove this campus from active KNS supervision? Historical records remain."))void act({action:"deactivate_campus",id:row.id,updatedAt:row.updatedAt},"Campus supervision deactivated.");}}>Deactivate supervision</button>}
-   </article>)}</div>;
+   </article>} />}</div>;
  }
  return <main className="khpos-network-workspace mx-auto w-full min-w-0 space-y-5 px-3 py-4 text-slate-900 sm:px-5 sm:py-6 lg:px-8 2xl:px-10">
   <header className="rounded-2xl bg-emerald-950 p-4 text-white sm:p-6 lg:p-8">
@@ -74,7 +75,7 @@ export function NetworkGovernanceDesk(){
   {snapshot&&view==="overview"&&<NetworkIntelligence onOpen={item=>{if(item.kind==="partners"&&!snapshot.partnerLead){window.location.assign("/khpos/hq/schools");return;}setTarget(item);setView(item.kind==="launch"?"launch":"supervision");}}/>}
   {snapshot&&view==="appointments"&&<>
    {snapshot.vision&&<section className={panel}><h2 className="text-lg font-bold">Network leadership appointments</h2><p className="mt-1 text-sm text-slate-600">Appoint an existing active HQ member to the scoped network role. Existing corporate roles may be retained. This does not grant corporate ownership or private school-record access. Verify MFA before changes.</p>
-    <div className="my-3 grid gap-2 sm:grid-cols-2">{snapshot.leads.map(l=><div key={l.network} className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold">{networkName(l.network)}</p><p className="font-bold">{l.leaderName??"Not appointed"}</p></div>)}</div>
+    <div className="my-3 grid gap-2 sm:grid-cols-2">{<RecordPagination items={snapshot.leads} renderItem={l=><div key={l.network} className="rounded-xl bg-slate-50 p-3"><p className="text-xs font-semibold">{networkName(l.network)}</p><p className="font-bold">{l.leaderName??"Not appointed"}</p></div>} />}</div>
     <form className="khpos-network-form" onSubmit={e=>{e.preventDefault();void act({action:"set_leader",network,personId:leader,reference},"Network appointment updated.");}}>
      <label className="block min-w-0 space-y-1 text-sm font-semibold">Network<select className={field} value={network} onChange={e=>{setNetwork(e.target.value==="kns"?"kns":"partners");setLeader("");}}><option value="kns">KNS Network Guardian</option><option value="partners">Lead Pathfinder</option></select></label>
      <label className="space-y-1 text-sm font-semibold">Appointee<select className={field} value={leader} onChange={e=>setLeader(e.target.value)}><option value="">Remove appointment / leave vacant</option>{snapshot.people.filter(p=>p.role!=="vision_custodian").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

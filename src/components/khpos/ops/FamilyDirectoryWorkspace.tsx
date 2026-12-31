@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { SchoolConnectionIds } from "../SchoolConnectionIds";
 import { FamilyCommunications } from "./FamilyCommunications";
 import { FamilySync } from "./FamilySync";
@@ -130,7 +131,7 @@ export function FamilyDirectoryWorkspace({ organisationId }: { organisationId: s
         </div>
         <button type="button" onClick={() => setShowArchived(old => !old)} className="min-h-11 text-sm font-bold text-brand-700 underline">{showArchived ? "Show active parents" : "Show archived parents"}</button>
         <p className="text-sm text-slate-600">{visible.length} {showArchived ? "archived" : "active"} parent records</p>
-        {visible.map(parent => <details key={parent.id} className="rounded-xl border border-slate-200 p-3">
+        {<RecordPagination items={visible} label="Parent directory" renderItem={parent => <details key={parent.id} className="rounded-xl border border-slate-200 p-3">
           <summary className="cursor-pointer break-words font-semibold">{parent.name} · {parent.links.length} linked learners</summary>
           <div className="mt-3 space-y-2 text-sm">
             <p>{campuses.find(c => c.id === parent.campusId)?.name}</p>
@@ -138,7 +139,7 @@ export function FamilyDirectoryWorkspace({ organisationId }: { organisationId: s
             {parent.links.map(link => <div key={link.learnerId} className="border-t pt-2"><p>{learners.find(l => l.id === link.learnerId)?.name ?? "Inactive learner"} · {link.relationship}{link.primaryContact ? " · Primary" : ""}{link.emergencyContact ? " · Emergency" : ""}</p>{parent.canManage&&parent.active&&parent.email&&learners.some(l=>l.id===link.learnerId)&&<div className="flex flex-wrap gap-2 text-xs"><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void attendanceConsent(parent,link.learnerId,null)}>Check absence email</button><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void attendanceConsent(parent,link.learnerId,true)}>Confirm & enable</button><button type="button" disabled={busy} className="min-h-11 underline" onClick={()=>void attendanceConsent(parent,link.learnerId,false)}>Disable</button>{consents[parent.id+":"+link.learnerId]!==undefined&&<span className="self-center">{consents[parent.id+":"+link.learnerId]?"Enabled":"Disabled"}</span>}</div>}</div>)}
             {parent.canManage && <button type="button" disabled={busy} className="min-h-11 font-semibold text-brand-700 underline" onClick={() => edit(parent)}>Edit parent</button>}
           </div>
-        </details>)}
+        </details>} />}
       </section>
     </>}
   </main>;

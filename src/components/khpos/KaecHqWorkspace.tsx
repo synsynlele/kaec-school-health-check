@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination, focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -552,7 +553,7 @@ export function KaecHqWorkspace() {
             <h3 className="text-lg font-black">Corporate appointments</h3>
             <p className="mt-1 text-xs text-slate-600">A school position does not create a KAEC-NG corporate appointment.</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              {snapshot.members.map((member) => <div key={member.user_id} className="rounded-xl bg-slate-50 p-3">
+              {<RecordPagination items={snapshot.members} label="HQ members" renderItem={(member) => <div key={member.user_id} className="rounded-xl bg-slate-50 p-3">
                 <p className="text-sm font-bold">{member.display_name}</p><p className="text-xs text-slate-600">{[member.role, ...(member.additional_roles ?? [])].map(role => roleNames[role]).join(" · ")} · {pretty(member.status)}</p>
                 {privileged && <p className="mt-1 break-all text-xs text-slate-500">{member.email}</p>}
                 {privileged && member.role !== "vision_custodian" && <button type="button" className="mr-3 mt-2 text-xs font-bold text-emerald-800 underline"
@@ -564,7 +565,7 @@ export function KaecHqWorkspace() {
                   onClick={() => void act("member",{ memberAction: member.status === "active" ? "suspend" : "reactivate", email: member.email, display_name: member.display_name, role: member.role })}>
                   {member.status === "active" ? "Suspend corporate access" : "Reactivate corporate access"}
                 </button>}
-              </div>)}
+              </div>} />}
             </div>
             {privileged && <form className="mt-5 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-2" onSubmit={(event) => {
               event.preventDefault();
@@ -654,7 +655,7 @@ export function KaecHqWorkspace() {
               </div>
               <div className="mt-4 space-y-3">
                 {visible.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 p-7 text-sm text-slate-600">No matching corporate records yet. Start with a real responsibility, agreement, process or decision.</div>}
-                {visible.map((record) => <HqReferenceCard key={record.id} collapsed={isReference(record) || isHqReferenceRecord(record.record_type)} className="rounded-xl border border-slate-200 p-4" heading={
+                {<RecordPagination preserveDrafts items={visible} label="HQ records" renderItem={(record) => <HqReferenceCard key={record.id} collapsed={isReference(record) || isHqReferenceRecord(record.record_type)} className="rounded-xl border border-slate-200 p-4" heading={
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-[0.08em] text-slate-500">{isReference(record) ? (record.workflow_kind === "governance" ? "Governance document" : "Operating process") : pretty(record.record_type)} · {pretty(record.priority)} priority</p>
                       <h4 className="mt-1 break-words text-base font-black">{record.title}</h4></div>
@@ -732,7 +733,7 @@ export function KaecHqWorkspace() {
                     </div>
                   </form>}
                   </>}
-                </HqReferenceCard>)}
+                </HqReferenceCard>} />}
               </div>
             </section>
           </>}

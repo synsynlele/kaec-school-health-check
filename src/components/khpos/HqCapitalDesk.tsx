@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import {useMemo,useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 import {parseNaira} from "@/lib/khpos/hq-cash-review";
@@ -83,7 +84,7 @@ export function HqCapitalDesk({userId,aal,members}:{userId:string;aal:string;mem
    <div className="space-y-2">
     <h4 className="font-bold">Pending proposals</h4>
     {!desk.proposals.length&&<p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">No pending proposals yet.</p>}
-    {desk.proposals.map(row=>{
+    {<RecordPagination preserveDrafts items={desk.proposals} renderItem={row=>{
       const independent=row.created_by!==userId&&row.owner_id!==userId&&aal==="aal2";
       return <article key={row.id} className="rounded-xl border border-slate-200 p-3 space-y-2">
        <div className="flex flex-wrap items-start justify-between gap-2"><div><h5 className="font-bold">{row.input.title}</h5>
@@ -109,7 +110,7 @@ export function HqCapitalDesk({userId,aal,members}:{userId:string;aal:string;mem
         </div>
        </div>}
       </article>;
-    })}
+    }} />}
    </div>
    {(desk.page>0||desk.hasMore)&&<div className="flex flex-wrap items-center gap-2">
       <button type="button" disabled={busy||desk.page===0} className={outline} onClick={()=>void refresh(desk.page-1)}>Previous</button>
@@ -118,11 +119,11 @@ export function HqCapitalDesk({userId,aal,members}:{userId:string;aal:string;mem
     </div>}
    {desk.history.length>0&&<details className="rounded-xl border border-slate-200 p-3">
     <summary className="cursor-pointer font-bold text-sm">Recent independent decisions (up to 20)</summary>
-    <div className="mt-2 space-y-3">{desk.history.map(row=><div key={row.id} className="border-t pt-2 text-sm">
+    <div className="mt-2 space-y-3">{<RecordPagination items={desk.history} renderItem={row=><div key={row.id} className="border-t pt-2 text-sm">
       <p className="font-bold">{row.input.title} — {outcomes[row.status]}</p>
       <p className="text-xs text-slate-600">{money(row.input.amount)} · reviewed {row.reviewed_at?.slice(0,10)??"—"} · {row.review_screen?.verdict??"Unavailable"} at decision · cash snapshot {row.review_screen?.cash.asOf??"None"}</p>
       <p className="mt-1 break-words whitespace-pre-wrap text-xs">{row.review_note}</p>
-    </div>)}</div>
+    </div>} />}</div>
    </details>}
   </>}
   {open&&desk&&aal==="aal2"&&<form className="space-y-4 rounded-xl border border-emerald-200 p-3" onSubmit={e=>{

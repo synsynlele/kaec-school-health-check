@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { plainLabel } from "@/lib/khpos/plain-language";
@@ -156,7 +157,7 @@ export function SystemIntegrityWorkspace({
             </p>
           </section>
         ) : (
-          snapshot.findings.map((finding) => (
+          <RecordPagination items={snapshot.findings} renderItem={(finding) => (
             <article
               key={finding.id}
               className={`rounded-[28px] border p-5 shadow-sm sm:p-6 ${severityClasses(
@@ -198,7 +199,7 @@ export function SystemIntegrityWorkspace({
                 </p>
               </div>
             </article>
-          ))
+          )} />
         )}
 
         <section className="rounded-3xl border border-slate-200 bg-white p-5 text-sm leading-6 text-slate-600 shadow-sm">

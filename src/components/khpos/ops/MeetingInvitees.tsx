@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useMemo, useState } from "react";
 import type { MeetingPerson } from "@/lib/khpos/ops/meetings";
 
@@ -27,7 +28,7 @@ export function MeetingInvitees({ people, userId, hq, selected, onChange, disabl
   {hq&&group==="school"&&<label className="block text-sm font-semibold">Choose a school first<select value={school} onChange={e=>{setSchool(e.target.value);setSearch("");}} className="mt-2 w-full rounded-xl border bg-white p-3 text-slate-900"><option value="">Select school</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
   {(group==="hq"||!hq||school)&&<>
    <label className="block text-sm font-semibold">Find by name or email<input type="search" value={search} onChange={e=>setSearch(e.target.value)} className="mt-2 w-full rounded-xl border bg-white p-3 text-slate-900"/></label>
-   <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border bg-white p-2">{candidates.map(p=><label key={p.id} className="flex items-start gap-3 rounded-lg p-2"><input type="checkbox" className="mt-1" checked={selected.includes(p.id)} onChange={()=>toggle(p.id)}/><span className="min-w-0"><span className="block font-semibold text-slate-900">{p.name}</span><span className="block break-all text-sm text-slate-600">{p.email}</span></span></label>)}{!candidates.length&&<p className="p-2 text-sm text-slate-600">No matching people in this group.</p>}</div>
+   <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border bg-white p-2">{<RecordPagination items={candidates} label="Invitees" renderItem={p=><label key={p.id} className="flex items-start gap-3 rounded-lg p-2"><input type="checkbox" className="mt-1" checked={selected.includes(p.id)} onChange={()=>toggle(p.id)}/><span className="min-w-0"><span className="block font-semibold text-slate-900">{p.name}</span><span className="block break-all text-sm text-slate-600">{p.email}</span></span></label>} />}{!candidates.length&&<p className="p-2 text-sm text-slate-600">No matching people in this group.</p>}</div>
   </>}
   <details open={selected.length>0}><summary className="cursor-pointer text-sm font-semibold">Selected people ({selected.length})</summary><p className="mt-1 text-xs text-slate-600">Selections stay when you change groups or schools.</p><ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">{selected.map(id=>{const person=people.find(p=>p.id===id);return <li key={id} className="flex items-start justify-between gap-3 rounded-xl bg-blue-50 p-3"><span className="min-w-0"><span className="block font-semibold">{person?.name || "Selected person"}</span><span className="block break-all text-sm text-slate-600">{person?.email}</span></span><button type="button" onClick={()=>toggle(id)} className="text-sm font-semibold text-blue-800" aria-label={`Remove ${person?.name||"person"}`}>Remove</button></li>;})}</ul></details>
  </fieldset>;

@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 
 import { useState } from "react";
 import { currency } from "@/lib/khpos/ops/school-finance-shared";
@@ -89,7 +90,7 @@ export function FinanceClassSummary({call,period,refresh,school,campus,term,onLe
         {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
         <h3 className="text-lg font-bold">Campus total</h3><Numbers row={totals} />
         <div className="space-y-3">
-          {sorted.map(row=><article key={str(row.classKey)} className="space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
+          {<RecordPagination items={sorted} label="Class balances" renderItem={row=><article key={str(row.classKey)} className="space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h3 className="font-bold">{className(row)}</h3>
                 <p className="text-sm text-slate-700">{str(row.learners)} learners · {str(row.notBilled)} not billed this term</p>
@@ -100,7 +101,7 @@ export function FinanceClassSummary({call,period,refresh,school,campus,term,onLe
             <Numbers row={row} compact />
             <details className="rounded-lg border border-slate-200 px-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-bold">See full breakdown</summary><div className="pb-3"><Numbers row={row} /></div></details>
             {onLearner && active===row.classKey && <ClassLearners key={active} call={call} refresh={refresh} period={period} classKey={active} through={data.through} onLearner={onLearner} />}
-          </article>)}
+          </article>} />}
         </div>
       </> : <p>No learner fee records for this campus and period.</p>}
     </>}

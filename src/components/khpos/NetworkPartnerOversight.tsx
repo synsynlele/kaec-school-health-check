@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import {useCallback,useEffect,useMemo,useState} from "react";
 import {createBrowserSupabaseClient} from "@/lib/supabase/client";
 type Commitment={id:string;title:string;agreed_expectation:string;evidence_expected:string;status:string;priority:string;due_on:string|null;progress_note:string;evidence_reference:string;updated_at:string};
@@ -42,22 +43,22 @@ export function NetworkPartnerOversight({initialEngagement}:{initialEngagement?:
    {snapshot.capped&&<p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Only the latest 100 commitments and 100 visits are shown.</p>}
    <h3 className="font-bold">Blocked work & evidence awaiting review</h3>
    {!snapshot.commitments.length&&<p className="text-sm text-slate-600">No blocked or submitted commitments.</p>}
-   <div className="khpos-network-card-grid">{snapshot.commitments.map(r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
+   <div className="khpos-network-card-grid">{<RecordPagination items={snapshot.commitments} renderItem={r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
     <div className="flex flex-wrap justify-between gap-2"><h4 className="break-words font-bold">{r.title}</h4><span className="text-xs font-semibold">{r.status==="blocked"?"Blocked":"Awaiting review"} · {r.priority}</span></div>
     <p className="text-sm break-words">{r.agreed_expectation}</p><p className="text-xs text-slate-600">Due: {r.due_on??"Not set"}</p>
     <p className="text-sm break-words"><strong>Evidence expected:</strong> {r.evidence_expected}</p>
     {r.progress_note&&<p className="text-sm break-words"><strong>Progress:</strong> {r.progress_note}</p>}
     {r.evidence_reference&&<p className="text-sm break-words"><strong>Evidence reference:</strong> {r.evidence_reference}</p>}
     {r.status==="evidence_submitted"&&<div className="space-y-2">{reason(r.id)}<div className="flex flex-wrap gap-2">{(["verify","return"] as const).map(a=><button type="button" key={a} className={button} disabled={busy||(notes[r.id]??"").trim().length<15} onClick={()=>void review(a,r)}>{a==="verify"?"Verify":"Return for correction"}</button>)}</div></div>}
-   </article>)}</div>
+   </article>} />}</div>
    <h3 className="font-bold">Pathfinder visits and outcomes</h3>
    {!snapshot.visits.length&&<p className="text-sm text-slate-600">No scheduled or completed visits.</p>}
-   <div className="khpos-network-card-grid">{snapshot.visits.map(r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
+   <div className="khpos-network-card-grid">{<RecordPagination items={snapshot.visits} renderItem={r=><article key={r.id} className="space-y-2 rounded-xl border border-slate-200 p-3">
     <div className="flex flex-wrap justify-between gap-2"><h4 className="break-words font-bold">{r.title}</h4><span className="text-xs font-semibold">{r.reviewed_at?"Reviewed":r.status.replaceAll("_"," ")} · {r.mode}</span></div>
     <p className="text-xs text-slate-600">{new Date(r.scheduled_start_at).toLocaleString()}</p>
     {[["Outcome",r.outcome_note],["Issues",r.issues_note],["Resolution",r.resolution_note],["Evidence",r.evidence_reference],["Next action",r.next_action],["Review",r.review_note]].filter(([,value])=>value).map(([label,value])=><p key={label} className="text-sm break-words"><strong>{label}:</strong> {value}</p>)}
     {r.status==="completed"&&!r.reviewed_at&&<div className="space-y-2">{reason(r.id)}<button type="button" className={button} disabled={busy||(notes[r.id]??"").trim().length<15} onClick={()=>void review("review_visit",r)}>Record independent visit review</button></div>}
-   </article>)}</div>
+   </article>} />}</div>
   </>}
  </section>;
 }

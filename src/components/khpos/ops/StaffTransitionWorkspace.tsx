@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -878,7 +879,7 @@ export function StaffTransitionWorkspace({
             {successionSearch.visibleItems.length === 0 ? (
               <Empty text="No succession plan has been opened." />
             ) : (
-              successionSearch.visibleItems.map((plan) => (
+              <RecordPagination preserveDrafts items={successionSearch.visibleItems} renderItem={(plan) => (
                 <SuccessionCard
                   key={plan.id}
                   plan={plan}
@@ -897,7 +898,7 @@ export function StaffTransitionWorkspace({
                   }
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </section>
 
@@ -915,7 +916,7 @@ export function StaffTransitionWorkspace({
             {promotionSearch.visibleItems.length === 0 ? (
               <Empty text="No promotion transition has been opened." />
             ) : (
-              promotionSearch.visibleItems.map((promotion) => (
+              <RecordPagination preserveDrafts items={promotionSearch.visibleItems} renderItem={(promotion) => (
                 <PromotionCard
                   key={promotion.id}
                   promotion={promotion}
@@ -935,7 +936,7 @@ export function StaffTransitionWorkspace({
                   }
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </section>
 
@@ -953,7 +954,7 @@ export function StaffTransitionWorkspace({
             {exitSearch.visibleItems.length === 0 ? (
               <Empty text="No exit case has been opened." />
             ) : (
-              exitSearch.visibleItems.map((exitCase) => (
+              <RecordPagination preserveDrafts items={exitSearch.visibleItems} renderItem={(exitCase) => (
                 <ExitCard
                   key={exitCase.id}
                   exitCase={exitCase}
@@ -977,7 +978,7 @@ export function StaffTransitionWorkspace({
                   }
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </section>
         </>

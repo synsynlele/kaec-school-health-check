@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { ActionFeedback } from "./ActionFeedback";
 
 import { useEffect, useMemo, useState } from "react";
@@ -90,7 +91,6 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
   const [catalogueReady, setCatalogueReady] = useState(false);
   const [publications, setPublications] = useState<Publication[] | null>(null);
   const [publicationError, setPublicationError] = useState(false);
-  const [catalogueLimit, setCatalogueLimit] = useState(20);
   const [catalogueCategory, setCatalogueCategory] = useState("");
   const [libraryMode,setLibraryMode] = useState<"available"|"reference">("available");
   const adopted = (item: KhposOpsPolicy) => item.adopted ?? Boolean(item.activeVersion || item.code.includes("-CUSTOM-"));
@@ -326,7 +326,7 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
     if(busy||view===next)return;
     if(selected && view!==next && !window.confirm("Switch sections? Unsaved edits will not be kept."))return;
     choose("");
-    setCatalogueLimit(20);setCatalogueCategory("");setLibraryMode("available");onViewChange(next);
+    setCatalogueCategory("");setLibraryMode("available");onViewChange(next);
   }
 
   return <section className="rounded-3xl border border-brand-200 bg-white p-4 shadow-sm sm:p-7">
@@ -340,12 +340,12 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       <p className="text-sm text-slate-600">{view==="templates"?"Choose an available template and save your school draft to adopt it. Adopted policies remain in My School Policies. The master library remains a read-only reference for every school.":view==="approval"?"Review the submitted revision. Only its designated independent approver may approve or return it.":"Choose an approved policy to preview and manage its parent and learner audiences. Only the School Custodian can save publication settings."}</p>
       {view==="family"&&publicationError&&<p role="alert" className="text-sm font-bold text-red-700">Sharing status could not be loaded. Open an approved policy to retry its settings.</p>}
       {!catalogueReady?<p role="status" aria-live="polite" className="text-sm text-slate-600">Retrieving policy records.</p>:<>
-        <label className="block text-sm font-bold">Filter by category<select value={catalogueCategory} onChange={e=>{setCatalogueCategory(e.target.value);setCatalogueLimit(20);}} className="mt-1 w-full rounded-xl border bg-white p-3 sm:max-w-sm"><option value="">All categories</option>{categoriesInSchool.map(category=><option key={category} value={category}>{category.replaceAll("_"," ")}</option>)}</select></label>
-        {view==="templates"&&<div className="grid gap-2 sm:grid-cols-2"><button type="button" aria-pressed={libraryMode==="available"} onClick={()=>{setLibraryMode("available");setCatalogueLimit(20);}} className="min-h-11 rounded-xl border p-3 text-left text-sm font-bold">Available templates · {available.length}</button><button type="button" aria-pressed={libraryMode==="reference"} onClick={()=>{setLibraryMode("reference");setCatalogueLimit(20);}} className="min-h-11 rounded-xl border p-3 text-left text-sm font-bold">Master library · {templates.length}</button><p className="text-xs text-slate-600 sm:col-span-2">Current master release: 3 December 2026. Review new standards before applying a school revision.</p></div>}
+        <label className="block text-sm font-bold">Filter by category<select value={catalogueCategory} onChange={e=>{setCatalogueCategory(e.target.value);}} className="mt-1 w-full rounded-xl border bg-white p-3 sm:max-w-sm"><option value="">All categories</option>{categoriesInSchool.map(category=><option key={category} value={category}>{category.replaceAll("_"," ")}</option>)}</select></label>
+        {view==="templates"&&<div className="grid gap-2 sm:grid-cols-2"><button type="button" aria-pressed={libraryMode==="available"} onClick={()=>{setLibraryMode("available");}} className="min-h-11 rounded-xl border p-3 text-left text-sm font-bold">Available templates · {available.length}</button><button type="button" aria-pressed={libraryMode==="reference"} onClick={()=>{setLibraryMode("reference");}} className="min-h-11 rounded-xl border p-3 text-left text-sm font-bold">Master library · {templates.length}</button><p className="text-xs text-slate-600 sm:col-span-2">Current master release: 3 December 2026. Review new standards before applying a school revision.</p></div>}
         <p className="text-xs font-bold text-slate-600">{catalogue.length} matching policies{view==="templates"&&` · ${available.length} available · ${templates.length} master references`}</p>
         {!catalogue.length&&<p className="rounded-xl border border-dashed p-4 text-sm text-slate-600">{view==="approval"?"No submitted revisions match this filter.":view==="family"?"No approved policies match this filter. Approve a school draft first.":available.length===0&&libraryMode==="available"?"All current templates have been adopted. Browse the master library for reference or manage your school policies.":"No templates match this filter."}</p>}
         <div className="grid gap-3 lg:grid-cols-2">
-          {catalogue.slice(0,catalogueLimit).map(item=>{
+          {<RecordPagination items={catalogue} label="Policy templates" renderItem={item=>{
             const revision=versions.find(v=>v.policy_id===item.id&&["draft","in_review"].includes(v.status));
             const publication=publicationFor(item);
             const baseline=baselines[item.id];
@@ -357,9 +357,8 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
               {view==="family"&&<p className="text-sm text-slate-700">{publications?`Parents: ${modes[publication?.parents??"hidden"]} · Learners: ${modes[publication?.learners??"hidden"]}`:"Sharing status unavailable"}</p>}
               {view==="templates"&&libraryMode==="reference"&&baseline?<details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-bold">Read master policy</summary><div className="mt-3 space-y-2 break-words"><p><b>Purpose:</b> {baseline.purpose}</p><p><b>Scope:</b> {baseline.scope}</p>{fields.map(({key,label,api})=><div key={key}><b>{label}:</b><ul className="list-disc pl-5">{(baseline[api as keyof PolicyBaseline] as string[]).map((line,i)=><li key={i}>{line}</li>)}</ul></div>)}</div></details>:<button type="button" disabled={busy} onClick={()=>openPolicy(item,view==="templates"&&!adopted(item))} className="mt-auto min-h-11 rounded-xl bg-brand-700 px-4 text-sm font-bold text-white disabled:opacity-50">{view==="templates"?"Adopt template":view==="approval"?"Review revision":isShared(item)?"Manage family publication":"Share with families"}</button>}
             </article>;
-          })}
+          }} />}
         </div>
-        {catalogue.length>catalogueLimit&&<button type="button" onClick={()=>setCatalogueLimit(n=>n+20)} className="min-h-11 rounded-xl border px-4 text-sm font-bold">Show more policies</button>}
       </>}
     </section>}
     {view==="family"&&policy?.activeVersion&&canConfigure&&<div id="policy-centre-editor" className="mt-5 scroll-mt-24 space-y-3"><h4 className="font-black">{policy.name}</h4><FamilyPolicyPublication key={policy.activeVersion.id} organisationId={organisationId} policy={policy} onSaved={setPublications}/></div>}
@@ -477,13 +476,13 @@ export function PolicyGovernance({ organisationId, policies, onPublished, initia
       {!adoptingTemplate && history.length > 0 && <details className="rounded-2xl border border-slate-200 p-4">
         <summary className="cursor-pointer font-bold">Revision history ({history.length})</summary>
         <div className="mt-3 space-y-2">
-          {history.map((item) => <details key={item.id} className="rounded-xl border p-3 text-sm">
+          {<RecordPagination items={history} renderItem={(item) => <details key={item.id} className="rounded-xl border p-3 text-sm">
             <summary className="cursor-pointer font-semibold">Version {item.version} · {item.status.replaceAll("_", " ")} · review {item.review_date ?? "not set"}</summary>
             <div className="mt-3 space-y-2 break-words"><p><b>Purpose:</b> {item.purpose}</p><p><b>Scope:</b> {item.scope}</p>
               {fields.map(({key, label}) => <div key={key}><b>{label}</b><ul className="list-disc pl-5">{item[key].map((line, index) => <li key={index}>{line}</li>)}</ul></div>)}
               {item.review_note && <p><b>Review note:</b> {item.review_note}</p>}
             </div>
-          </details>)}
+          </details>} />}
         </div>
       </details>}
     </div>}

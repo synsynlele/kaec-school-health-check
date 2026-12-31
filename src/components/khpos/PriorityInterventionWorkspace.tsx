@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
@@ -235,7 +236,7 @@ export function PriorityInterventionWorkspace({
 
           {workspace.approved.length ? (
             <div className="mt-7 grid gap-5 lg:grid-cols-3">
-              {workspace.approved.map((priority, index) => (
+              {<RecordPagination items={workspace.approved} renderItem={(priority, index) => (
                 <article key={priority.id} className="flex flex-col rounded-3xl border border-slate-200 bg-slate-50 p-5">
                   <div className="flex items-start justify-between gap-3">
                     <span className="grid size-8 shrink-0 place-items-center rounded-full bg-slate-950 text-xs font-black text-white">{index + 1}</span>
@@ -270,7 +271,7 @@ export function PriorityInterventionWorkspace({
                     </button>
                   )}
                 </article>
-              ))}
+              )} />}
             </div>
           ) : (
             <div className="mt-7 rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
@@ -295,7 +296,7 @@ export function PriorityInterventionWorkspace({
           </div>
 
           <div className="mt-7 space-y-4">
-            {workspace.candidates.map((candidate, index) => (
+            {<RecordPagination items={workspace.candidates} renderItem={(candidate, index) => (
               <article key={candidate.indicatorId} className="rounded-3xl border border-slate-200 p-5 sm:p-6">
                 <div className="grid gap-5 lg:grid-cols-[1fr_auto] lg:items-start">
                   <div>
@@ -342,7 +343,7 @@ export function PriorityInterventionWorkspace({
                   </div>
                 </div>
               </article>
-            ))}
+            )} />}
 
             {!workspace.candidates.length && !atLimit && (
               <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">

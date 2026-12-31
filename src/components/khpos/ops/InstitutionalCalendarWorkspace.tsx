@@ -204,7 +204,7 @@ export function InstitutionalCalendarWorkspace({
           <label className="flex items-center gap-2 font-semibold">Dates per page
             <select className="min-h-10 rounded-lg border border-slate-300 bg-white px-2" value={datesPerPage}
               onChange={event => { setDatesPerPage(Number(event.target.value)); setPage(1); }}>
-              {[10, 20, 50, 100].map(size => <option key={size}>{size}</option>)}
+              {[10, 20, 50].map(size => <option key={size}>{size}</option>)}
             </select>
           </label>
           {!!dateGroups.length && <div className="flex flex-wrap items-center gap-2">

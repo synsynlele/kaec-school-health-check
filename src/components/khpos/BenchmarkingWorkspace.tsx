@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { useEffect, useMemo, useState } from "react";
@@ -332,9 +333,9 @@ export function BenchmarkingWorkspace({ organisationId }: { organisationId: stri
                 <BarChart3 className="hidden size-8 text-brand-700 sm:block" />
               </div>
               <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                {(workspace.systems ?? []).map((system) => (
+                {<RecordPagination preserveDrafts items={(workspace.systems ?? [])} renderItem={(system) => (
                   <SystemCard key={system.systemId} system={system} />
-                ))}
+                )} />}
               </div>
             </section>
 

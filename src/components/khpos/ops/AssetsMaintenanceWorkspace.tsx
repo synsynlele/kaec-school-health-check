@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -80,7 +81,7 @@ export function AssetsMaintenanceWorkspace({ organisationId }: { organisationId:
       <RecordQueueTabs view={assetQueue.view} setView={assetQueue.setView} activeCount={assetQueue.activeCount} historyCount={assetQueue.historyCount} activeLabel="Active assets" />
         <RecordQueueSearchControls query={assetSearch.query} setQuery={assetSearch.setQuery} sort={assetSearch.sort} setSort={assetSearch.setSort} shown={assetSearch.visibleItems.length} total={assetQueue.visibleItems.length} placeholder="Search asset, code, campus or location" />
       {assetSearch.visibleItems.length === 0 && <p className="rounded-xl border border-slate-200 p-4 text-slate-600">{assetSearch.query.trim() ? "No assets match this search." : "No assets recorded on your campuses yet."}</p>}
-      {assetSearch.visibleItems.map((asset) => {
+      {<RecordPagination items={assetSearch.visibleItems} renderItem={(asset) => {
         const campus = data.campuses.find((item) => item.id === asset.campusId);
         const issue = activeIssue(asset);
         const pending = asset.services.find((service) => ["submitted", "returned"].includes(service.status));
@@ -99,7 +100,7 @@ export function AssetsMaintenanceWorkspace({ organisationId }: { organisationId:
           <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-semibold">Service and fault history ({asset.services.length} services · {asset.issues.length} issues)</summary><div className="mt-3 space-y-3">{asset.services.map((service) => <div key={service.id} className="border-t border-slate-100 pt-2"><p className="font-semibold">{service.status} · {new Date(service.submittedAt).toLocaleString()} · {service.note}</p><p className="text-slate-600">Evidence: {service.evidenceReference}{service.nextDueDate ? ` · Next due ${service.nextDueDate}` : ""}</p><ol className="mt-1 text-xs text-slate-500">{service.events.map((event) => <li key={event.id}>{event.type}: {event.note}</li>)}</ol></div>)}{asset.issues.map((record) => <p key={record.id}><Link href={`/khpos/${organisationId}/issues#issue-${record.id}`} className="underline">{record.severity} · {record.title} · {record.status}</Link></p>)}</div></details>
           {campus?.canManage && asset.status === "active" && !issue && !pending && <details className="rounded-lg border border-slate-200 p-3 text-sm"><summary className="cursor-pointer font-semibold">Retire asset</summary><div className="mt-3 space-y-2">{note(`retire-${key}`, "Reason and disposition")}{button("Retire asset", () => void act("retire", { assetId: key, note: fields[`retire-${key}`] }), !fields[`retire-${key}`]?.trim())}</div></details>}
         </section>;
-      })}
+      }} />}
     </>}
   </main>;
 }

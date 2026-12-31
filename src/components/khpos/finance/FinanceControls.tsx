@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -91,10 +92,11 @@ export function Expand({ title, children, open }: { title: string; children: Rea
   </details>;
 }
 
-export function Grid({ rows, columns, empty = "No records match this view." }: {
-  rows: Row[]; columns: [string,(row: Row) => ReactNode][]; empty?: string;
-}) {
+export function Grid({ rows, columns, empty = "No records match this view.", paginate = false }: {
+  rows: Row[]; columns: [string,(row: Row) => ReactNode][]; empty?: string; paginate?: boolean;
+}): ReactNode {
   if (!rows.length) return <p className="rounded-xl bg-slate-100 p-4 text-sm text-slate-700">{empty}</p>;
+  if (paginate) return <RecordPagination items={rows} label="Finance records" renderPage={page => <Grid rows={[...page]} columns={columns} empty={empty} />} />;
   return <>
     <ul className="space-y-3 sm:hidden" aria-label="Finance records">
       {rows.map((row,i)=><li key={str(row.id ?? row.number) || i} className="min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2">

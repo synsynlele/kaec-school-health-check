@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { ActionFeedback } from "./ActionFeedback";
 
 import { useEffect, useMemo, useState } from "react";
@@ -146,7 +147,7 @@ export function StaffPositionsPanel({ organisationId, people, selectedStaffId, o
       <p className="text-sm text-brand-900">Choose an appointment below to review it and activate it when all requirements are complete. The staff member cannot activate their own additional role.</p>
       {approvalQueueError && <p role="alert" className="text-sm font-semibold text-rose-800">{approvalQueueError}</p>}
       {approvalQueue.length === 0 && !approvalQueueError && <p className="text-sm text-brand-800">No extra positions are waiting for your approval.</p>}
-      {approvalQueue.map((item) => <div key={item.positionId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-white p-3 text-sm">
+      {<RecordPagination items={approvalQueue} renderItem={(item) => <div key={item.positionId} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-white p-3 text-sm">
         <div><p className="font-black text-slate-950">{item.staffName} · {item.roleTitle}</p>
           <p className="text-xs text-slate-600">{item.campusName}{item.unitName ? " · " + item.unitName : ""}</p>
           <p className={item.ready ? "mt-1 font-bold text-emerald-800" : "mt-1 font-bold text-amber-800"}>
@@ -161,7 +162,7 @@ export function StaffPositionsPanel({ organisationId, people, selectedStaffId, o
         }} className="min-h-12 touch-manipulation rounded-xl bg-brand-700 px-4 py-3 font-bold text-white disabled:opacity-40">
           {item.ready ? "Review and activate" : "View requirements"}
         </button>
-      </div>)}
+      </div>} />}
     </div>}
     {people && <label className="block text-sm font-semibold">Staff member<select className={`${field} mt-2`} value={staffId} disabled={busy} onChange={(event) => { setStaffId(event.target.value); setPositions(null); setError(""); }}><option value="">Choose an active staff member</option>{staff.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}</select></label>}
     <button disabled={busy || !!people && !staffId} className="rounded-lg border px-3 py-2 text-sm" onClick={() => setRefresh((value) => value + 1)}>Refresh readiness</button>
@@ -178,7 +179,7 @@ export function StaffPositionsPanel({ organisationId, people, selectedStaffId, o
         <button disabled={busy} className="rounded-xl bg-brand-700 px-4 py-2 font-semibold text-white">Propose additional position</button>
       </form>}
       <div id="role-position-approval-detail" className="scroll-mt-8">
-      {positions.appointments.filter((position) => position.status === "pending").map((position) => <article key={position.id} id={"position-approval-" + position.id} className="scroll-mt-40 xl:scroll-mt-8 space-y-3 rounded-2xl border border-slate-200 p-4">
+      {<RecordPagination preserveDrafts items={positions.appointments.filter((position) => position.status === "pending")} renderItem={(position) => <article key={position.id} id={"position-approval-" + position.id} className="scroll-mt-40 xl:scroll-mt-8 space-y-3 rounded-2xl border border-slate-200 p-4">
         <h3 className="font-semibold">{position.title} · {position.status === "pending"
           ? position.acknowledged
             ? position.blockers.length === 0 ? "Awaiting leadership activation" : "Accepted · awaiting readiness completion"
@@ -238,9 +239,9 @@ export function StaffPositionsPanel({ organisationId, people, selectedStaffId, o
             </p>
           </div>}
         </>}
-      </article>)}
+      </article>} />}
       </div>
-      {positions.appointments.some((position) => position.status === "ended") && <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-semibold">Past positions</summary><ul className="mt-2 space-y-2">{positions.appointments.filter((position) => position.status === "ended").map((position) => <li key={position.id}>{position.title} · {position.campusName}{position.unitName ? ` · ${position.unitName}` : ""}</li>)}</ul></details>}
+      {positions.appointments.some((position) => position.status === "ended") && <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-semibold">Past positions</summary><ul className="mt-2 space-y-2">{<RecordPagination items={positions.appointments.filter((position) => position.status === "ended")} list="list" renderItem={(position) => <li key={position.id}>{position.title} · {position.campusName}{position.unitName ? ` · ${position.unitName}` : ""}</li>} />}</ul></details>}
       {!positions.activePositions.length && !positions.appointments.length && <p className="text-sm text-slate-600">No positions have been recorded yet.</p>}
     </>}
   </section>;

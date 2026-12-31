@@ -1,6 +1,7 @@
 "use client";
 
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { ActionFeedback } from "./ops/ActionFeedback";
 import { useCallback, useEffect, useState } from "react";
@@ -130,7 +131,7 @@ export function LearningSectionsPanel({
       )}
       {data?.promoters?.some(p=>!p.sectionId)&&<p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-950">Unassigned Sectional Promoters: {data.promoters.filter(p=>!p.sectionId).map(p=>p.name).join(", ")}. Assign an existing promoter below to the appropriate vacant section; no new appointment is needed.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        {data?.items.map((s) => (
+        {data && <RecordPagination preserveDrafts items={data.items} renderItem={(s) => (
           <article
             key={s.id}
             className="rounded-xl border border-slate-200 p-4"
@@ -156,7 +157,7 @@ export function LearningSectionsPanel({
               </button>
             )}
           </article>
-        ))}
+        )} />}
       </div>
       {data?.items.length === 0 && (
         <p className="rounded-xl bg-slate-50 p-4 text-sm">

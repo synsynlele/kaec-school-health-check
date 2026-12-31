@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -287,7 +288,7 @@ export function ExecutionControlWorkspace({ organisationId }: { organisationId: 
         <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between gap-3"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-brand-700">Task setup progress</p><h2 className="mt-2 text-xl font-black">{showAll ? "All approved processes" : "Procedures needing task settings"}</h2></div><button type="button" onClick={() => setShowAll((value) => !value)} className="rounded-full border border-slate-200 px-3 py-2 text-xs font-black">{showAll ? "Show gaps" : "Show all"}</button></div>
           <div className="mt-5 max-h-[70vh] space-y-2 overflow-y-auto">
-            {visible.map((item) => <button key={item.processId} type="button" onClick={() => selectProcess(item.processId)} className={"w-full rounded-2xl border p-4 text-left " + (selectedId === item.processId ? "border-brand-400 bg-brand-50" : "border-slate-200 bg-slate-50")}>
+            {<RecordPagination items={visible} renderItem={(item) => <button key={item.processId} type="button" onClick={() => selectProcess(item.processId)} className={"w-full rounded-2xl border p-4 text-left " + (selectedId === item.processId ? "border-brand-400 bg-brand-50" : "border-slate-200 bg-slate-50")}>
               <div className="flex items-start justify-between gap-3"><div><div className="flex gap-2"><span className="text-xs font-black text-brand-700">{item.code}</span><span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-black">{item.criticality}</span></div><p className="mt-2 text-sm font-black">{item.title}</p><p className="mt-1 text-xs text-slate-500">
                 {item.status === "configured"
                   ? readable(item.mode)
@@ -299,7 +300,7 @@ export function ExecutionControlWorkspace({ organisationId }: { organisationId: 
                         ? "Choose one responsible position"
                         : "Choose the responsible position"}
               </p></div>{item.status === "configured" ? <CheckCircle2 className="size-5 text-emerald-700" /> : <CircleAlert className="size-5 text-amber-700" />}</div>
-            </button>)}
+            </button>} />}
             {!visible.length && <div className="rounded-2xl border border-dashed border-emerald-300 bg-emerald-50 p-6 text-center text-sm font-semibold text-emerald-900">All approved procedures in this list have task settings.</div>}
           </div>
         </div>

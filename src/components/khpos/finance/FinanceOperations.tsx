@@ -632,7 +632,7 @@ export function FinanceAccounts({ p }: { p: OperationProps }) {
   const reconciliation = useFinanceData<Row[]>(p.call,"ledger","reconciliations",{ period:p.period,offset },p.refresh,Boolean(p.period));
   return <section className={card}>
     <h2 className="text-xl font-bold">Cash and bank accounts</h2>
-    <Grid rows={p.accounts} columns={[
+    <Grid paginate rows={p.accounts} columns={[
       ["Account",r=>str(r.name)],["Type",r=>str(r.kind)],["Balance as of today",r=>money(r,"balance")],
       ["Reconciled through",r=>str(r.reconciled) || "Awaiting reconciliation"],
     ]} empty="Add a cash or bank account to start recording money received or paid." />

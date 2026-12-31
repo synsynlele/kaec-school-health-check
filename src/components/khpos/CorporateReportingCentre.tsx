@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -172,7 +173,7 @@ export function CorporateReportingCentre(){
     {lines.length===0&&<p className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
      No reporting lines are assigned in this view. Appoint the relevant leaders and Pathfinders, then assign each real reporting responsibility and due date.
     </p>}
-    {lines.map(line=>{
+    {<RecordPagination preserveDrafts items={lines} renderItem={line=>{
      const history=desk.submissions.filter(s=>s.line_id===line.id).sort((a,b)=>b.cycle_index-a.cycle_index);
      const returns=history.filter(s=>s.status==="returned"&&s.submitted_by===viewer?.userId);
      const due=!!today&&line.status==="active"&&line.next_due_on<today;
@@ -271,7 +272,7 @@ export function CorporateReportingCentre(){
        </div>
       </details>}
      </article>;
-    })}
+    }} />}
    </section>
    <footer className="py-4 text-xs leading-6 text-slate-600">
     <FileCheck2 className="mr-1 inline size-4"/>A report's acceptance verifies the submitted report, not necessarily all underlying school outcomes. Material financial and governance decisions require their separate approval processes.

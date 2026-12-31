@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { useEffect, useMemo, useState } from "react";
@@ -221,7 +222,7 @@ export function PortfolioIntelligenceWorkspace() {
           </p>
 
           <ul aria-label="Institution operations" className="mt-3 grid gap-3 sm:grid-cols-2 lg:hidden">
-            {portfolio.observability.institutions.map((school) => (
+            {<RecordPagination items={portfolio.observability.institutions} list="list" renderItem={(school) => (
               <li key={school.organisationId} className="min-w-0 rounded-2xl border border-slate-200 p-4">
                 <h3 className="text-base font-black">{school.name}</h3>
                 <dl className="mt-3 grid grid-cols-2 gap-2">
@@ -241,7 +242,7 @@ export function PortfolioIntelligenceWorkspace() {
                   ))}
                 </dl>
               </li>
-            ))}
+            )} />}
           </ul>
 
           <div className="mt-3 hidden overflow-x-auto rounded-2xl border border-slate-200 lg:block">
@@ -254,7 +255,7 @@ export function PortfolioIntelligenceWorkspace() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {portfolio.observability.institutions.map((school) => (
+                {<RecordPagination items={portfolio.observability.institutions} list="table" columns={institutionMetrics.length + 2} renderItem={(school) => (
                   <tr key={school.organisationId}>
                     <th scope="row" className="px-4 py-4">
                       <div className="flex items-start gap-2">
@@ -272,7 +273,7 @@ export function PortfolioIntelligenceWorkspace() {
                       <td key={label} className="whitespace-nowrap px-4 py-4 font-bold tabular-nums">{value(school)}</td>
                     ))}
                   </tr>
-                ))}
+                )} />}
               </tbody>
             </table>
           </div>
@@ -367,7 +368,7 @@ export function PortfolioIntelligenceWorkspace() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {portfolio.institutions.map((institution) => (
+                {<RecordPagination items={portfolio.institutions} list="table" columns={5} renderItem={(institution) => (
                   <tr key={institution.organisationId} className="align-top">
                     <td className="px-6 py-5">
                       <div className="flex items-start gap-3">
@@ -401,7 +402,7 @@ export function PortfolioIntelligenceWorkspace() {
                       </span>
                     </td>
                   </tr>
-                ))}
+                )} />}
               </tbody>
             </table>
           </div>

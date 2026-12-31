@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -670,7 +671,7 @@ export function SkillsDevelopmentWorkspace({
             </div>
           ) : (
             <div className="mt-5 space-y-5">
-              {workspace.offerings.map((offering) => (
+              {<RecordPagination preserveDrafts items={workspace.offerings} renderItem={(offering) => (
                 <OfferingCard
                   key={offering.id}
                   offering={offering}
@@ -694,7 +695,7 @@ export function SkillsDevelopmentWorkspace({
                   }
                   submit={submit}
                 />
-              ))}
+              )} />}
             </div>
           )}
         </section>
@@ -1084,7 +1085,7 @@ function OfferingCard({
             Sessions · {offering.sessions.length}
           </summary>
           <div className="mt-3 space-y-3">
-            {offering.sessions.map((session) => (
+            {<RecordPagination preserveDrafts items={offering.sessions} renderItem={(session) => (
               <SessionCard
                 key={session.id}
                 session={session}
@@ -1099,7 +1100,7 @@ function OfferingCard({
                 onDate={onDate}
                 submit={submit}
               />
-            ))}
+            )} />}
           </div>
         </details>
       ) : null}
@@ -1110,7 +1111,7 @@ function OfferingCard({
             Weekly reviews · {offering.reviews.length}
           </summary>
           <div className="mt-3 space-y-3">
-            {offering.reviews.map((review) => (
+            {<RecordPagination preserveDrafts items={offering.reviews} renderItem={(review) => (
               <WeeklyReviewCard
                 key={review.id}
                 review={review}
@@ -1120,7 +1121,7 @@ function OfferingCard({
                 onNote={onNote}
                 submit={submit}
               />
-            ))}
+            )} />}
           </div>
         </details>
       ) : null}
@@ -1485,7 +1486,7 @@ function LearnerSkillsCard({
                 No competency evidence recorded yet.
               </p>
             ) : (
-              activeSelection.competencyEvidence.map((evidence) => (
+              <RecordPagination preserveDrafts items={activeSelection.competencyEvidence} renderItem={(evidence) => (
                 <CompetencyEvidenceCard
                   key={evidence.id}
                   evidence={evidence}
@@ -1495,7 +1496,7 @@ function LearnerSkillsCard({
                   onNote={onNote}
                   submit={submit}
                 />
-              ))
+              )} />
             )}
           </div>
 
@@ -1834,7 +1835,7 @@ function PathwayChange({
 
       {learner.changeRequests.length > 0 ? (
         <div className="mt-4 space-y-2">
-          {learner.changeRequests.map((request) => {
+          {<RecordPagination preserveDrafts items={learner.changeRequests} renderItem={(request) => {
             const decisionKey = "change-decision-" + request.id;
             return (
               <div key={request.id} className="rounded-xl bg-slate-50 p-3">
@@ -1925,7 +1926,7 @@ function PathwayChange({
                 ) : null}
               </div>
             );
-          })}
+          }} />}
         </div>
       ) : null}
     </details>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -315,7 +316,7 @@ export function OperationsTeamWorkspace({
           <ActionFeedback busy={savingTitle} error={titleError} notice={titleNotice}
             onDismiss={() => { setTitleError(""); setTitleNotice(""); }} />
           <div className="mt-6 space-y-4">
-            {structure.roles.map((role) => (
+            {<RecordPagination preserveDrafts items={structure.roles} renderItem={(role) => (
               <details
                 key={role.id}
                 className="group rounded-[28px] border border-slate-200 bg-white shadow-sm open:shadow-md"
@@ -409,7 +410,7 @@ export function OperationsTeamWorkspace({
                   )}
                 </div>
               </details>
-            ))}
+            )} />}
           </div>
         </section>
       </div>

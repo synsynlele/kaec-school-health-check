@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
@@ -242,7 +243,7 @@ export function EvidenceVerificationWorkspace({
           </section>
         )}
 
-        {plans.map((plan) => {
+        {<RecordPagination preserveDrafts items={plans} renderItem={(plan) => {
           const planSubmissions = workspace.submissions.filter((item) => item.planId === plan.id);
           const preparations = workspace.reviewPreparations.filter((item) => item.planId === plan.id);
           const outcomePrep = preparations.find((item) =>
@@ -387,7 +388,7 @@ export function EvidenceVerificationWorkspace({
               </div>
             </section>
           );
-        })}
+        }} />}
 
         {!!plans.length && (
           <section className="rounded-[30px] bg-slate-950 p-6 text-white sm:p-8">

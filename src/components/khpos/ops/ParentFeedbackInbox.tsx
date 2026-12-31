@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
@@ -64,7 +65,7 @@ export function ParentFeedbackInbox({ endpoint, campus }: { endpoint: string; ca
     <button type="button" className={button} disabled={busy} onClick={() => void list()}>{rows ? "Refresh parent feedback inbox" : "Open parent feedback inbox"}</button>
     <p className="text-sm" role="status">{notice}</p>
     {rows?.length === 0 && <p>No feedback has been synced for this campus.</p>}
-    {rows?.map((item) => <article className="space-y-2 rounded-lg border p-3" key={item.id}>
+    {<RecordPagination preserveDrafts items={rows} label="Parent feedback" renderItem={(item) => <article className="space-y-2 rounded-lg border p-3" key={item.id}>
       <h3 className="font-semibold capitalize">{item.category}</h3>
       <time dateTime={item.submittedAt}>{new Date(item.submittedAt).toLocaleDateString("en-NG")}</time>
       <p className="whitespace-pre-wrap break-words">{item.body}</p>
@@ -84,7 +85,7 @@ export function ParentFeedbackInbox({ endpoint, campus }: { endpoint: string; ca
         <button type="button" className={button} disabled={busy || !confirmed || reply.trim().length < 2}
           onClick={() => void send(item)}>Send reply to parent</button>
       </div>}
-    </article>)}
+    </article>} />}
     {more && <button type="button" className={button} disabled={busy} onClick={() => void list(true)}>Show older feedback</button>}
   </div>;
 }

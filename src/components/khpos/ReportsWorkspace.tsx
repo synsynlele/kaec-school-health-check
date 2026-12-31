@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { CustodianInvestorReportsPanel } from "@/components/khpos/ops/CustodianInvestorReportsPanel";
 
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -538,7 +539,7 @@ export function ReportsWorkspace({
             </div>
           ) : (
             <div className="space-y-3">
-              {data.items.map((n) => (
+              {<RecordPagination items={data.items} label="Reports" renderItem={(n) => (
                 <article
                   key={n.id}
                   className={`rounded-2xl border bg-white p-4 ${n.overdue ? "border-amber-300" : "border-slate-200"}`}
@@ -576,7 +577,7 @@ export function ReportsWorkspace({
                         : "Open report & history"}
                   </button>
                 </article>
-              ))}
+              )} />}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -709,7 +710,7 @@ export function ReportsWorkspace({
               onCancel={() => { setReplacingSchedule(false); setEditor(false); }}
             />
           )}
-          {data?.types.filter(t => !t.deleted_at).map((t) => (
+          {data && <RecordPagination preserveDrafts items={data.types.filter(t => !t.deleted_at)} renderItem={(t) => (
             <TypeCard
               key={`${t.id}:${t.version}`}
               type={t}
@@ -719,7 +720,7 @@ export function ReportsWorkspace({
               onReplace={() => { setReplacingSchedule(true); setEditor(t); }}
               onAction={act}
             />
-          ))}
+          )} />}
           {data && !data.types.some(t => !t.deleted_at) && (
             <p className="rounded-xl bg-slate-50 p-4 text-sm">
               No reporting types yet. Start with the reports your school
@@ -1074,7 +1075,7 @@ function ReportEditor({
           Saved answers & review history ({history.length})
         </summary>
         <div className="space-y-3">
-          {history.map((h) => (
+          {<RecordPagination items={history} label="Report history" renderItem={(h) => (
             <article
               key={h.id}
               className="rounded-xl border bg-white p-3 text-sm"
@@ -1103,7 +1104,7 @@ function ReportEditor({
                 </details>
               )}
             </article>
-          ))}
+          )} />}
         </div>
       </details>
     </div>
@@ -1406,7 +1407,7 @@ function TypeEditor({
         </label>
         {audienceMode === "selected" && <fieldset className="space-y-2 rounded-xl border border-slate-200 p-3 sm:col-span-2"><legend className="px-1 text-sm font-bold">Select the actual submitters</legend>
           <p className="text-xs text-slate-600">Selection changes hide unsubmitted obligations for removed staff; existing submitted reports remain in their private history. Save, then activate the schedule when ready.</p>
-          {eligibleRecipients.map(a=><label key={a.id} className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={audienceIds.includes(a.id)} onChange={e=>setAudienceIds(ids=>e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))}/>{a.label}</label>)}
+          {<RecordPagination items={eligibleRecipients} label="Eligible staff" renderItem={a=><label key={a.id} className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={audienceIds.includes(a.id)} onChange={e=>setAudienceIds(ids=>e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))}/>{a.label}</label>} />}
           {!ownerRole && <p className="text-sm">Choose the submitter role first.</p>}
           {activeAudienceIds.length===0 && <p className="text-sm font-bold text-amber-800">Select at least one staff position to save.</p>}
         </fieldset>}

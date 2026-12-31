@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -117,7 +118,7 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
       <RecordQueueTabs view={caseQueue.view} setView={caseQueue.setView} activeCount={caseQueue.activeCount} historyCount={caseQueue.historyCount} />
         <RecordQueueSearchControls query={caseSearch.query} setQuery={caseSearch.setQuery} sort={caseSearch.sort} setSort={caseSearch.setSort} shown={caseSearch.visibleItems.length} total={caseQueue.visibleItems.length} placeholder="Search parent reference, category or concern" />
       {caseSearch.visibleItems.length === 0 && <p className="rounded-xl border border-slate-200 p-4 text-slate-600">{caseSearch.query.trim() ? "No parent concerns match this search." : "No parent concerns recorded for your campuses yet."}</p>}
-      {caseSearch.visibleItems.map((item) => <section key={item.id} className="khpos-interface-card space-y-3 p-4 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-lg font-bold">{item.parentReference} · {label(item.category)}</h2><span className={`rounded-lg px-2 py-1 text-sm font-bold ${item.status !== "closed" && item.dueDate < new Date().toISOString().slice(0, 10) ? "bg-rose-50 text-rose-800" : "bg-slate-100"}`}>{label(item.status)} · Due {item.dueDate}</span></div>
+      {<RecordPagination items={caseSearch.visibleItems} renderItem={(item) => <section key={item.id} className="khpos-interface-card space-y-3 p-4 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-2"><h2 className="text-lg font-bold">{item.parentReference} · {label(item.category)}</h2><span className={`rounded-lg px-2 py-1 text-sm font-bold ${item.status !== "closed" && item.dueDate < new Date().toISOString().slice(0, 10) ? "bg-rose-50 text-rose-800" : "bg-slate-100"}`}>{label(item.status)} · Due {item.dueDate}</span></div>
         <p>{item.summary}</p><p className="text-sm text-slate-600">{data.campuses.find((campus) => campus.id === item.campusId)?.name} · {data.learners.find((learner) => learner.id === item.learnerId)?.name || "No learner linked"} · Owner: {data.assignments.find((assignment) => assignment.id === item.ownerAssignmentId)?.title || "Assigned leader"}</p>
         {item.escalationReason && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">Escalated: {item.escalationReason}</p>}
         {item.responseSummary && <p className="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-900">Response: {item.responseSummary} · Evidence: {item.responseEvidence}</p>}
@@ -127,7 +128,7 @@ export function ParentPartnershipWorkspace({ organisationId }: { organisationId:
         {item.isOwner && openStatuses.includes(item.status) && communication(item, "respond")}
         {item.canManage && item.status === "responded" && <div className="grid gap-3 lg:grid-cols-2">{noteAction(item, "return", "What still needs to be resolved?")}{(!item.escalationReason || item.isGuardian) && noteAction(item, "close", "Independent verification and closure note")}</div>}
         <details className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold">Activity history ({item.events.length})</summary><ol className="mt-3 space-y-2 text-sm">{item.events.map((event) => <li key={event.id} className="border-t border-slate-100 pt-2"><strong className="capitalize">{label(event.type)}</strong> · {new Date(event.createdAt).toLocaleString()} {event.channel ? `· ${label(event.channel)}` : ""}<p>{event.note}</p>{event.evidenceReference && <p className="text-slate-600">Evidence: {event.evidenceReference}</p>}</li>)}</ol></details>
-      </section>)}
+      </section>} />}
     </>}
   </main>;
 }

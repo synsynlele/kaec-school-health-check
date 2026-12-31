@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -17,7 +18,7 @@ const groups: { label: string; kinds: PlanKind[] }[] = [
   { label: "Weekly plans", kinds: ["weekly_theme", "daily_topic", "weekly_duty"] },
   { label: "Exams and invigilation", kinds: ["exam_period", "invigilation"] },
 ];
-const pageSize = 5;
+
 const dayMs = 86400000;
 
 function mondayOf(day: string) {
@@ -40,7 +41,6 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("soonest");
   const [selectedGroup, setSelectedGroup] = useState<number | null>(initialExamPlan ? 2 : null);
-  const [limit, setLimit] = useState(pageSize);
   const [showArchive, setShowArchive] = useState(false);
   const [includeExamPeriod, setIncludeExamPeriod] = useState(false);
   const [documentRows, setDocumentRows] = useState(1);
@@ -84,7 +84,7 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
         setSelectedGroup(groups.findIndex(group => group.kinds.includes(destination.kind)));
         setQuery("");
         setSort("soonest");
-        setLimit(pageSize);
+
       }
       setEditing(null);
       setNotice(message);
@@ -232,7 +232,7 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
       <p className="text-sm text-slate-600">Publish breaks, themes, staff duties and invigilation for your school or campus.</p>
       <label className="block max-w-xs font-bold">Show plans from
         <input type="date" className={field} value={from} disabled={busy} onChange={event => {
-          if (event.target.value) { setPlan(null); setEditing(null); setLimit(pageSize); setFrom(event.target.value); }
+          if (event.target.value) { setPlan(null); setEditing(null);  setFrom(event.target.value); }
         }} />
       </label>
       {!plan && !error && (todayOnly ? <p role="status" className="text-sm text-slate-600">Fetching your school plan.</p> : <LoadingScreen />)}
@@ -240,7 +240,7 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
       <p className="text-sm"><Link className="font-bold text-brand-700 underline" href={`/khpos/${school}/academic-delivery`}>Manage term dates in Teaching plans</Link></p>
       {plan && <p className="text-sm text-slate-600">Review midterm breaks and holidays before the term starts. A published school closure pauses school and lesson attendance expectations and daily readiness. Choose “No regular lessons” if staff are still working. Draft entries do not take effect.</p>}
       {plan?.canManage && !editing && <button type="button" className={button} onClick={() => {
-        setSelectedGroup(0); setKind("closure"); setShowArchive(false); setQuery(""); setLimit(pageSize); setEditing("new");
+        setSelectedGroup(0); setKind("closure"); setShowArchive(false); setQuery("");  setEditing("new");
       }}>Add midterm or holiday closure</button>}
       {plan?.terms.map(term => <p key={term.id} className="text-sm">{term.session} · {term.name} · {term.start} to {term.end}</p>)}
       {plan && !plan.canManage && !plan.canManageInvigilation && <p className="text-sm text-slate-600">Your access is view-only. A school custodian, campus guardian or academic inspector can add entries within their assigned scope.</p>}
@@ -327,7 +327,7 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
         const count = plan.entries.filter(entry => kinds.includes(entry.kind) && !entry.archived_at).length;
         return <button key={label} type="button"
           className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left hover:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-600"
-          onClick={() => { setSelectedGroup(index); setShowArchive(false); setQuery(""); setLimit(pageSize); }}>
+          onClick={() => { setSelectedGroup(index); setShowArchive(false); setQuery("");  }}>
           <span><span className="block font-black">{label}</span><span className="text-sm text-slate-600">{count} {count === 1 ? "entry" : "entries"}</span></span>
           <span aria-hidden="true">→</span>
         </button>;
@@ -337,16 +337,16 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
       <button type="button" className={button}
         onClick={() => { setSelectedGroup(null); setEditing(null); }}>← All planner groups</button>
       <h3 className="text-lg font-black">{group.label}</h3>
-      {(plan.canManage || (selectedGroup === 2 && plan.canManageInvigilation)) && <button type="button" className={button} onClick={() => { setShowArchive(!showArchive); setLimit(pageSize); }}>
+      {(plan.canManage || (selectedGroup === 2 && plan.canManageInvigilation)) && <button type="button" className={button} onClick={() => { setShowArchive(!showArchive);  }}>
         {showArchive ? "Show current records" : "Show archived records"}
       </button>}
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
         <label className="text-sm font-bold">Search {todayOnly ? "today’s plan" : "this date range"}
           <input type="search" className={field} placeholder="Title, teacher, campus or date" value={query}
-            onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} />
+            onChange={event => { setQuery(event.target.value);  }} />
         </label>
         <label className="text-sm font-bold">Sort by
-          <select className={field} value={sort} onChange={event => { setSort(event.target.value); setLimit(pageSize); }}>
+          <select className={field} value={sort} onChange={event => { setSort(event.target.value);  }}>
             <option value="soonest">Earliest date</option>
             <option value="latest">Latest date</option>
             <option value="name">Title A–Z</option>
@@ -357,7 +357,7 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
         {query.trim() ? "No entries match your search." : "No entries in this group for the selected dates."}
       </p>}
       <ul className="divide-y divide-slate-200">
-        {documents.slice(0, limit).map(items => {
+        {<RecordPagination items={documents} list="list" label="Calendar documents" renderItem={items => {
           const first = items[0];
           if (!first.document_id) return renderEntry(first);
           const heading = items.find(entry => entry.kind === "weekly_theme" || entry.kind === "exam_period") ?? first;
@@ -372,14 +372,9 @@ export function SchoolPlan({ school, todayOnly = false, initialExamPlan = false,
               <ul className="mt-2 divide-y pl-4">{items.map(renderEntry)}</ul>
             </details>
           </li>;
-        })}
+        }} />}
       </ul>
-      <div className="flex flex-wrap gap-2">
-        {documents.length > limit && <button type="button" className={button}
-          onClick={() => setLimit(limit + pageSize)}>Show {Math.min(pageSize, documents.length - limit)} more</button>}
-        {limit > pageSize && <button type="button" className={button}
-          onClick={() => setLimit(pageSize)}>Show fewer</button>}
-      </div>
+
     </section>}
     {todayOnly && plan && <>
       <label className="block max-w-xs text-sm font-bold">Show active entries

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { ActionFeedback } from "./ops/ActionFeedback";
 import {useCallback,useEffect,useMemo,useState} from "react";
@@ -116,7 +117,7 @@ export function PathfinderSchedulePanel({engagement,viewer,members}:{
   </form>}
   <div className="mt-4 space-y-3">
    {!sessions.length&&<p className="rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-500">No scheduled work for this school yet. Attendance and performance will not be inferred until a real session is scheduled and recorded.</p>}
-   {sessions.filter(s=>!exceptionsOnly||needsLocationReview(s.check_in_location)||needsLocationReview(s.check_out_location)).map(s=><article key={s.id} className="rounded-xl border border-slate-200 p-4">
+   {<RecordPagination preserveDrafts items={sessions.filter(s=>!exceptionsOnly||needsLocationReview(s.check_in_location)||needsLocationReview(s.check_out_location))} renderItem={s=><article key={s.id} className="rounded-xl border border-slate-200 p-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
      <div><h3 className="text-sm font-black">{s.title}</h3>
       <p className="mt-1 text-xs text-slate-600">{s.mode==="onsite"?"Physical visit":"Virtual follow-up"} · {toLocalDate(s.scheduled_start_at)} · {name(s.representative_user_id)}</p>
@@ -171,7 +172,7 @@ export function PathfinderSchedulePanel({engagement,viewer,members}:{
       <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold" onClick={()=>setActing(null)}>Close</button>
      </div>
     </form>}
-   </article>)}
+   </article>} />}
   </div>
   <p className="mt-3 flex items-start gap-2 text-xs leading-5 text-slate-500"><Clock3 className="mt-0.5 size-4 shrink-0"/>Times are recorded by the server; location is captured only at arrival and departure, with your permission. A checked-in visit without a check-out remains unfinished. Problems resolved count only when the supervisor reviews the documented outcome.</p>
   {missed.length>0&&<p className="mt-2 flex items-start gap-2 text-xs text-amber-900"><AlertTriangle className="size-4"/>A past scheduled start is not automatically proof of absence; follow up for circumstances and reschedule or document appropriately.</p>}

@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 
 import { useEffect, useRef, useState } from "react";
 import { ManualSyncReceipts } from "@/components/khpos/ops/ManualSyncReceipts";
@@ -101,9 +102,9 @@ function ScopedRosterImport({school,campus,classes,terms,term,refresh}:Props) {
       {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
       <ManualSyncReceipts runs={runs} busy={busy} onRefresh={()=>void loadRuns()} onResume={run=>void resume(run)} onStop={run=>void stopRun(run)} describe={run=>{const target=classes.find(c=>str(c.id)===run.classId),dest=terms.find(t=>str(t.id)===run.termId),source=sources?.find(c=>c.id===run.sourceClassId);return [source?.name?`KSI ${source.name}`:"Saved KSI class",target?[str(target.name),str(target.arm)].filter(Boolean).join(" · "):"Saved campus class",dest?[str(dest.session),str(dest.name)].join(" · "):"Saved term"].join(" → ");}} />
       {!!results.length && <ul className="max-h-64 space-y-2 overflow-auto">
-        {results.map((item,index)=><li key={index} className="break-words rounded-lg border bg-white p-2 text-sm">
+        {<RecordPagination items={results} label="Import results" list="list" renderItem={(item,index)=><li key={index} className="break-words rounded-lg border bg-white p-2 text-sm">
           <strong>{[item.name,item.admission].filter(Boolean).join(" · ") || "Learner record"}</strong> {item.message}
-        </li>)}
+        </li>} />}
       </ul>}
     </div>
   </Expand>;

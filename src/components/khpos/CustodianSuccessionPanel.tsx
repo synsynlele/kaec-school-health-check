@@ -1,4 +1,5 @@
 "use client";
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useCallback,useEffect,useState } from "react";
 import Link from "next/link";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -138,7 +139,7 @@ export function CustodianSuccessionPanel({scope,organisationId}:{scope:Scope;org
     <div className="space-y-3">
       <h3 className="text-base font-black text-slate-950">{scope==="candidate"?"Your Custodian invitations":scope==="admin"?"Governance review queue":"Succession requests and history"}</h3>
       {!rows.length&&<p className="text-sm text-slate-600">No Custodian succession requests to display.</p>}
-      {rows.map(row=><article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4 text-slate-950">
+      {<RecordPagination preserveDrafts items={rows} renderItem={row=><article key={row.id} className="rounded-xl border border-slate-200 bg-white p-4 text-slate-950">
         <div className="flex flex-wrap justify-between gap-2">
           <strong className="text-sm">{row.schoolName||row.incoming_email}</strong>
           <span className="text-xs font-bold text-slate-700">{statusLabel(row.status)}</span>
@@ -172,7 +173,7 @@ export function CustodianSuccessionPanel({scope,organisationId}:{scope:Scope;org
             if(note&&note.trim().length>=20)void act({mode:"cancel",transferId:row.id,reason:note.trim()});
           }}>Cancel pending request</button>
         </div>}
-      </article>)}
+      </article>} />}
     </div>
   </>;
   if(scope==="candidate")return <section id="custodian-succession" className="rounded-2xl border border-white/20 bg-white p-5 text-slate-950">

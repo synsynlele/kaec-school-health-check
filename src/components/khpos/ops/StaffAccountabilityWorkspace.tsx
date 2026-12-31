@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ActionFeedback";
@@ -784,7 +785,7 @@ export function StaffAccountabilityWorkspace({
             </div>
           ) : (
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
-              {workspace.recognitions.map((item) => (
+              {<RecordPagination preserveDrafts items={workspace.recognitions} renderItem={(item) => (
                 <article
                   key={item.id}
                   className="rounded-[26px] border border-emerald-200 bg-white p-5 shadow-sm"
@@ -860,7 +861,7 @@ export function StaffAccountabilityWorkspace({
                     </details>
                   )}
                 </article>
-              ))}
+              )} />}
             </div>
           )}
         </section>
@@ -887,7 +888,7 @@ export function StaffAccountabilityWorkspace({
             </div>
           ) : (
             <div className="mt-5 space-y-5">
-              {accountabilitySearch.visibleItems.map((review) => {
+              {<RecordPagination preserveDrafts items={accountabilitySearch.visibleItems} renderItem={(review) => {
                 const responseComplete = ["submitted", "no_response_recorded"].includes(
                   review.responseState,
                 );
@@ -1787,7 +1788,7 @@ export function StaffAccountabilityWorkspace({
                     </details>
                   </article>
                 );
-              })}
+              }} />}
             </div>
           )}
         </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { ActionFeedback } from "./ActionFeedback";
 import { useCallback, useEffect, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
@@ -102,7 +103,7 @@ export function TeacherAttendanceSettings({ organisationId }: { organisationId: 
     </form>
     <p className="text-sm">Reporting time and grace determine lateness. Leadership alerts start at the alert time or when the teacher’s grace period ends, whichever is later.</p>
     {!campus.policy && <p>Save campus defaults to enable teacher attendance alerts.</p>}
-    {campus.policy && campus.teachers.map(teacher => <details className="rounded-lg border p-3" key={teacher.id}>
+    {campus.policy && <RecordPagination preserveDrafts items={campus.teachers} renderItem={teacher => <details className="rounded-lg border p-3" key={teacher.id}>
       <summary className="cursor-pointer font-medium">{teacher.name} · {statuses[teacher.status]}
         {teacher.lateMinutes !== null && ` · ${teacher.lateMinutes} min`}
         {teacher.arrival && ` · ${new Date(teacher.arrival).toLocaleTimeString("en-NG", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })}`}
@@ -132,6 +133,6 @@ export function TeacherAttendanceSettings({ organisationId }: { organisationId: 
         <label className="grid gap-1">Reason<input className={field} name="reason" maxLength={300} required /></label>
         <button className={button} disabled={busy}>Save review</button>
       </form>}
-    </details>)}
+    </details>} />}
   </section>;
 }

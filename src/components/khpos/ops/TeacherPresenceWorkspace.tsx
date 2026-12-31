@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination, focusActionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -829,7 +830,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
             <h2 className="text-xl font-black text-slate-900">Observation history & teacher reflection</h2>
             <p className="mb-3 mt-1 text-sm text-slate-600">Required teacher reflection: <b>“At which HQLS stage were you most tempted to step in — and why?”</b></p>
             {observed.length===0?<p className="text-sm text-slate-600">No accessible HQLS observations yet.</p>:<div className="space-y-4">
-              {observed.map(o=><div key={o.id} className="rounded-xl border border-slate-200 p-4">
+              {<RecordPagination preserveDrafts items={observed} renderItem={o=><div key={o.id} className="rounded-xl border border-slate-200 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black">{o.mode==="full"?"Full HQLS observation":"Quick learning walk"}</h3><span className="text-xs text-slate-500">{dateTime(o.observedAt)}</span></div>
                 <p className="mt-1 text-sm text-slate-600">{o.total===null?"No total score":o.total+"/"+(o.rubricVersion==="KAEC-HQLS-CLASSROOM-v2"?21:24)+" · "+(o.band??"")} {o.automaticFailure?"· Automatic failure (coaching required)":""}</p>
                 <p className="mt-2 text-sm"><b>Strengths:</b> {o.strengths}</p>
@@ -843,7 +844,7 @@ export function TeacherPresenceWorkspace({organisationId,initialTab="day"}:{orga
                   <button className="mt-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white" disabled={Boolean(busy)||!responses[o.id]?.trim()}
                     onClick={()=>void act("hqls_acknowledge",{observationId:o.id,teacherResponse:responses[o.id]},"Teacher reflection saved.")}>Submit teacher reflection</button>
                 </>:<p className="mt-2 text-xs text-slate-500">Awaiting the observed teacher’s reflection.</p>}
-              </div>)}
+              </div>} />}
             </div>}
           </section>
         </div>}

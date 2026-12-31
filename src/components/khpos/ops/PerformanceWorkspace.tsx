@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
@@ -725,7 +726,7 @@ export function PerformanceWorkspace({
             </div>
 
             <div className="mt-6 grid gap-4 lg:grid-cols-2">
-              {workspace.starterSuggestions.map((suggestion) => {
+              {<RecordPagination items={workspace.starterSuggestions} renderItem={(suggestion) => {
                 const key = "starter-" + suggestion.id;
                 return (
                   <article
@@ -776,7 +777,7 @@ export function PerformanceWorkspace({
                     )}
                   </article>
                 );
-              })}
+              }} />}
             </div>
           </section>
         )}
@@ -1109,7 +1110,7 @@ export function PerformanceWorkspace({
           </section>
         ) : (
           <section className="space-y-4">
-            {workspace.items.map((kpi) => {
+            {<RecordPagination preserveDrafts items={workspace.items} renderItem={(kpi) => {
               const trend = trendFor(kpi);
               const TrendIcon = trend?.icon;
               const targetDirectionValue =
@@ -1457,7 +1458,7 @@ export function PerformanceWorkspace({
                   )}
                 </article>
               );
-            })}
+            }} />}
           </section>
         )}
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { DecisionCollaborationInbox, DecisionShareControls } from "./DecisionCollaboration";
 import { actionDestination } from "@/components/khpos/actionDestination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
@@ -1021,7 +1022,7 @@ export function DecisionsWorkspace({
           </section>
         ) : (
           <section className="space-y-4">
-            {decisionSearch.visibleItems.map((decision) => {
+            {<RecordPagination preserveDrafts items={decisionSearch.visibleItems} renderItem={(decision) => {
               const note = notes[decision.id] ?? "";
               const busy = busyId === decision.id;
               const actionRequired = approveAction[decision.id] ?? false;
@@ -1485,7 +1486,7 @@ export function DecisionsWorkspace({
                   </details>
                 </article>
               );
-            })}
+            }} />}
           </section>
         )}
       </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { LoadingScreen } from "@/components/navigation/LoadingScreen";
 
 import { ActionFeedback } from "./ops/ActionFeedback";
@@ -544,7 +545,7 @@ export function AdminConsoleWorkspace() {
               <Users className="size-7 text-brand-700" />
             </div>
             <div className="mt-5 space-y-3">
-              {console.admins.map((entry) => (
+              {<RecordPagination items={console.admins} renderItem={(entry) => (
                 <div key={entry.userId} className="rounded-2xl bg-slate-50 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -556,7 +557,7 @@ export function AdminConsoleWorkspace() {
                     </span>
                   </div>
                 </div>
-              ))}
+              )} />}
             </div>
 
             {console.admin.canManageAdmins && (
@@ -622,7 +623,7 @@ export function AdminConsoleWorkspace() {
               {console.recentEvents.length === 0 ? (
                 <p className="text-sm text-slate-500">No access changes recorded yet.</p>
               ) : (
-                console.recentEvents.map((event) => (
+                <RecordPagination items={console.recentEvents} renderItem={(event) => (
                   <article key={event.id} className="rounded-2xl bg-slate-50 p-4">
                     <p className="text-sm font-black">{event.eventType.replaceAll("_", " ")}</p>
                     <p className="mt-1 text-xs text-slate-500">
@@ -630,7 +631,7 @@ export function AdminConsoleWorkspace() {
                     </p>
                     <p className="mt-1 text-[11px] text-slate-400">{new Date(event.createdAt).toLocaleString()}</p>
                   </article>
-                ))
+                )} />
               )}
             </div>
           </div>

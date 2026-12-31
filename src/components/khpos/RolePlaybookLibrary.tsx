@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordPagination } from "@/components/khpos/RecordPagination";
 import { useCallback,useEffect,useMemo,useState } from "react";
 import Link from "next/link";
 import { BookOpen,CheckCircle2,Download,FileText } from "lucide-react";
@@ -76,7 +77,7 @@ export function RolePlaybookLibrary({scope,compact=false}:{scope:string;compact?
     <button type="submit" className={primary} disabled={!!busy}>{busy==="publish"?"Publishing…":"Publish edition"}</button>
    </form>}
    {!current.length&&!error&&<div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">No role playbooks are assigned to your current school or appointment. Contact your authorised leader if a resource is missing.</div>}
-   <div className="grid gap-3">{current.map(entry=><HqReferenceCard key={entry.id} collapsed={scope==="hq"} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" heading={
+   <div className="grid gap-3">{<RecordPagination items={current} renderItem={entry=><HqReferenceCard key={entry.id} collapsed={scope==="hq"} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" heading={
     <div className="flex items-start gap-3"><BookOpen className="mt-1 size-6 shrink-0 text-emerald-800"/><div className="min-w-0 flex-1"><h3 className="text-lg font-bold text-slate-950">{entry.title}</h3>
     <p className="mt-1 text-sm text-slate-600">v{entry.version} · {entry.status==="superseded"?"Superseded":entry.review_status==="reference_draft"?"Reference draft — governance review pending":"Approved role guidance"}</p>
     {entry.acknowledgedAt&&<p className="mt-1 flex items-center gap-1 text-sm font-semibold text-emerald-800"><CheckCircle2 className="size-4"/> Reading acknowledged</p>}</div></div>
@@ -87,7 +88,7 @@ export function RolePlaybookLibrary({scope,compact=false}:{scope:string;compact?
     {open===entry.id&&<div className="mt-4 border-t border-slate-200 pt-4"><div className="max-h-[70vh] overflow-y-auto rounded-xl bg-slate-50 p-4 text-sm leading-relaxed text-slate-800 whitespace-pre-wrap break-words">{reading}</div>
      {!entry.acknowledgedAt&&entry.status==="published"&&<button type="button" className={primary+" mt-4"} disabled={!!busy} onClick={()=>void acknowledge(entry)}>I have read this version</button>}
     </div>}
-   </HqReferenceCard>)}</div>
+   </HqReferenceCard>} />}</div>
   </>}
  </section>;
 }
