@@ -731,7 +731,7 @@ body:has(.khpos-platform-ui) [data-app-boot] { display: none !important; }
     color-scheme: dark;
     --appearance-strong: #f1f5f9;
     --appearance-muted: #cbd5e1;
-    --appearance-subtle: #94a3b8;
+    --appearance-subtle: #b5c3d6;
     --appearance-card: #172235;
     --appearance-canvas: #0e1726;
     --appearance-soft: #223049;
@@ -766,7 +766,7 @@ body:has(.khpos-platform-ui) [data-app-boot] { display: none !important; }
     color: #f1f5f9;
     border-color: #64748b;
   }
-  html[data-theme="dark"] :is(input, textarea)::placeholder { color: #94a3b8; }
+  html[data-theme="dark"] :is(input, textarea)::placeholder { color: var(--appearance-subtle); }
   html[data-theme="dark"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),select,textarea) {
     color: var(--appearance-strong);
   }
@@ -915,3 +915,92 @@ body:has(.khpos-platform-ui) [data-app-boot] { display: none !important; }
   html[data-theme="dark"] ::-webkit-scrollbar-thumb { background-color: #64748b; }
 }
 @media print { .khpos-appearance, .khpos-appearance-footer { display: none !important; } }
+
+/* Accessible surface/text pairs. Screen only: keep printed documents unchanged.
+   This covers translucent text, custom mint tones, status badges and controls
+   across school operations, HQ, administration and public screens. */
+@media screen {
+  html[data-theme] :is(.bg-mint-800) { background-color: #065f46; }
+  html[data-theme] :is(.bg-mint-600) { background-color: #047857; }
+  html[data-theme] :is(.bg-emerald-600) { background-color: #047857; }
+  html[data-theme] :is(.bg-amber-500,.bg-amber-600) { background-color: #92400e; }
+  html[data-theme] :is(.bg-orange-500) { background-color: #9a3412; }
+  html[data-theme] :is(.bg-red-500,.bg-red-600) { background-color: #b91c1c; }
+  html[data-theme] :is(.bg-rose-500) { background-color: #be123c; }
+  html[data-theme] :is(.bg-sky-600) { background-color: #0369a1; }
+
+  /* Bright CTA fills require dark inherited ink as well as explicit child labels.
+     Deliberately dark nested controls still carry their own white text. */
+  html[data-theme="dark"] :is(.bg-mint-200,.bg-mint-300,.bg-mint-400,.bg-emerald-200,.bg-emerald-300,.bg-amber-200,.bg-amber-300,.bg-sky-200,.bg-sky-300,.bg-brand-200,.bg-brand-300) {
+    color: #102233;
+  }
+
+  html[data-theme="dark"] :is(.text-brand-400,.text-brand-500,.text-brand-900\/80,.text-blue-500,.text-blue-900\/80) { color: #bfdbfe; }
+  html[data-theme="dark"] :is(.text-emerald-900\/80,.text-mint-900\/80) { color: #a7f3d0; }
+  html[data-theme="dark"] :is(.text-amber-900\/80,.text-amber-500) { color: #fde68a; }
+  html[data-theme="dark"] :is(.text-violet-900\/80,.text-fuchsia-700) { color: #f5d0fe; }
+  html[data-theme="dark"] :is(.text-zinc-600,.text-gray-600,.text-neutral-600,.text-stone-600) { color: #cbd5e1; }
+  html[data-theme="dark"] :is(.text-red-500,.text-rose-500) { color: #fecaca; }
+  html[data-theme="dark"] :is(.text-emerald-500,.text-mint-500) { color: #a7f3d0; }
+  html[data-theme="dark"] :is(.border-zinc-200,.border-neutral-200) { border-color: var(--appearance-border); }
+  html[data-theme="dark"] :is(.hover\:text-red-700:hover) { color: #fecaca; }
+  html[data-theme="dark"] :is(.hover\:bg-mint-100:hover,.hover\:bg-mint-200:hover,.hover\:bg-mint-300:hover,.hover\:bg-amber-200:hover) {
+    background-color: #a7f3d0;
+    color: #102233;
+  }
+  html[data-theme="dark"] .hover\:bg-amber-200:hover { background-color: #fde68a; }
+  html[data-theme="dark"] .hover\:bg-emerald-100:hover { background-color: #d1fae5; color: #064e3b; }
+  html[data-theme="dark"] .hover\:bg-mint-700:hover { background-color: #174b3c; }
+  html[data-theme="dark"] :is(input,textarea):focus-visible { caret-color: #bfdbfe; }
+
+  /* Light mode also has intentionally dark headers, drawers and hero cards.
+     Muted text is selected from the nearest real surface, not just the theme. */
+  html[data-theme="light"] {
+    --khpos-readable-muted: #475569;
+    --khpos-readable-blue: #1843b0;
+    --khpos-readable-green: #047857;
+    --khpos-readable-amber: #92400e;
+  }
+  html[data-theme="light"] :is(.bg-slate-950,.bg-slate-900,.bg-slate-800,.bg-brand-950,.bg-brand-900,.bg-brand-800,.bg-brand-700,.bg-emerald-950,.bg-emerald-900,.bg-emerald-800,.bg-emerald-700,.bg-indigo-950,.bg-red-950,.bg-rose-950,.bg-sky-900,.bg-mint-700,.bg-mint-800,.bg-mint-600,.bg-amber-700,.bg-amber-800,.bg-amber-900,.bg-orange-700,.bg-orange-800,.from-slate-950,.from-brand-950,.from-brand-800,.from-emerald-950,.from-sky-950,.bg-\[\#0b1025\],.from-\[\#102c35\],.from-\[\#27215a\],.bg-slate-950\/96) {
+    --khpos-readable-muted: #cbd5e1;
+    --khpos-readable-blue: #bfdbfe;
+    --khpos-readable-green: #a7f3d0;
+    --khpos-readable-amber: #fde68a;
+  }
+  html[data-theme="light"] :is(.bg-white,.bg-white\/50,.bg-white\/60,.bg-white\/70,.bg-white\/80,.bg-white\/85,.bg-white\/95,.bg-slate-50,.bg-slate-100,.bg-slate-200,.bg-slate-50\/70,.bg-slate-100\/70,.bg-brand-50,.bg-brand-100,.bg-brand-50\/40,.bg-brand-50\/50,.bg-brand-50\/60,.bg-brand-100\/60,.bg-mint-50,.bg-mint-100,.bg-mint-200,.bg-mint-300,.bg-mint-400,.bg-mint-50\/50,.bg-mint-50\/60,.bg-emerald-50,.bg-emerald-100,.bg-emerald-200,.bg-emerald-300,.bg-amber-50,.bg-amber-100,.bg-amber-200,.bg-amber-300,.bg-red-50,.bg-red-100,.bg-rose-50,.bg-blue-50,.bg-blue-100,.bg-violet-50,.bg-orange-50,.bg-zinc-50,.from-brand-50,.from-brand-50\/70,.from-white,.from-slate-50) {
+    --khpos-readable-muted: #475569;
+    --khpos-readable-blue: #1843b0;
+    --khpos-readable-green: #047857;
+    --khpos-readable-amber: #92400e;
+  }
+  html[data-theme="light"] :is(.text-slate-400,.text-slate-500,.text-slate-300) { color: var(--khpos-readable-muted); }
+  html[data-theme="light"] :is(.text-brand-400,.text-brand-500) { color: var(--khpos-readable-blue); }
+  html[data-theme="light"] :is(.text-mint-500,.text-mint-600,.text-emerald-600,.text-green-600) { color: var(--khpos-readable-green); }
+  html[data-theme="light"] :is(.text-amber-500,.text-amber-600,.text-orange-600) { color: var(--khpos-readable-amber); }
+  html[data-theme="light"] :is(.text-mint-800,.text-mint-900,.text-mint-950) { color: #064e3b; }
+  html[data-theme="light"] :is(.text-red-500,.text-red-600,.text-rose-600) { color: #b91c1c; }
+  html[data-theme="light"] :is(input,textarea)::placeholder { color: var(--khpos-readable-muted); }
+
+  /* Report charts contain SVG presentation attributes and status colours.
+     Scope adjustments to their own labelled elements; paper exports retain
+     the original illustration and rating palette. */
+  html[data-theme="dark"] .khpos-radar-chart text { fill: var(--appearance-muted); }
+  html[data-theme="dark"] .khpos-radar-chart [data-chart-grid] { stroke: #62738a; }
+  html[data-theme="dark"] .khpos-radar-chart [data-chart-series] { stroke: #93c5fd; fill: #93c5fd33; }
+  html[data-theme="dark"] .khpos-score-gauge [data-chart-track] { stroke: #40516b; }
+  html[data-theme="dark"] .khpos-score-gauge :is([data-chart-value="thriving"],[data-chart-value="healthy"]) { stroke: #86efac; }
+  html[data-theme="dark"] .khpos-score-gauge [data-chart-value="developing"] { stroke: #fde68a; }
+  html[data-theme="dark"] .khpos-score-gauge [data-chart-value="at_risk"] { stroke: #fdba74; }
+  html[data-theme="dark"] .khpos-score-gauge [data-chart-value="critical"] { stroke: #fca5a5; }
+  html[data-theme="light"] .khpos-radar-chart text { fill: #475569; }
+  html[data-theme="light"] .khpos-score-gauge [data-rating-band="thriving"],
+  html[data-theme="light"] .khpos-score-gauge [data-rating-band="healthy"] { color: #166534 !important; background: #e7f8ee !important; }
+  html[data-theme="light"] .khpos-score-gauge [data-rating-band="developing"] { color: #92400e !important; background: #fef3c7 !important; }
+  html[data-theme="light"] .khpos-score-gauge [data-rating-band="at_risk"] { color: #9a3412 !important; background: #fff7ed !important; }
+  html[data-theme="light"] .khpos-score-gauge [data-rating-band="critical"] { color: #991b1b !important; background: #fee2e2 !important; }
+  html[data-theme="dark"] .khpos-score-gauge [data-rating-band="thriving"],
+  html[data-theme="dark"] .khpos-score-gauge [data-rating-band="healthy"] { color: #bbf7d0 !important; background: #16382f !important; }
+  html[data-theme="dark"] .khpos-score-gauge [data-rating-band="developing"] { color: #fde68a !important; background: #392e1b !important; }
+  html[data-theme="dark"] .khpos-score-gauge [data-rating-band="at_risk"] { color: #fed7aa !important; background: #3b2a1f !important; }
+  html[data-theme="dark"] .khpos-score-gauge [data-rating-band="critical"] { color: #fecaca !important; background: #411f29 !important; }
+}
