@@ -60,5 +60,5 @@ for(const [fg,bg] of [
   ["102233","a7f3d0"],["064e3b","d1fae5"],["475569","f8fafc"],["475569","ffffff"],["cbd5e1","0b1025"]
 ]) assert.ok(contrast(fg,bg)>=4.5, "Unreadable pair: "+fg+"/"+bg);
 assert.match(css,/khpos-radar-chart text \{ fill: var\(--appearance-muted\); \}/);
-assert.match(css,/khpos-score-gauge \[data-rating-band="critical"\]/);
+assert.match(css,/khpos-rating-label\[data-rating-band="critical"\]/);
 console.log("Screen contrast: status variants, contextual muted text, report labels and chart contrast passed.");

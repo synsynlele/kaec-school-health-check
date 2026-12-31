@@ -310,7 +310,8 @@ export default async function ReportPage({
                       <div className="flex shrink-0 items-center gap-2">
                         <span className={cn("text-lg font-extrabold tabular-nums", r.textClass)}>{c.score}%</span>
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                          data-rating-band={r.band}
+                          className="khpos-rating-label rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
                           style={{ color: r.hex, background: `${r.hex}1a` }}
                         >
                           {c.rating}

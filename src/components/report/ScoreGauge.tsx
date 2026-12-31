@@ -26,7 +26,7 @@ export function ScoreGauge({ score, size = 176 }: { score: number; size?: number
       <div className="absolute text-center">
         <span className="block text-5xl font-extrabold tracking-tight text-slate-900">{score}</span>
         <span className="block text-xs font-semibold uppercase tracking-wider text-slate-400">out of 100</span>
-        <span data-rating-band={rating.band} className="mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ color: rating.hex, background: `${rating.hex}1a` }}>
+        <span data-rating-band={rating.band} className="khpos-rating-label mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ color: rating.hex, background: `${rating.hex}1a` }}>
           {rating.label}
         </span>
       </div>
