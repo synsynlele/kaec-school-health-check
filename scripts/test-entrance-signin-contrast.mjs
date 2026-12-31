@@ -18,6 +18,8 @@ function contrast(a,b){
   return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);
 }
 assert(contrast("#a7f3d0","#102233")>=7,"KHP-OS sign-in card must have AAA text contrast");
+assert(contrast("#ffffff","#102233")>=7,"School icon must contrast with its stable background in both themes");
+assert.match(khpos,/<Building2 aria-hidden="true" className="size-10 shrink-0 rounded-xl p-2" style=\{\{ backgroundColor: "#ffffff", color: "#102233" \}\} \/>/,"The school icon must not inherit a theme-remapped surface");
 assert(contrast("#0f172a","#ffffff")>=7,"Landing sign-in button must have AAA text contrast");
 assert.match(khpos,/href="\/account"[\s\S]*?aria-label="Sign in to your school/);
 assert.match(khpos,/style=\{\{ backgroundColor: "#a7f3d0", color: "#102233" \}\}/);

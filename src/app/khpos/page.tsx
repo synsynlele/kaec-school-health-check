@@ -66,7 +66,7 @@ export default function KhposAccessPage() {
               className="group flex min-h-40 min-w-0 flex-col items-start gap-3 rounded-2xl border-2 border-mint-100 bg-mint-200 p-4 shadow-xl transition-colors hover:bg-mint-100 focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white sm:p-6"
               style={{ backgroundColor: "#a7f3d0", color: "#102233" }}
             >
-              <Building2 aria-hidden="true" className="size-10 shrink-0 rounded-xl bg-white p-2" />
+              <Building2 aria-hidden="true" className="size-10 shrink-0 rounded-xl p-2" style={{ backgroundColor: "#ffffff", color: "#102233" }} />
               <span className="text-xl font-black leading-snug">Sign in to your school</span>
               <span className="text-sm font-semibold sm:text-base">Open your KHP-OS school workspace.</span>
               <span className="mt-auto flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-emerald-950 px-4 py-2.5 text-left text-sm font-bold text-white">
